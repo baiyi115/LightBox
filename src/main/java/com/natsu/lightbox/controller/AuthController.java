@@ -1,0 +1,40 @@
+package com.natsu.lightbox.controller;
+
+import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.dto.LoginRequest;
+import com.natsu.lightbox.dto.RegisterRequest;
+import com.natsu.lightbox.service.AuthService;
+import com.natsu.lightbox.vo.LoginResponse;
+import com.natsu.lightbox.vo.UserProfileResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "Auth")
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/register")
+    @OperationLog(module = "AUTH", operationType = "REGISTER", description = "User register")
+    public ApiResponse<UserProfileResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return ApiResponse.success(authService.register(request));
+    }
+
+    @PostMapping("/login")
+    @OperationLog(module = "AUTH", operationType = "LOGIN", description = "User login")
+    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ApiResponse.success(authService.login(request));
+    }
+}
+

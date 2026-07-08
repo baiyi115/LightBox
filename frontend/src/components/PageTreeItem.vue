@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { ArrowDown, ArrowRight, Document, Plus } from '@element-plus/icons-vue'
+import type { NoteTreeNode } from '@/types/api'
+
+defineOptions({ name: 'PageTreeItem' })
+
+const props = defineProps<{
+  node: NoteTreeNode
+  depth: number
+  activeNoteId: number | null
+  expandedIds: Set<number>
+}>()
+
+const emit = defineEmits<{
+  select: [noteId: number]
+  create: [parentId: number]
+  toggle: [noteId: number]
+  context: [node: NoteTreeNode, event: MouseEvent]
+}>()
+
+const hasChildren = computed(() => props.node.children.length > 0)
+const expanded = computed(() => props.expandedIds.has(props.node.id))
+</script>
+
+<template>
+  <div class="page-tree-item">
+    <div
+      class="page-row"
+      :class="{ 'page-row--active': activeNoteId === node.id }"
+      :style="{ paddingLeft: `${8 + depth * 14}px` }"
+      role="treeitem"
+      tabindex="0"
+      @click="emit('select', node.id)"
+      @keydown.enter="emit('select', node.id)"
+      @contextmenu="emit('context', node, $event)"
+    >
+      <button
+        v-if="hasChildren"
+        class="page-row__toggle"
+        type="button"
+        :aria-label="expanded ? '折叠页面' : '展开页面'"
+        @click.stop="emit('toggle', node.id)"
+      >
+        <el-icon>
+          <ArrowDown v-if="expanded" />
+          <ArrowRight v-else />
+        </el-icon>
+      </button>
+      <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
+      <el-icon class="page-row__icon"><Document /></el-icon>
+      <span class="page-row__title">{{ node.title || '未命名笔记' }}</span>
+      <button
+        class="page-row__action"
+        type="button"
+        aria-label="新建子页面"
+        title="新建子页面"
+        @click.stop="emit('create', node.id)"
+      >
+        <el-icon><Plus /></el-icon>
+      </button>
+    </div>
+
+    <div v-if="expanded">
+      <PageTreeItem
+        v-for="child in node.children"
+        :key="child.id"
+        :node="child"
+        :depth="depth + 1"
+        :active-note-id="activeNoteId"
+        :expanded-ids="expandedIds"
+        @select="(id) => emit('select', id)"
+        @create="(id) => emit('create', id)"
+        @toggle="(id) => emit('toggle', id)"
+        @context="(child, event) => emit('context', child, event)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.page-row {
+  display: grid;
+  grid-template-columns: 16px 18px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 5px;
+  min-height: 31px;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--lb-radius-sm);
+  color: var(--lb-text);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.page-row:hover {
+  background: var(--lb-surface-hover);
+}
+
+.page-row--active {
+  background: var(--lb-surface-active);
+  color: var(--lb-text-strong);
+  font-weight: 600;
+}
+
+.page-row__toggle,
+.page-row__action {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+}
+
+.page-row__toggle {
+  width: 16px;
+  height: 24px;
+}
+
+.page-row__toggle--placeholder {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.page-row__action {
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.page-row:hover .page-row__action,
+.page-row__action:focus-visible {
+  opacity: 1;
+}
+
+.page-row__toggle:hover,
+.page-row__action:hover {
+  background: var(--lb-surface-pressed);
+  color: var(--lb-text);
+}
+
+.page-row__icon {
+  color: var(--lb-text-muted);
+  opacity: 0.82;
+}
+
+.page-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+</style>

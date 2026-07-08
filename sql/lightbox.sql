@@ -1,0 +1,137 @@
+CREATE DATABASE IF NOT EXISTS `lightbox`
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_unicode_ci;
+
+USE `lightbox`;
+
+CREATE TABLE IF NOT EXISTS `user` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `username` VARCHAR(32) NOT NULL,
+  `password` VARCHAR(255) NOT NULL,
+  `email` VARCHAR(128) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_username` (`username`),
+  UNIQUE KEY `uk_user_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `folder` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `name` VARCHAR(64) NOT NULL,
+  `parent_id` BIGINT DEFAULT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_folder_parent` (`parent_id`),
+  KEY `idx_folder_user_parent` (`user_id`, `parent_id`),
+  KEY `idx_folder_user_sort` (`user_id`, `sort_order`, `id`),
+  CONSTRAINT `fk_folder_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_folder_parent` FOREIGN KEY (`parent_id`) REFERENCES `folder` (`id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `note` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `title` VARCHAR(255) NOT NULL,
+  `content_md` LONGTEXT NOT NULL,
+  `content_plain` LONGTEXT NOT NULL,
+  `folder_id` BIGINT DEFAULT NULL,
+  `parent_id` BIGINT DEFAULT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_note_folder` (`folder_id`),
+  KEY `idx_note_parent` (`parent_id`),
+  KEY `idx_note_user_folder` (`user_id`, `folder_id`),
+  KEY `idx_note_user_updated` (`user_id`, `updated_at`),
+  KEY `idx_note_user_pinned_updated` (`user_id`, `is_pinned`, `updated_at`, `id`),
+  KEY `idx_note_user_folder_pinned_updated` (`user_id`, `folder_id`, `is_pinned`, `updated_at`, `id`),
+  KEY `idx_note_user_deleted_pinned_updated` (`user_id`, `deleted_at`, `is_pinned`, `updated_at`, `id`),
+  KEY `idx_note_user_folder_deleted_pinned_updated` (`user_id`, `folder_id`, `deleted_at`, `is_pinned`, `updated_at`, `id`),
+  KEY `idx_note_user_parent_deleted_sort` (`user_id`, `parent_id`, `deleted_at`, `sort_order`, `id`),
+  CONSTRAINT `fk_note_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_folder` FOREIGN KEY (`folder_id`) REFERENCES `folder` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_parent` FOREIGN KEY (`parent_id`) REFERENCES `note` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `note_revision` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `note_id` BIGINT NOT NULL,
+  `user_id` BIGINT NOT NULL,
+  `version_no` INT NOT NULL,
+  `title` VARCHAR(255) NOT NULL,
+  `content_md` LONGTEXT NOT NULL,
+  `content_plain` LONGTEXT NOT NULL,
+  `folder_id` BIGINT DEFAULT NULL,
+  `parent_id` BIGINT DEFAULT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_note_revision_note_version` (`note_id`, `version_no`),
+  KEY `idx_note_revision_folder` (`folder_id`),
+  KEY `idx_note_revision_parent` (`parent_id`),
+  KEY `idx_note_revision_note_created` (`note_id`, `created_at`),
+  KEY `idx_note_revision_user_note` (`user_id`, `note_id`),
+  KEY `idx_note_revision_note_user_version` (`note_id`, `user_id`, `version_no`, `id`),
+  CONSTRAINT `fk_note_revision_note` FOREIGN KEY (`note_id`) REFERENCES `note` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_revision_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_revision_folder` FOREIGN KEY (`folder_id`) REFERENCES `folder` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_revision_parent` FOREIGN KEY (`parent_id`) REFERENCES `note` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `tag` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT NOT NULL,
+  `name` VARCHAR(64) NOT NULL,
+  `color` VARCHAR(32) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tag_user_name` (`user_id`, `name`),
+  CONSTRAINT `fk_tag_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `note_tag` (
+  `note_id` BIGINT NOT NULL,
+  `tag_id` BIGINT NOT NULL,
+  PRIMARY KEY (`note_id`, `tag_id`),
+  KEY `idx_note_tag_tag_id` (`tag_id`),
+  KEY `idx_note_tag_tag_note` (`tag_id`, `note_id`),
+  CONSTRAINT `fk_note_tag_note` FOREIGN KEY (`note_id`) REFERENCES `note` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_tag_tag` FOREIGN KEY (`tag_id`) REFERENCES `tag` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `note_share` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `note_id` BIGINT NOT NULL,
+  `user_id` BIGINT NOT NULL,
+  `token` VARCHAR(64) NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `expires_at` DATETIME DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_note_share_note` (`note_id`),
+  UNIQUE KEY `uk_note_share_token` (`token`),
+  KEY `idx_note_share_user_note` (`user_id`, `note_id`),
+  KEY `idx_note_share_token_enabled` (`token`, `enabled`),
+  CONSTRAINT `fk_note_share_note` FOREIGN KEY (`note_id`) REFERENCES `note` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_note_share_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `operation_log` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT DEFAULT NULL,
+  `module` VARCHAR(64) NOT NULL,
+  `operation_type` VARCHAR(64) NOT NULL,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `request_uri` VARCHAR(255) DEFAULT NULL,
+  `request_method` VARCHAR(16) DEFAULT NULL,
+  `ip` VARCHAR(64) DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_operation_log_user_created` (`user_id`, `created_at`),
+  CONSTRAINT `fk_operation_log_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

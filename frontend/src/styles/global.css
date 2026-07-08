@@ -1,0 +1,256 @@
+:root {
+  color-scheme: light;
+
+  --lb-app-bg: #f7f7f5;
+  --lb-sidebar-bg: #f7f7f5;
+  --lb-panel-bg: #fbfbfa;
+  --lb-editor-bg: #ffffff;
+  --lb-floating-bg: #ffffff;
+  --lb-surface: #ffffff;
+  --lb-surface-hover: #eeeeeb;
+  --lb-surface-active: #e7e7e2;
+  --lb-surface-pressed: #deded8;
+  --lb-chip-bg: #efefeb;
+  --lb-danger-soft: #fff0ed;
+
+  --lb-border: #e4e2dd;
+  --lb-border-strong: #c9c5bc;
+  --lb-text-strong: #2f3437;
+  --lb-text: #37352f;
+  --lb-text-muted: #6f6e69;
+  --lb-text-faint: #a9a8a3;
+  --lb-accent: #2f6fed;
+  --lb-accent-strong: #1e52bd;
+  --lb-accent-soft: #edf4ff;
+  --lb-accent-purple: #7c3aed;
+  --lb-danger: #b42318;
+  --lb-warning: #9a6700;
+  --lb-green-bg: #eaf7ef;
+  --lb-green-text: #2e7d4f;
+  --lb-border-light: rgba(15, 23, 42, 0.08);
+
+  --lb-radius-sm: 10px;
+  --lb-radius-md: 14px;
+  --lb-radius-lg: 20px;
+  --lb-radius-xl: 26px;
+  --lb-sidebar-width: 300px;
+  --lb-list-width: 310px;
+  --lb-inspector-width: 260px;
+  --lb-shadow-soft: 0 6px 18px rgba(44, 50, 56, 0.06);
+  --lb-shadow-lg: 0 14px 36px rgba(15, 15, 15, 0.11);
+  --lb-shadow-popover: 0 18px 44px rgba(20, 24, 38, 0.14), 0 2px 8px rgba(20, 24, 38, 0.08);
+  --lb-glass-bg: rgba(255, 255, 255, 0.84);
+  --lb-glass-border: rgba(96, 115, 145, 0.2);
+  --lb-glass-blur: blur(14px) saturate(1.08);
+  --lb-floating-panel-bg: rgba(255, 255, 255, 0.9);
+  --lb-floating-panel-blur: blur(18px) saturate(1.12);
+  --lb-floating-panel-shadow: 0 18px 46px rgba(15, 23, 42, 0.12), 0 4px 14px rgba(15, 23, 42, 0.06);
+  --lb-floating-panel-shadow-strong: 0 22px 56px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(15, 23, 42, 0.07);
+  --lb-motion-pop: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --lb-motion-fast: 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  --lb-z-panel: 2200;
+  --lb-z-overlay: 2300;
+  --lb-z-modal: 2600;
+  --lb-z-popover: 2700;
+  --lb-z-toast: 3000;
+
+  --border-color: var(--lb-border);
+  --brand-color: var(--lb-accent);
+  --text-primary: var(--lb-text-strong);
+  --text-secondary: var(--lb-text-muted);
+  --text-muted: var(--lb-text-faint);
+  --bg-subtle: var(--lb-panel-bg);
+  --color-text: var(--lb-text);
+  --color-text-muted: var(--lb-text-muted);
+  --color-hover: var(--lb-surface-hover);
+  --color-active: var(--lb-surface-active);
+  --bg-page: var(--lb-editor-bg);
+  --bg-sidebar: var(--lb-sidebar-bg);
+  --bg-hover: #f1f1ef;
+  --border-light: var(--lb-border-light);
+  --text-primary: var(--lb-text-strong);
+  --text-secondary: var(--lb-text-muted);
+  --green-bg: var(--lb-green-bg);
+  --green-text: var(--lb-green-text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--lb-text);
+  background: var(--lb-app-bg);
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  touch-action: manipulation;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 70%, white);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.el-popper.is-light,
+.el-dropdown__popper.el-popper {
+  border-color: var(--lb-border) !important;
+  border-radius: var(--lb-radius-lg) !important;
+  background: var(--lb-glass-bg) !important;
+  -webkit-backdrop-filter: var(--lb-glass-blur);
+  backdrop-filter: var(--lb-glass-blur);
+  box-shadow: var(--lb-shadow-popover) !important;
+}
+
+.el-dropdown-menu {
+  padding: 6px !important;
+}
+
+.el-dropdown-menu__item {
+  min-height: 34px;
+  border-radius: var(--lb-radius-sm);
+  color: var(--lb-text);
+}
+
+.el-dropdown-menu__item:not(.is-disabled):focus,
+.el-dropdown-menu__item:not(.is-disabled):hover {
+  background: var(--lb-surface-hover) !important;
+  color: var(--lb-text-strong) !important;
+}
+
+.el-message {
+  z-index: var(--lb-z-toast) !important;
+  min-width: 0 !important;
+  max-width: min(520px, calc(100vw - 32px));
+  min-height: 46px;
+  padding: 12px 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: var(--lb-radius-md) !important;
+  background: rgba(25, 25, 25, 0.94) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  box-shadow: 0 14px 34px rgba(15, 15, 15, 0.28) !important;
+  animation: lb-toast-down 0.18s ease-out;
+}
+
+.el-message .el-message__content {
+  color: #f7f7f2 !important;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.el-message .el-message__icon {
+  color: #f7f7f2 !important;
+  font-size: 17px;
+}
+
+.el-message--success {
+  --el-message-text-color: #f7f7f2;
+  --el-message-bg-color: rgba(25, 25, 25, 0.94);
+  --el-message-border-color: rgba(255, 255, 255, 0.08);
+}
+
+.el-message--warning {
+  --el-message-text-color: #f7f7f2;
+  --el-message-bg-color: rgba(25, 25, 25, 0.94);
+  --el-message-border-color: rgba(255, 255, 255, 0.08);
+}
+
+.el-message--error {
+  --el-message-text-color: #f7f7f2;
+  --el-message-bg-color: rgba(25, 25, 25, 0.94);
+  --el-message-border-color: rgba(255, 255, 255, 0.08);
+}
+
+.el-loading-mask {
+  background: rgba(255, 255, 255, 0.62) !important;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.el-loading-spinner .path {
+  stroke: var(--lb-text-muted) !important;
+}
+
+.el-loading-spinner .el-loading-text {
+  color: var(--lb-text-muted) !important;
+}
+
+@keyframes lb-toast-down {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.lb-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #c9c9c4 transparent;
+}
+
+.lb-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.lb-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lb-scroll::-webkit-scrollbar-thumb {
+  background: #c9c9c4;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

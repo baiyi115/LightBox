@@ -1,0 +1,468 @@
+﻿<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { Check, Close, CollectionTag, Delete, EditPen, MagicStick } from '@element-plus/icons-vue'
+import { createTag, deleteTags, deleteUnusedTags, updateTag } from '@/api/tag'
+import { confirmAction } from '@/composables/useConfirm'
+import { useWorkspaceStore } from '@/stores/workspace'
+import type { TagResponse } from '@/types/api'
+
+const props = defineProps<{ modelValue: boolean }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+
+const workspace = useWorkspaceStore()
+const { tags } = storeToRefs(workspace)
+
+const selectedIds = ref<Set<number>>(new Set())
+const editingId = ref<number | null>(null)
+const draftName = ref('')
+const draftColor = ref('#8f959e')
+const newTagName = ref('')
+const busy = ref(false)
+
+const selectedCount = computed(() => selectedIds.value.size)
+const allSelected = computed(() => tags.value.length > 0 && selectedIds.value.size === tags.value.length)
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) {
+      selectedIds.value = new Set()
+      editingId.value = null
+      void workspace.loadTags()
+    }
+  },
+)
+
+function close() {
+  emit('update:modelValue', false)
+}
+
+function toggleAll() {
+  selectedIds.value = allSelected.value ? new Set() : new Set(tags.value.map((tag) => tag.id))
+}
+
+function toggleTag(tagId: number) {
+  const next = new Set(selectedIds.value)
+  if (next.has(tagId)) {
+    next.delete(tagId)
+  } else {
+    next.add(tagId)
+  }
+  selectedIds.value = next
+}
+
+function startEdit(tag: TagResponse) {
+  editingId.value = tag.id
+  draftName.value = tag.name
+  draftColor.value = tag.color || '#8f959e'
+}
+
+async function saveEdit(tag: TagResponse) {
+  const name = draftName.value.trim()
+  if (!name) {
+    ElMessage.warning('标签名称不能为空')
+    return
+  }
+  busy.value = true
+  try {
+    await updateTag(tag.id, { name, color: draftColor.value || null })
+    editingId.value = null
+    await workspace.loadTags()
+    await workspace.loadNotes(false, { activate: false })
+    ElMessage.success('标签已更新')
+  } catch {
+    // http.ts already reports API failures.
+  } finally {
+    busy.value = false
+  }
+}
+
+async function createNewTag() {
+  const name = newTagName.value.trim()
+  if (!name) return
+  busy.value = true
+  try {
+    await createTag({ name, color: null })
+    newTagName.value = ''
+    await workspace.loadTags()
+    ElMessage.success('标签已创建')
+  } catch {
+    // http.ts already reports API failures.
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeSelectedTags() {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  const confirmed = await confirmAction({
+    title: '删除标签',
+    message: `确定删除选中的 ${ids.length} 个标签吗？相关笔记不会被删除，只会解除标签绑定。`,
+    confirmText: '删除',
+    tone: 'danger',
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    await deleteTags({ tagIds: ids })
+    selectedIds.value = new Set()
+    await Promise.all([
+      workspace.loadTags(),
+      workspace.loadNotes(false, { activate: false }),
+      workspace.reloadActiveNote(),
+    ])
+    ElMessage.success('标签已删除')
+  } catch {
+    // http.ts already reports API failures.
+  } finally {
+    busy.value = false
+  }
+}
+
+async function cleanUnusedTags() {
+  const confirmed = await confirmAction({
+    title: '清理未使用标签',
+    message: '将删除没有绑定到任何笔记的标签。此操作不会删除笔记内容。',
+    confirmText: '清理',
+    tone: 'danger',
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    const count = await deleteUnusedTags()
+    await workspace.loadTags()
+    ElMessage.success(count ? `已清理 ${count} 个标签` : '没有需要清理的标签')
+  } catch {
+    // http.ts already reports API failures.
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="modelValue" class="tag-mask" @click.self="close">
+      <aside class="tag-panel" aria-label="标签管理">
+        <header class="tag-head">
+          <div>
+            <h2>标签管理</h2>
+          </div>
+          <button type="button" class="icon-action" aria-label="关闭标签管理" @click="close">
+            <el-icon><Close /></el-icon>
+          </button>
+        </header>
+
+        <div class="tag-create">
+          <input
+            v-model="newTagName"
+            placeholder="新标签名称"
+            :disabled="busy"
+            @keyup.enter="createNewTag"
+          />
+          <button type="button" :disabled="busy || !newTagName.trim()" @click="createNewTag">
+            新建
+          </button>
+        </div>
+
+        <div class="tag-toolbar">
+          <button type="button" class="plain" :disabled="tags.length === 0" @click="toggleAll">
+            {{ allSelected ? '取消全选' : '全选' }}
+          </button>
+          <button type="button" class="plain danger" :disabled="selectedCount === 0 || busy" @click="removeSelectedTags">
+            <el-icon><Delete /></el-icon>
+            删除 {{ selectedCount || '' }}
+          </button>
+          <button type="button" class="plain" :disabled="busy" @click="cleanUnusedTags">
+            <el-icon><MagicStick /></el-icon>
+            清理未使用
+          </button>
+        </div>
+
+        <div class="tag-list lb-scroll">
+          <p v-if="tags.length === 0" class="empty">还没有标签</p>
+          <article
+            v-for="tag in tags"
+            :key="tag.id"
+            class="tag-row"
+            :class="{ 'tag-row--editing': editingId === tag.id }"
+          >
+            <label class="check-box">
+              <input
+                type="checkbox"
+                :checked="selectedIds.has(tag.id)"
+                @change="toggleTag(tag.id)"
+              />
+              <span />
+            </label>
+
+            <template v-if="editingId === tag.id">
+              <input v-model="draftName" class="tag-name-input" @keyup.enter="saveEdit(tag)" />
+              <input v-model="draftColor" class="tag-color-input" type="color" />
+              <button type="button" class="icon-action" :disabled="busy" aria-label="保存标签" @click="saveEdit(tag)">
+                <el-icon><Check /></el-icon>
+              </button>
+            </template>
+
+            <template v-else>
+              <span class="tag-dot" :style="{ background: tag.color || '#8f959e' }" />
+              <div class="tag-main">
+                <strong>{{ tag.name }}</strong>
+                <small>#{{ tag.id }}</small>
+              </div>
+              <button type="button" class="icon-action" aria-label="编辑标签" @click="startEdit(tag)">
+                <el-icon><EditPen /></el-icon>
+              </button>
+            </template>
+          </article>
+        </div>
+
+        <footer class="tag-foot">
+          <el-icon><CollectionTag /></el-icon>
+          <span>AI 自动标签已默认关闭，建议标签需要你手动确认后再保留。</span>
+        </footer>
+      </aside>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.tag-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--lb-z-panel);
+  background: rgba(30, 32, 34, 0.08);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+}
+
+.tag-panel {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: 420px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lb-border-light);
+  border-radius: 22px;
+  background: var(--lb-floating-panel-bg);
+  -webkit-backdrop-filter: var(--lb-floating-panel-blur);
+  backdrop-filter: var(--lb-floating-panel-blur);
+  box-shadow: var(--lb-floating-panel-shadow);
+  overflow: hidden;
+  animation: tag-panel-in var(--lb-motion-pop);
+  contain: layout;
+  will-change: opacity, transform;
+}
+
+.tag-head {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 20px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.tag-head h2 {
+  margin: 0;
+  color: var(--lb-text-strong);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.icon-action {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+}
+
+.icon-action:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.tag-create,
+.tag-toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 14px 14px 0;
+}
+
+.tag-create input,
+.tag-name-input {
+  min-width: 0;
+  flex: 1;
+  height: 36px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-floating-bg);
+  color: var(--lb-text);
+  padding: 0 10px;
+  outline: none;
+}
+
+.tag-create input:focus,
+.tag-name-input:focus {
+  border-color: var(--lb-border-strong);
+}
+
+.tag-create button,
+.plain {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-text-strong);
+  color: #fff;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.plain {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text);
+}
+
+.plain.danger {
+  color: var(--lb-danger);
+}
+
+.tag-create button:disabled,
+.plain:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tag-list {
+  flex: 1;
+  min-height: 0;
+  margin: 14px 12px 0;
+  padding-right: 2px;
+}
+
+.tag-row {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 24px 16px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: var(--lb-radius-sm);
+}
+
+.tag-row--editing {
+  grid-template-columns: 24px minmax(0, 1fr) 36px 32px;
+}
+
+.tag-row:hover {
+  background: var(--lb-surface-hover);
+}
+
+.check-box input {
+  position: absolute;
+  opacity: 0;
+}
+
+.check-box span {
+  width: 16px;
+  height: 16px;
+  display: block;
+  border: 1px solid var(--lb-border-strong);
+  border-radius: 4px;
+  background: var(--lb-floating-bg);
+}
+
+.check-box input:checked + span {
+  border-color: var(--lb-text-strong);
+  background: var(--lb-text-strong);
+  box-shadow: inset 0 0 0 3px var(--lb-floating-bg);
+}
+
+.tag-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+}
+
+.tag-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tag-main strong {
+  overflow: hidden;
+  color: var(--lb-text-strong);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-main small,
+.tag-foot,
+.empty {
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+
+.tag-color-input {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.tag-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 14px 14px;
+  padding: 10px;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface-hover);
+  line-height: 1.5;
+}
+
+.empty {
+  margin: 24px 0;
+  text-align: center;
+}
+
+@keyframes tag-panel-in {
+  from {
+    transform: translateY(6px) scale(0.985);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .tag-panel {
+    left: 12px;
+    right: 12px;
+    top: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+}
+</style>
+

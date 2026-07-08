@@ -1,0 +1,106 @@
+server:
+  port: 8088
+
+spring:
+  profiles:
+    default: local
+  application:
+    name: lightbox
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: lightbox
+    password: ${MYSQL_PASSWORD}
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PASSWORD}
+      database: 0
+      timeout: 5s
+  elasticsearch:
+    uris: http://127.0.0.1:9200
+    connection-timeout: 3s
+    socket-timeout: 10s
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+logging:
+  level:
+    com.natsu.lightbox: info
+
+lightbox:
+  cors:
+    allowed-origins: http://localhost:5173
+  ai:
+    enabled: true
+    auto-apply-tags-enabled: false
+    answer-cache-ttl: 10m
+    connect-timeout: 3s
+    read-timeout: 15s
+    task-timeout: 15s
+    base-url: ${AI_BASEURL}
+    api-key: ${AI_APIKEY}
+    model: ${AI_MODEL}
+  mq:
+    enabled: false
+    ai-tag-topic: lightbox-ai-tag-topic
+    ai-tag-consumer-group: lightbox-ai-tag-consumer-group
+  security:
+    login-rate-limit:
+      enabled: true
+      max-failures: 5
+      lock-ttl: 10m
+    jwt:
+      secret: ${JWT_SECRET}
+      access-token-ttl: PT12H
+  storage:
+    minio:
+      endpoint: http://127.0.0.1:9000
+      public-url: http://127.0.0.1:9000
+      access-key: ${MINIO_ACCESS_KEY}
+      secret-key: ${MINIO_SECRET_KEY}
+      bucket: lightbox
+      image-prefix: note-images
+      max-file-size: 5242880
+  xxl-job:
+    enabled: false
+    admin-addresses: http://127.0.0.1:8088/xxl-job-admin
+    access-token:
+    executor-appname: lightbox-executor
+    executor-address:
+    executor-ip:
+    executor-port: 9999
+    log-path: ./logs/xxl-job
+    log-retention-days: 30
+
+rocketmq:
+  producer:
+    group: ${ROCKETMQ_PRODUCER_GROUP:lightbox-ai-tag-producer-group}

@@ -1,0 +1,73 @@
+import { request } from './http'
+import type {
+  CreateNoteRequest,
+  NoteDetail,
+  NoteQuery,
+  NoteRevision,
+  NoteSummary,
+  NoteTreeNode,
+  PageResponse,
+  UpdateNoteRequest,
+} from '@/types/api'
+
+export function createNote(data: CreateNoteRequest) {
+  return request<number>({ url: '/notes', method: 'post', data })
+}
+
+export function updateNote(id: number, data: UpdateNoteRequest) {
+  return request<void>({ url: `/notes/${id}`, method: 'put', data })
+}
+
+export function deleteNote(id: number) {
+  return request<void>({ url: `/notes/${id}`, method: 'delete' })
+}
+
+export function restoreNote(id: number) {
+  return request<void>({ url: `/notes/${id}/restore`, method: 'post' })
+}
+
+export function purgeNote(id: number) {
+  return request<void>({ url: `/notes/${id}/purge`, method: 'delete' })
+}
+
+export function getNoteDetail(id: number) {
+  return request<NoteDetail>({ url: `/notes/${id}`, method: 'get' })
+}
+
+export function listNotes(params: NoteQuery) {
+  return request<PageResponse<NoteSummary>>({ url: '/notes', method: 'get', params })
+}
+
+export function listTrash(params: NoteQuery) {
+  return request<PageResponse<NoteSummary>>({ url: '/notes/trash', method: 'get', params })
+}
+
+export function listNoteTree() {
+  return request<NoteTreeNode[]>({ url: '/notes/tree', method: 'get' })
+}
+
+export function pinNote(id: number, pinned: boolean) {
+  return request<void>({ url: `/notes/${id}/pin`, method: 'patch', params: { pinned } })
+}
+
+export function listNoteHistories(id: number, pageNum = 1, pageSize = 20) {
+  return request<PageResponse<NoteRevision>>({
+    url: `/notes/${id}/histories`,
+    method: 'get',
+    params: { pageNum, pageSize },
+  })
+}
+
+export function getNoteHistory(id: number, historyId: number) {
+  return request<NoteRevision>({ url: `/notes/${id}/histories/${historyId}`, method: 'get' })
+}
+
+export function restoreNoteHistory(id: number, historyId: number) {
+  return request<void>({ url: `/notes/${id}/histories/${historyId}/restore`, method: 'post' })
+}
+
+// 组件里使用的简称别名
+export const getNote = getNoteDetail
+export const listHistories = listNoteHistories
+export const getHistory = getNoteHistory
+export const restoreHistory = restoreNoteHistory

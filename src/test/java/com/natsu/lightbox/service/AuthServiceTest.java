@@ -1,0 +1,121 @@
+package com.natsu.lightbox.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.natsu.lightbox.common.exception.BusinessException;
+import com.natsu.lightbox.dto.LoginRequest;
+import com.natsu.lightbox.dto.RegisterRequest;
+import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.mapper.UserMapper;
+import com.natsu.lightbox.security.JwtProperties;
+import com.natsu.lightbox.security.JwtTokenProvider;
+import com.natsu.lightbox.security.LoginAttemptLimiter;
+import com.natsu.lightbox.vo.LoginResponse;
+import com.natsu.lightbox.vo.UserProfileResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock
+    private UserMapper userMapper;
+    @Mock
+    private LoginAttemptLimiter loginAttemptLimiter;
+
+    private AuthService authService;
+    private PasswordEncoder passwordEncoder;
+
+    @BeforeEach
+    void setUp() {
+        JwtProperties jwtProperties = new JwtProperties();
+        jwtProperties.setSecret("lightboxtestsecretkeylightboxtestsecretkey123456");
+        JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(jwtProperties);
+        passwordEncoder = new BCryptPasswordEncoder();
+        authService = new AuthService(userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter);
+    }
+
+    @Test
+    void registerShouldCreateUser() {
+        RegisterRequest request = new RegisterRequest();
+        request.setUsername("natsu");
+        request.setPassword("123456");
+        request.setEmail("natsu@test.com");
+
+        when(userMapper.selectCount(any())).thenReturn(0L);
+        when(userMapper.insert(any(UserEntity.class))).thenAnswer(invocation -> {
+            UserEntity entity = invocation.getArgument(0);
+            entity.setId(1L);
+            return 1;
+        });
+
+        UserProfileResponse response = authService.register(request);
+
+        assertThat(response.getId()).isEqualTo(1L);
+        assertThat(response.getUsername()).isEqualTo("natsu");
+        assertThat(response.getEmail()).isEqualTo("natsu@test.com");
+    }
+
+    @Test
+    void loginShouldReturnJwtToken() {
+        LoginRequest request = new LoginRequest();
+        request.setUsername("natsu");
+        request.setPassword("123456");
+
+        UserEntity userEntity = new UserEntity();
+        userEntity.setId(1L);
+        userEntity.setUsername("natsu");
+        userEntity.setEmail("natsu@test.com");
+        userEntity.setPassword(passwordEncoder.encode("123456"));
+        when(userMapper.selectOne(any())).thenReturn(userEntity);
+
+        LoginResponse response = authService.login(request);
+
+        assertThat(response.getAccessToken()).isNotBlank();
+        assertThat(response.getUser().getUsername()).isEqualTo("natsu");
+        verify(loginAttemptLimiter).clear("natsu");
+    }
+
+    @Test
+    void loginShouldRejectWrongPassword() {
+        LoginRequest request = new LoginRequest();
+        request.setUsername("natsu");
+        request.setPassword("wrong");
+
+        UserEntity userEntity = new UserEntity();
+        userEntity.setId(1L);
+        userEntity.setUsername("natsu");
+        userEntity.setPassword(passwordEncoder.encode("123456"));
+        when(userMapper.selectOne(any())).thenReturn(userEntity);
+
+        assertThatThrownBy(() -> authService.login(request))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("Username or password is incorrect");
+        verify(loginAttemptLimiter).recordFailure("natsu");
+    }
+
+    @Test
+    void loginShouldRejectWhenRateLimitExceeded() {
+        LoginRequest request = new LoginRequest();
+        request.setUsername("natsu");
+        request.setPassword("123456");
+        doThrow(new BusinessException(com.natsu.lightbox.common.ResultCode.TOO_MANY_REQUESTS,
+            "Too many failed login attempts, please try again later"))
+            .when(loginAttemptLimiter).checkAllowed("natsu");
+
+        assertThatThrownBy(() -> authService.login(request))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("Too many failed login attempts, please try again later");
+    }
+}
+

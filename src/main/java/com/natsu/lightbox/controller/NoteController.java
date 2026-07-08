@@ -1,0 +1,129 @@
+package com.natsu.lightbox.controller;
+
+import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.dto.CreateNoteRequest;
+import com.natsu.lightbox.dto.NoteQueryRequest;
+import com.natsu.lightbox.dto.UpdateNoteRequest;
+import com.natsu.lightbox.service.NoteRevisionService;
+import com.natsu.lightbox.service.NoteService;
+import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.NoteRevisionResponse;
+import com.natsu.lightbox.vo.NoteSummaryResponse;
+import com.natsu.lightbox.vo.NoteTreeNodeResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import java.util.List;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@Validated
+@Tag(name = "Note")
+@RestController
+@RequestMapping("/api/notes")
+public class NoteController {
+
+    private final NoteService noteService;
+    private final NoteRevisionService noteRevisionService;
+
+    public NoteController(NoteService noteService, NoteRevisionService noteRevisionService) {
+        this.noteService = noteService;
+        this.noteRevisionService = noteRevisionService;
+    }
+
+    @PostMapping
+    @OperationLog(module = "NOTE", operationType = "CREATE", description = "Create note")
+    public ApiResponse<Long> createNote(@Valid @RequestBody CreateNoteRequest request) {
+        return ApiResponse.success(noteService.createNote(request));
+    }
+
+    @PutMapping("/{id}")
+    @OperationLog(module = "NOTE", operationType = "UPDATE", description = "Update note")
+    public ApiResponse<Void> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
+        noteService.updateNote(id, request);
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/{id}")
+    @OperationLog(module = "NOTE", operationType = "DELETE", description = "Delete note")
+    public ApiResponse<Void> deleteNote(@PathVariable Long id) {
+        noteService.deleteNote(id);
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/{id}/restore")
+    @OperationLog(module = "NOTE", operationType = "RESTORE", description = "Restore note")
+    public ApiResponse<Void> restoreNote(@PathVariable Long id) {
+        noteService.restoreNote(id);
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/{id}/purge")
+    @OperationLog(module = "NOTE", operationType = "PURGE", description = "Purge note")
+    public ApiResponse<Void> purgeNote(@PathVariable Long id) {
+        noteService.purgeNote(id);
+        return ApiResponse.success();
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<NoteDetailResponse> getNoteDetail(@PathVariable Long id) {
+        return ApiResponse.success(noteService.getNoteDetail(id));
+    }
+
+    @GetMapping
+    public ApiResponse<PageResponse<NoteSummaryResponse>> listNotes(@Valid NoteQueryRequest request) {
+        return ApiResponse.success(noteService.listNotes(request));
+    }
+
+    @GetMapping("/trash")
+    public ApiResponse<PageResponse<NoteSummaryResponse>> listTrash(@Valid NoteQueryRequest request) {
+        return ApiResponse.success(noteService.listTrash(request));
+    }
+
+    @GetMapping("/tree")
+    public ApiResponse<List<NoteTreeNodeResponse>> getNoteTree() {
+        return ApiResponse.success(noteService.getNoteTree());
+    }
+
+    @GetMapping("/{id}/histories")
+    public ApiResponse<PageResponse<NoteRevisionResponse>> listNoteHistories(@PathVariable Long id,
+                                                                             @RequestParam(defaultValue = "1")
+                                                                             @Min(value = 1, message = "Page number must be greater than 0")
+                                                                             long pageNum,
+                                                                             @RequestParam(defaultValue = "10")
+                                                                             @Min(value = 1, message = "Page size must be greater than 0")
+                                                                             long pageSize) {
+        return ApiResponse.success(noteRevisionService.listRevisions(id, pageNum, pageSize));
+    }
+
+    @GetMapping("/{id}/histories/{historyId}")
+    public ApiResponse<NoteRevisionResponse> getNoteHistory(@PathVariable Long id, @PathVariable Long historyId) {
+        return ApiResponse.success(noteRevisionService.getRevisionDetail(id, historyId));
+    }
+
+    @PostMapping("/{id}/histories/{historyId}/restore")
+    @OperationLog(module = "NOTE", operationType = "RESTORE", description = "Restore note revision")
+    public ApiResponse<Void> restoreNoteHistory(@PathVariable Long id, @PathVariable Long historyId) {
+        noteRevisionService.restoreRevision(id, historyId);
+        return ApiResponse.success();
+    }
+
+    @PatchMapping("/{id}/pin")
+    @OperationLog(module = "NOTE", operationType = "PIN", description = "Pin note")
+    public ApiResponse<Void> pinNote(@PathVariable Long id, @RequestParam boolean pinned) {
+        noteService.pinNote(id, pinned);
+        return ApiResponse.success();
+    }
+}
+

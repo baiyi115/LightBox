@@ -1,0 +1,77 @@
+package com.natsu.lightbox.common.exception;
+
+import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.ResultCode;
+import jakarta.validation.ConstraintViolationException;
+import java.util.List;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
+        return response(ex.getCode(), ex.getMessage());
+    }
+
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBindException(BindException ex) {
+        return response(ResultCode.BAD_REQUEST, fieldErrorMessage(ex.getFieldErrors()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodArgumentNotValidException(MethodArgumentNotValidException ex) {
+        return response(ResultCode.BAD_REQUEST, fieldErrorMessage(ex.getFieldErrors()));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConstraintViolationException(ConstraintViolationException ex) {
+        return response(ResultCode.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResourceFoundException(NoResourceFoundException ex) {
+        return response(ResultCode.NOT_FOUND, "Resource not found");
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleHttpRequestMethodNotSupportedException(HttpRequestMethodNotSupportedException ex) {
+        return response(ResultCode.METHOD_NOT_ALLOWED, "Method not allowed");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleException(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return response(ResultCode.INTERNAL_SERVER_ERROR, ResultCode.INTERNAL_SERVER_ERROR.getMessage());
+    }
+
+    private String fieldErrorMessage(List<FieldError> fieldErrors) {
+        String message = fieldErrors.stream()
+            .map(FieldError::getDefaultMessage)
+            .collect(Collectors.joining("; "));
+        return message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message;
+    }
+
+    private ResponseEntity<ApiResponse<Void>> response(ResultCode resultCode, String message) {
+        return response(resultCode.getCode(), message);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> response(int code, String message) {
+        HttpStatus status = HttpStatus.resolve(code);
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        return ResponseEntity.status(status).body(new ApiResponse<>(code, message, null));
+    }
+}

@@ -1,0 +1,41 @@
+package com.natsu.lightbox.service.search;
+
+import java.time.LocalDateTime;
+import lombok.Builder;
+import lombok.Data;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.elasticsearch.annotations.DateFormat;
+import org.springframework.data.elasticsearch.annotations.Document;
+import org.springframework.data.elasticsearch.annotations.Field;
+import org.springframework.data.elasticsearch.annotations.FieldType;
+
+@Data
+@Builder
+@Document(indexName = "lightbox_note")
+public class NoteDocument {
+
+    @Id
+    private String id;
+
+    @Field(type = FieldType.Long)
+    private Long noteId;
+
+    @Field(type = FieldType.Long)
+    private Long userId;
+
+    @Field(type = FieldType.Text)
+    private String title;
+
+    @Field(type = FieldType.Text, name = "content_plain")
+    private String contentPlain;
+
+    @Field(type = FieldType.Long)
+    private Long folderId;
+
+    @Field(type = FieldType.Boolean, name = "is_pinned")
+    private Boolean pinned;
+
+    @Field(type = FieldType.Date, format = DateFormat.date_hour_minute_second)
+    private LocalDateTime updatedAt;
+}
+
