@@ -4,11 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.dto.AiSearchRequest;
+import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
+import com.natsu.lightbox.service.search.NoteChunkDocument;
 import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
@@ -18,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
+import java.util.Optional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,6 +68,9 @@ public class NoteSearchService {
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
     private final AiProperties aiProperties;
+    private final EmbeddingService embeddingService;
+    private final SemanticCacheService semanticCacheService;
+    private final NoteMapper noteMapper;
     private final ConcurrentMap<String, CompletableFuture<AiSearchAnswerResponse>> inFlightAskRequests =
         new ConcurrentHashMap<>();
     private volatile boolean searchAvailable;
@@ -74,13 +81,19 @@ public class NoteSearchService {
                              @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
                              StringRedisTemplate stringRedisTemplate,
                              ObjectMapper objectMapper,
-                             AiProperties aiProperties) {
+                             AiProperties aiProperties,
+                             EmbeddingService embeddingService,
+                             SemanticCacheService semanticCacheService,
+                             NoteMapper noteMapper) {
         this.elasticsearchOperations = elasticsearchOperations;
         this.aiClient = aiClient;
         this.aiTaskExecutor = aiTaskExecutor;
         this.stringRedisTemplate = stringRedisTemplate;
         this.objectMapper = objectMapper;
         this.aiProperties = aiProperties;
+        this.embeddingService = embeddingService;
+        this.semanticCacheService = semanticCacheService;
+        this.noteMapper = noteMapper;
     }
 
     public void sync(NoteDocument document) {
@@ -126,23 +139,62 @@ public class NoteSearchService {
     }
 
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {
-        ensureSearchAvailable();
+        try {
+            ensureSearchAvailable();
+        } catch (Exception ex) {
+            log.warn("ES is unavailable, falling back to database LIKE search");
+            return searchByDbLike(request);
+        }
         Long userId = SecurityUtils.getCurrentUserId();
         Pageable pageable = PageRequest.of(request.getPageNum() - 1, request.getPageSize());
 
-        NativeQuery query = buildSearchQuery(request.getKeyword(), userId, pageable);
+        try {
+            NativeQuery query = buildSearchQuery(request.getKeyword(), userId, pageable);
+            SearchHits<NoteDocument> searchHits = elasticsearchOperations.search(query, NoteDocument.class);
+            List<NoteSearchResponse> records = searchHits.getSearchHits().stream()
+                .map(this::toResponse)
+                .toList();
 
-        SearchHits<NoteDocument> searchHits = elasticsearchOperations.search(query, NoteDocument.class);
-        List<NoteSearchResponse> records = searchHits.getSearchHits().stream()
-            .map(this::toResponse)
+            return PageResponse.<NoteSearchResponse>builder()
+                .pageNum(request.getPageNum())
+                .pageSize(request.getPageSize())
+                .total(searchHits.getTotalHits())
+                .records(records)
+                .build();
+        } catch (Exception ex) {
+            log.warn("ES search query failed, falling back to database LIKE search", ex);
+            return searchByDbLike(request);
+        }
+    }
+
+    /**
+     * Fallback keyword search via database LIKE when Elasticsearch is unavailable.
+     * Supports basic keyword filtering scoped to the current user.
+     */
+    private PageResponse<NoteSearchResponse> searchByDbLike(NoteSearchRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        int limit = Math.min(request.getPageSize(), 50);
+        List<NoteEntity> entities = noteMapper.searchByLike(userId, request.getKeyword(), limit);
+        List<NoteSearchResponse> records = entities.stream()
+            .map(e -> NoteSearchResponse.builder()
+                .noteId(e.getId())
+                .title(e.getTitle())
+                .highlight(truncatePlainText(e.getContentPlain(), 120))
+                .build())
             .toList();
-
         return PageResponse.<NoteSearchResponse>builder()
             .pageNum(request.getPageNum())
             .pageSize(request.getPageSize())
-            .total(searchHits.getTotalHits())
+            .total(records.size())
             .records(records)
             .build();
+    }
+
+    private String truncatePlainText(String text, int maxLength) {
+        if (!StringUtils.hasText(text)) return "";
+        String normalized = text.replace('\n', ' ').trim();
+        return normalized.length() <= maxLength ? normalized
+            : normalized.substring(0, maxLength) + "...";
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
@@ -150,6 +202,11 @@ public class NoteSearchService {
         Long userId = SecurityUtils.getCurrentUserId();
         String cacheKey = buildAiAskCacheKey(userId, request.getQuestion());
         AiSearchAnswerResponse cached = getCachedAiAnswer(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        // 1) semantic cache: embedding-based similarity lookup
+        cached = semanticCacheService.get(userId, request.getQuestion());
         if (cached != null) {
             return cached;
         }
@@ -191,9 +248,16 @@ public class NoteSearchService {
         if (cached != null) {
             return cached;
         }
+        // Re-check semantic cache under in-flight lock
+        cached = semanticCacheService.get(userId, request.getQuestion());
+        if (cached != null) {
+            return cached;
+        }
 
         CompletableFuture<List<AiSearchReference>> directRecallFuture = withTimeout(CompletableFuture.supplyAsync(
             () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), aiTaskExecutor));
+        CompletableFuture<List<AiSearchReference>> vectorRecallFuture = withTimeout(CompletableFuture.supplyAsync(
+            () -> recallByVector(userId, request.getQuestion(), AI_REFERENCE_LIMIT), aiTaskExecutor));
         CompletableFuture<List<String>> expandedKeywordsFuture = withTimeout(CompletableFuture.supplyAsync(
             () -> aiClient.expandSearchKeywords(request.getQuestion()), aiTaskExecutor));
         CompletableFuture<List<String>> topicKeywordsFuture = withTimeout(CompletableFuture.supplyAsync(
@@ -206,6 +270,7 @@ public class NoteSearchService {
         try {
             references = directRecallFuture
                 .thenCombine(expandedRecallFuture, this::mergeReferences)
+                .thenCombine(vectorRecallFuture, this::mergeReferences)
                 .join();
         } catch (CompletionException ex) {
             throw unwrapCompletionException(ex);
@@ -232,6 +297,7 @@ public class NoteSearchService {
             .references(responseReferences)
             .build();
         cacheAiAnswer(cacheKey, response);
+        semanticCacheService.put(userId, request.getQuestion(), response);
         return response;
     }
 
@@ -295,11 +361,19 @@ public class NoteSearchService {
 
     private NativeQuery buildSearchQuery(String keyword, Long userId, Pageable pageable) {
         return new NativeQueryBuilder()
-            .withQuery(q -> q.bool(b -> b
-                .must(m -> m.multiMatch(mm -> mm
-                    .query(keyword)
-                    .fields("title", "content_plain")))
-                .filter(f -> f.term(t -> t.field("userId").value(userId)))))
+            .withQuery(q -> q.functionScore(fs -> fs
+                .query(fq -> fq.bool(b -> b
+                    .must(m -> m.multiMatch(mm -> mm
+                        .query(keyword)
+                        .fields("title^3", "content_plain")))
+                    .filter(f -> f.term(t -> t.field("userId").value(userId)))))
+                .functions(
+                    co.elastic.clients.elasticsearch._types.query_dsl.FunctionScore.of(fn -> fn
+                        .filter(ff -> ff.term(t -> t.field("is_pinned").value(true)))
+                        .weight(1.5)))
+
+                .scoreMode(co.elastic.clients.elasticsearch._types.query_dsl.FunctionScoreMode.Sum)
+                .boostMode(co.elastic.clients.elasticsearch._types.query_dsl.FunctionBoostMode.Multiply)))
             .withPageable(pageable)
             .withHighlightQuery(buildHighlightQuery())
             .build();
@@ -395,6 +469,10 @@ public class NoteSearchService {
         throw ex;
     }
 
+    private boolean isAiEnabled() {
+        return aiProperties.isEnabled();
+    }
+
     private AiSearchAnswerResponse getCachedAiAnswer(String cacheKey) {
         try {
             String cachedValue = stringRedisTemplate.opsForValue().get(cacheKey);
@@ -477,4 +555,134 @@ public class NoteSearchService {
         searchAvailable = false;
         nextSearchAvailabilityCheckAt = now + SEARCH_UNAVAILABLE_CACHE_MILLIS;
     }
+
+    /**
+     * Hybrid vector search: embeds the query and finds semantically similar chunks.
+     */
+    private List<AiSearchReference> recallByVector(Long userId, String query, int limit) {
+        if (!isAiEnabled()) {
+            return List.of();
+        }
+        float[] queryVector = embeddingService.embedQuery(query);
+        if (queryVector.length == 0) {
+            return List.of();
+        }
+        try {
+            NativeQuery vectorQuery = new NativeQueryBuilder()
+                .withQuery(q -> q.scriptScore(ss -> ss
+                    .query(fq -> fq.bool(b -> b
+                        .filter(f -> f.term(t -> t.field("userId").value(userId)))))
+                    .script(s -> s
+                        .source("cosineSimilarity(params.query_vector, 'embedding') + 1.0")
+                        .params("query_vector", co.elastic.clients.json.JsonData.of(queryVector)))))
+                .withMaxResults(limit)
+                .build();
+            SearchHits<NoteChunkDocument> hits = elasticsearchOperations.search(vectorQuery, NoteChunkDocument.class);
+            Map<Long, AiSearchReference> merged = new LinkedHashMap<>();
+            for (SearchHit<NoteChunkDocument> hit : hits) {
+                if (merged.size() >= limit) {
+                    break;
+                }
+                NoteChunkDocument chunk = hit.getContent();
+                merged.putIfAbsent(chunk.getNoteId(), new AiSearchReference(
+                    chunk.getNoteId(),
+                    extractTitleFromChunk(chunk.getChunkText()),
+                    summarizeText(chunk.getChunkText(), 200)));
+            }
+            return new ArrayList<>(merged.values());
+        } catch (Exception ex) {
+            log.warn("Vector search failed", ex);
+            return List.of();
+        }
+    }
+
+    private String extractTitleFromChunk(String chunkText) {
+        if (!StringUtils.hasText(chunkText)) {
+            return "Untitled";
+        }
+        String firstLine = chunkText.split("\\n|\\r\\n|\\r", 2)[0].trim();
+        String cleaned = firstLine.replaceAll("^#+\\s*", "");
+        return summarizeText(cleaned, 60);
+    }
+
+    public List<AiSearchReference> aiSemanticSearch(String query, Long userId) {
+        if (!isAiEnabled()) {
+            return searchKeywordOnly(query, userId);
+        }
+
+        try {
+            float[] queryVector = embeddingService.embedQuery(query);
+            if (queryVector.length == 0) {
+                return searchKeywordOnly(query, userId);
+            }
+
+            NativeQuery vectorQuery = new NativeQueryBuilder()
+                .withQuery(q -> q.scriptScore(ss -> ss
+                    .query(fq -> fq.bool(b -> b
+                        .filter(f -> f.term(t -> t.field("userId").value(userId)))))
+                    .script(s -> s
+                        .source("cosineSimilarity(params.query_vector, 'embedding') + 1.0")
+                        .params("query_vector", co.elastic.clients.json.JsonData.of(queryVector)))))
+                .withMaxResults(AI_REFERENCE_LIMIT)
+                .build();
+
+            SearchHits<NoteChunkDocument> hits = elasticsearchOperations.search(
+                vectorQuery, NoteChunkDocument.class,
+                elasticsearchOperations.getIndexCoordinatesFor(NoteChunkDocument.class));
+            return collectReferences(hits);
+        } catch (Exception ex) {
+            log.warn("AI semantic search failed, falling back to keyword", ex);
+            return searchKeywordOnly(query, userId);
+        }
+    }
+
+    private List<AiSearchReference> searchKeywordOnly(String query, Long userId) {
+        NativeQuery q = new NativeQueryBuilder()
+            .withQuery(bq -> bq.bool(b -> b
+                .must(m -> m.multiMatch(mm -> mm
+                    .query(query)
+                    .fields("title^3", "content_plain")))
+                .filter(f -> f.term(t -> t.field("userId").value(userId)))))
+            .withMaxResults(AI_REFERENCE_LIMIT)
+            .build();
+        var indexCoords = elasticsearchOperations.getIndexCoordinatesFor(NoteDocument.class);
+        SearchHits<NoteDocument> hits = elasticsearchOperations.search(
+            q, NoteDocument.class, indexCoords);
+        List<AiSearchReference> refs = new ArrayList<>();
+        for (SearchHit<NoteDocument> hit : hits) {
+            refs.add(new AiSearchReference(
+                hit.getContent().getNoteId(),
+                hit.getContent().getTitle(),
+                summarizeText(hit.getContent().getContentPlain(), 200)));
+        }
+        return refs;
+    }
+
+    private List<AiSearchReference> collectReferences(SearchHits<NoteChunkDocument> hits) {
+        Map<Long, AiSearchReference> merged = new LinkedHashMap<>();
+        for (SearchHit<NoteChunkDocument> hit : hits) {
+            if (merged.size() >= AI_REFERENCE_LIMIT) break;
+            NoteChunkDocument chunk = hit.getContent();
+            merged.putIfAbsent(chunk.getNoteId(), new AiSearchReference(
+                chunk.getNoteId(),
+                extractTitleFromChunk(chunk.getChunkText()),
+                summarizeText(chunk.getChunkText(), 200)));
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    public Optional<String> getNoteContentById(Long noteId) {
+        NativeQuery q = new NativeQueryBuilder()
+            .withQuery(bq -> bq.term(t -> t.field("noteId").value(noteId)))
+            .withMaxResults(1)
+            .build();
+        var indexCoords = elasticsearchOperations.getIndexCoordinatesFor(NoteDocument.class);
+        SearchHits<NoteDocument> hits = elasticsearchOperations.search(
+            q, NoteDocument.class, indexCoords);
+        for (SearchHit<NoteDocument> hit : hits) {
+            return Optional.ofNullable(hit.getContent().getContentPlain());
+        }
+        return Optional.empty();
+    }
+
 }

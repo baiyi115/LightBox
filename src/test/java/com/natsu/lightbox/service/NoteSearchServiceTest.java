@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.dto.AiSearchRequest;
+import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
@@ -60,6 +61,12 @@ class NoteSearchServiceTest {
     private ValueOperations<String, String> valueOperations;
     @Mock
     private IndexOperations indexOperations;
+    @Mock
+    private EmbeddingService embeddingService;
+    @Mock
+    private SemanticCacheService semanticCacheService;
+    @Mock
+    private NoteMapper noteMapper;
 
     private NoteSearchService noteSearchService;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -72,9 +79,10 @@ class NoteSearchServiceTest {
         lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(elasticsearchOperations.indexOps(NoteDocument.class)).thenReturn(indexOperations);
         lenient().when(indexOperations.exists()).thenReturn(true);
+        lenient().when(semanticCacheService.get(any(Long.class), any(String.class))).thenReturn(null);
         noteSearchService = new NoteSearchService(
             elasticsearchOperations, aiClient, directExecutor,
-            stringRedisTemplate, objectMapper, aiProperties);
+            stringRedisTemplate, objectMapper, aiProperties, embeddingService, semanticCacheService, noteMapper);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -93,6 +101,7 @@ class NoteSearchServiceTest {
     @Test
     void askShouldBuildAnswerWithReferences() {
         when(valueOperations.get("lightbox:ai-search:version:1")).thenReturn("0");
+        when(semanticCacheService.get(1L, "How is JWT used in this project?")).thenReturn(null);
         when(aiClient.expandSearchKeywords("How is JWT used in this project?"))
             .thenReturn(List.of("JWT", "Spring Security"));
         when(aiClient.extractSearchTopics("How is JWT used in this project?"))
@@ -173,22 +182,21 @@ class NoteSearchServiceTest {
     }
 
     @Test
-    void searchShouldFailWhenElasticsearchUnavailable() {
+    void searchShouldUseFallbackWhenElasticsearchUnavailable() {
         when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
-
         NoteSearchRequest request = new NoteSearchRequest();
         request.setKeyword("jwt");
         request.setPageNum(1);
         request.setPageSize(10);
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> noteSearchService.search(request))
-            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class)
-            .hasMessage("Search is not enabled or Elasticsearch is unavailable");
+        // ES unavailable -> falls back to DB LIKE (returns empty list when no results)
+        var response = noteSearchService.search(request);
+        assertThat(response.getRecords()).isEmpty();
     }
 
     @Test
     void askShouldDeduplicateConcurrentRequestsForSameQuestion() throws Exception {
         when(valueOperations.get("lightbox:ai-search:version:1")).thenReturn("0");
+        when(semanticCacheService.get(1L, "How is JWT used in this project?")).thenReturn(null);
         when(aiClient.expandSearchKeywords("How is JWT used in this project?"))
             .thenReturn(List.of("JWT"));
         when(aiClient.extractSearchTopics("How is JWT used in this project?"))

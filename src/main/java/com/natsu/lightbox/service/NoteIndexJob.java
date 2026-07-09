@@ -8,10 +8,12 @@ import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import java.time.LocalDateTime;
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+@Slf4j
 @Component
 @ConditionalOnProperty(prefix = "lightbox.xxl-job", name = "enabled", havingValue = "true")
 public class NoteIndexJob {
@@ -31,18 +33,55 @@ public class NoteIndexJob {
         int windowMinutes = parseWindowMinutes(jobParam);
 
         List<NoteEntity> notes = loadNotes(fullSync, windowMinutes);
-        noteSearchService.syncBatch(notes.stream().map(this::toDocument).toList());
+        int syncedCount = 0;
+        int deletedCount = 0;
+
+        for (NoteEntity note : notes) {
+            if (note.getDeletedAt() != null) {
+                noteSearchService.delete(note.getId(), note.getUserId());
+                deletedCount++;
+            } else {
+                noteSearchService.sync(toDocument(note));
+                syncedCount++;
+            }
+        }
 
         String message = fullSync
-            ? "Full note index sync completed, total=" + notes.size()
-            : "Recent note index sync completed, minutes=" + windowMinutes + ", total=" + notes.size();
+            ? "Full index sync completed, synced=" + syncedCount + ", deleted=" + deletedCount
+            : "Recent index sync completed, minutes=" + windowMinutes + ", synced=" + syncedCount + ", deleted=" + deletedCount;
+        log.info(message);
+        XxlJobHelper.log(message);
+        XxlJobHelper.handleSuccess(message);
+    }
+
+    @XxlJob("noteIndexCompensateJob")
+    public void compensateIndex() {
+        List<NoteEntity> allActiveNotes = noteMapper.selectList(
+            new LambdaQueryWrapper<NoteEntity>()
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByDesc(NoteEntity::getUpdatedAt, NoteEntity::getId));
+
+        noteSearchService.syncBatch(allActiveNotes.stream().map(this::toDocument).toList());
+
+        List<NoteEntity> deletedNotes = noteMapper.selectList(
+            new LambdaQueryWrapper<NoteEntity>()
+                .isNotNull(NoteEntity::getDeletedAt)
+                .orderByDesc(NoteEntity::getId));
+
+        int deletedFromIndex = 0;
+        for (NoteEntity note : deletedNotes) {
+            noteSearchService.delete(note.getId(), note.getUserId());
+            deletedFromIndex++;
+        }
+
+        String message = "Index compensation completed, synced=" + allActiveNotes.size() + ", removedDeleted=" + deletedFromIndex;
+        log.info(message);
         XxlJobHelper.log(message);
         XxlJobHelper.handleSuccess(message);
     }
 
     private List<NoteEntity> loadNotes(boolean fullSync, int windowMinutes) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
-            .isNull(NoteEntity::getDeletedAt)
             .orderByDesc(NoteEntity::getUpdatedAt, NoteEntity::getId);
         if (!fullSync) {
             wrapper.ge(NoteEntity::getUpdatedAt, LocalDateTime.now().minusMinutes(windowMinutes));

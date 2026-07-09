@@ -8,10 +8,12 @@ import org.springframework.data.elasticsearch.annotations.DateFormat;
 import org.springframework.data.elasticsearch.annotations.Document;
 import org.springframework.data.elasticsearch.annotations.Field;
 import org.springframework.data.elasticsearch.annotations.FieldType;
+import org.springframework.data.elasticsearch.annotations.Setting;
 
 @Data
 @Builder
 @Document(indexName = "lightbox_note")
+@Setting(settingPath = "/elasticsearch/note-settings.json")
 public class NoteDocument {
 
     @Id
@@ -23,10 +25,10 @@ public class NoteDocument {
     @Field(type = FieldType.Long)
     private Long userId;
 
-    @Field(type = FieldType.Text)
+    @Field(type = FieldType.Text, analyzer = "ik_max_word", searchAnalyzer = "ik_smart")
     private String title;
 
-    @Field(type = FieldType.Text, name = "content_plain")
+    @Field(type = FieldType.Text, name = "content_plain", analyzer = "ik_max_word", searchAnalyzer = "ik_smart")
     private String contentPlain;
 
     @Field(type = FieldType.Long)

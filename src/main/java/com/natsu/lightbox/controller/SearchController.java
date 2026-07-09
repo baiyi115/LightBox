@@ -2,6 +2,7 @@ package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.dto.AiSearchRequest;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.service.NoteSearchService;
@@ -28,11 +29,13 @@ public class SearchController {
         this.noteSearchService = noteSearchService;
     }
 
+    @RateLimit(permits = 30, windowSeconds = 60, key = "search")
     @GetMapping("/notes")
     public ApiResponse<PageResponse<NoteSearchResponse>> searchNotes(@Valid NoteSearchRequest request) {
         return ApiResponse.success(noteSearchService.search(request));
     }
 
+    @RateLimit(permits = 10, windowSeconds = 60, key = "ai-ask")
     @PostMapping("/ask")
     public ApiResponse<AiSearchAnswerResponse> ask(@Valid @RequestBody AiSearchRequest request) {
         return ApiResponse.success(noteSearchService.ask(request));

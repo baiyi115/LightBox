@@ -37,6 +37,9 @@ public class NoteEntity {
     @TableField("is_pinned")
     private Boolean pinned;
 
+    /** AI-generated summary */
+    private String summary;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 
@@ -46,4 +49,3 @@ public class NoteEntity {
     @TableField("deleted_at")
     private LocalDateTime deletedAt;
 }
-

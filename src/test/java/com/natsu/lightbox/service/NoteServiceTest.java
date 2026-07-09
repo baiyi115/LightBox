@@ -51,6 +51,10 @@ class NoteServiceTest {
     private NoteRevisionService noteRevisionService;
     @Mock
     private NoteShareService noteShareService;
+    @Mock
+    private NoteCacheService cacheService;
+    @Mock
+    private AIPipelineService aiPipelineService;
 
     private NoteService noteService;
 
@@ -58,7 +62,7 @@ class NoteServiceTest {
     void setUp() {
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService, aiTagService,
-            noteRevisionService, noteShareService, new AfterCommitExecutor());
+            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);

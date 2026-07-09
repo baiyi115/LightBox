@@ -5,17 +5,28 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.service.agent.AgentMessage;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 public class OpenAiCompatibleClient implements AiClient {
+    private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
 
     private final RestClient restClient;
     private final AiProperties aiProperties;
@@ -52,7 +63,7 @@ public class OpenAiCompatibleClient implements AiClient {
     @Override
     public List<String> extractSearchTopics(String question) {
         String content = chat(
-            "You identify the core knowledge topics from the user's note question.",
+            "You identify the core knowledge topics from the user''s note question.",
             AiPrompts.searchTopics(question),
             0.2
         );
@@ -66,6 +77,198 @@ public class OpenAiCompatibleClient implements AiClient {
             AiPrompts.searchAnswer(question, references),
             0.3
         );
+    }
+
+    @Override
+    public float[] embed(String text) {
+        ensureConfigured();
+        String effectiveText = StringUtils.hasText(text) ? text.trim() : " ";
+        JsonNode response = restClient.post()
+            .uri("/embeddings")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of(
+                "model", aiProperties.getEmbeddingModel(),
+                "input", effectiveText
+            ))
+            .retrieve()
+            .body(JsonNode.class);
+
+        if (response == null) {
+            return new float[0];
+        }
+        JsonNode embeddingNode = response.path("data").path(0).path("embedding");
+        if (!embeddingNode.isArray()) {
+            return new float[0];
+        }
+        float[] vector = new float[embeddingNode.size()];
+        for (int i = 0; i < vector.length; i++) {
+            vector[i] = embeddingNode.get(i).floatValue();
+        }
+        return vector;
+    }
+
+    @Override
+    public String summarize(String title, String contentPlain) {
+        return chat(
+            "You write concise, single-paragraph note summaries.",
+            AiPrompts.summarize(title, contentPlain),
+            0.3
+        );
+    }
+
+    @Override
+    public List<String> extractKeywords(String title, String contentPlain) {
+        String content = chat(
+            "You extract representative keywords from note content.",
+            AiPrompts.extractKeywords(title, contentPlain),
+            0.2
+        );
+        return parseStringList(content, 5);
+    }
+
+    @Override
+    public String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools) {
+        ensureConfigured();
+
+        List<Map<String, Object>> apiMessages = buildApiMessages(messages);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", aiProperties.getModel());
+        body.put("temperature", 0.3);
+        body.put("messages", apiMessages);
+        body.put("tools", tools);
+
+        JsonNode response = restClient.post()
+            .uri("/chat/completions")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(body)
+            .retrieve()
+            .body(JsonNode.class);
+
+        return extractResponseContent(response);
+    }
+
+    @Override
+    public String transformText(String systemPrompt, String userMessage) {
+        ensureConfigured();
+        return chat(systemPrompt, userMessage, 0.5);
+    }
+
+    @Override
+    public String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk) {
+        ensureConfigured();
+
+        List<Map<String, Object>> apiMessages = buildApiMessages(messages);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", aiProperties.getModel());
+        body.put("temperature", 0.3);
+        body.put("messages", apiMessages);
+        body.put("tools", tools);
+        body.put("stream", true);
+
+        try {
+            StringBuilder fullResponse = new StringBuilder();
+
+            restClient.post()
+                .uri("/chat/completions")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .exchange((request, response) -> {
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (line.startsWith("data: ")) {
+                                String data = line.substring(6).trim();
+                                if ("[DONE]".equals(data)) {
+                                    break;
+                                }
+                                try {
+                                    JsonNode node = objectMapper.readTree(data);
+                                    JsonNode choices = node.path("choices");
+                                    if (choices.isArray() && choices.size() > 0) {
+                                        JsonNode delta = choices.get(0).path("delta");
+                                        JsonNode contentNode = delta.path("content");
+                                        if (!contentNode.isMissingNode() && contentNode.asText() != null) {
+                                            String chunk = contentNode.asText();
+                                            if (!chunk.isEmpty()) {
+                                                fullResponse.append(chunk);
+                                                onChunk.accept(chunk);
+                                            }
+                                        }
+                                    }
+                                } catch (Exception e) {
+                                    log.debug("Failed to parse SSE data: {}", data, e);
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.error("SSE stream read error", e);
+                        throw new RuntimeException("SSE stream read error", e);
+                    }
+                    return null;
+                });
+
+            return fullResponse.toString();
+        } catch (Exception e) {
+            log.error("Streaming chat failed", e);
+            return chatWithTools(messages, tools);
+        }
+    }
+
+    // ---- private helpers ----
+
+    private List<Map<String, Object>> buildApiMessages(List<AgentMessage> messages) {
+        List<Map<String, Object>> apiMessages = new ArrayList<>();
+        for (AgentMessage msg : messages) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("role", msg.getRole());
+            if (msg.getContent() != null) {
+                m.put("content", msg.getContent());
+            }
+            if (msg.hasToolCalls()) {
+                List<Map<String, Object>> toolCallsList = new ArrayList<>();
+                for (var tc : msg.getToolCalls()) {
+                    Map<String, Object> funcMap = new HashMap<>();
+                    funcMap.put("id", tc.id() != null ? tc.id() : "");
+                    funcMap.put("type", "function");
+                    funcMap.put("function", Map.of("name", tc.name(), "arguments", tc.arguments() != null ? tc.arguments() : "{}"));
+                    toolCallsList.add(funcMap);
+                }
+                m.put("tool_calls", toolCallsList);
+            }
+            if (msg.getToolCallId() != null) {
+                m.put("tool_call_id", msg.getToolCallId());
+                m.put("name", msg.getToolCallName());
+            }
+            apiMessages.add(m);
+        }
+        return apiMessages;
+    }
+
+    private String extractResponseContent(JsonNode response) {
+        if (response == null) {
+            return "";
+        }
+
+        JsonNode choice = response.path("choices").path(0);
+        JsonNode message = choice.path("message");
+
+        JsonNode toolCallsNode = message.path("tool_calls");
+        if (toolCallsNode.isArray() && toolCallsNode.size() > 0) {
+            try {
+                return objectMapper.writeValueAsString(Map.of("tool_calls", toolCallsNode));
+            } catch (Exception e) {
+                log.warn("Failed to serialize tool calls", e);
+                return message.path("content").asText("");
+            }
+        }
+
+        return message.path("content").asText("");
     }
 
     private String chat(String systemPrompt, String userPrompt, double temperature) {
@@ -141,4 +344,3 @@ public class OpenAiCompatibleClient implements AiClient {
         return new ArrayList<>(unique);
     }
 }
-

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -9,6 +9,8 @@ import { updateNote } from '@/api/note'
 import { uploadImage } from '@/api/file'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
+import { operateAiText } from '@/api/agent'
+import { showContextMenu } from '@/composables/useContextMenu'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
 const AUTO_SAVE_DELAY_MS = 1200
@@ -57,51 +59,75 @@ let slashClampFrame: number | null = null
 const slashCommands = computed<SlashCommand[]>(() => [
   {
     key: 'heading',
-    label: '标题',
-    hint: '插入二级标题',
-    markdown: '## 标题\n',
+    label: '����',
+    hint: '�����������',
+    markdown: '## ����\n',
   },
   {
     key: 'todo',
-    label: '待办',
-    hint: '插入任务清单',
-    markdown: '- [ ] 待办事项\n',
+    label: '����',
+    hint: '���������嵥',
+    markdown: '- [ ] ��������\n',
   },
   {
     key: 'quote',
-    label: '引用',
-    hint: '插入引用块',
-    markdown: '> 引用内容\n',
+    label: '����',
+    hint: '�������ÿ�',
+    markdown: '> ��������\n',
   },
   {
     key: 'callout',
-    label: '提示块',
-    hint: '用引用语法模拟 callout',
-    markdown: '> [!NOTE]\n> 重点说明\n',
+    label: '��ʾ��',
+    hint: '�������﷨ģ�� callout',
+    markdown: '> [!NOTE]\n> �ص�˵��\n',
   },
   {
     key: 'code',
-    label: '代码块',
-    hint: '插入 fenced code block',
+    label: '�����',
+    hint: '���� fenced code block',
     markdown: '```java\n\n```\n',
   },
   {
     key: 'table',
-    label: '表格',
-    hint: '插入 Markdown 表格',
-    markdown: '| 列 A | 列 B |\n| --- | --- |\n| 内容 | 内容 |\n',
+    label: '����',
+    hint: '���� Markdown ����',
+    markdown: '| �� A | �� B |\n| --- | --- |\n| ���� | ���� |\n',
   },
   {
     key: 'divider',
-    label: '分割线',
-    hint: '插入水平分割线',
+    label: '�ָ���',
+    hint: '����ˮƽ�ָ���',
     markdown: '\n---\n',
   },
   {
     key: 'subpage',
     label: '子页面',
-    hint: '创建当前页面的子页面',
+    hint: '在当前页面下新建子页面',
     run: createSubPage,
+  },
+  {
+    key: 'ai-summarize',
+    label: 'AI 总结',
+    hint: '总结当前笔记，结果插入光标处',
+    run: () => runAiSlashCommand('summarize'),
+  },
+  {
+    key: 'ai-translate',
+    label: 'AI 翻译',
+    hint: '翻译当前笔记为英文',
+    run: () => runAiSlashCommand('translate'),
+  },
+  {
+    key: 'ai-expand',
+    label: 'AI 扩写',
+    hint: '基于当前笔记扩展内容',
+    run: () => runAiSlashCommand('expand'),
+  },
+  {
+    key: 'ai-continue',
+    label: 'AI 续写',
+    hint: '基于当前笔记续写',
+    run: () => runAiSlashCommand('continue'),
   },
 ])
 
@@ -128,7 +154,7 @@ function initEditor() {
   }
   vditor = new Vditor(editorEl.value, {
     mode: 'ir',
-    placeholder: '输入 / 唤起命令，或直接开始记录',
+    placeholder: '���� / ���������ֱ�ӿ�ʼ��¼',
     cache: { enable: false },
     height: '100%',
     tab: '    ',
@@ -141,7 +167,7 @@ function initEditor() {
           const res = await uploadImage(files[0])
           vditor?.insertValue(res.markdown || `![](${res.url})`)
         } catch {
-          ElMessage.error('图片上传失败')
+          ElMessage.error('ͼƬ�ϴ�ʧ��')
         }
         return null
       },
@@ -199,6 +225,7 @@ function bindEditorEvents() {
   editorEventTarget.addEventListener('keyup', onEditorKeyup)
   editorEventTarget.addEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('click', onEditorClick)
+  editorEventTarget.addEventListener('contextmenu', onEditorContextMenu)
   editorEventsBound = true
 }
 
@@ -208,6 +235,7 @@ function unbindEditorEvents() {
   editorEventTarget.removeEventListener('keyup', onEditorKeyup)
   editorEventTarget.removeEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('click', onEditorClick)
+  editorEventTarget.removeEventListener('contextmenu', onEditorContextMenu)
   cancelSlashSelectionUpdate()
   editorEventsBound = false
   editorEventTarget = null
@@ -234,8 +262,147 @@ function onEditorClick(event: MouseEvent) {
   if (!inCopyZone) return
   const code = block.querySelector('code')?.textContent || block.textContent || ''
   if (!code.trim()) return
-  void copyText(code).then(() => ElMessage.success('已复制代码'))
+  void copyText(code).then(() => ElMessage.success('�Ѹ��ƴ���'))
 }
+
+
+function onEditorContextMenu(event: MouseEvent) {
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed) return
+
+  const selectedText = selection.toString().trim()
+  if (!selectedText) return
+
+  event.preventDefault()
+  event.stopPropagation()
+
+  showContextMenu(event, [
+    {
+      id: 'bold',
+      label: '�Ӵ�',
+      hint: 'Ctrl+B',
+      action: () => {
+        document.execCommand('bold')
+      },
+    },
+    {
+      id: 'italic',
+      label: 'б��',
+      hint: 'Ctrl+I',
+      action: () => {
+        document.execCommand('italic')
+      },
+    },
+    {
+      id: 'strikethrough',
+      label: 'ɾ����',
+      action: () => {
+        document.execCommand('strikeThrough')
+      },
+    },
+    {
+      id: 'code',
+      label: '���ڴ���',
+      action: () => wrapInlineCode(),
+    },
+    {
+      id: 'sep1',
+      separator: true,
+    },
+    {
+      id: 'ai-rewrite',
+      label: 'AI ��д',
+      hint: '��ɫѡ���ı�',
+      action: () => aiOperate('rewrite', selectedText),
+    },
+    {
+      id: 'ai-translate',
+      label: 'AI ����',
+      hint: '����ΪӢ��',
+      action: () => aiOperate('translate', selectedText),
+    },
+    {
+      id: 'ai-expand',
+      label: 'AI ��д',
+      hint: '����ϸ��������',
+      action: () => aiOperate('expand', selectedText),
+    },
+    {
+      id: 'ai-continue',
+      label: 'AI ��д',
+      action: () => aiOperate('continue', selectedText),
+    },
+  ])
+}
+
+function wrapInlineCode() {
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  const text = range.toString()
+  if (!text) return
+  const wrapped = '`' + text + '`'
+  range.deleteContents()
+  range.insertNode(document.createTextNode(wrapped))
+  range.setStartAfter(range.endContainer)
+  range.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+async function aiOperate(operation: string, selectedText: string) {
+  if (!vditor || !selectedText) return
+
+  ElMessage.info('AI �����С�')
+  try {
+    const result = await operateAiText(operation, selectedText)
+    if (result?.text) {
+      const value = vditor.getValue()
+      const idx = value.indexOf(selectedText)
+      if (idx !== -1) {
+        const newValue = value.substring(0, idx) + result.text + value.substring(idx + selectedText.length)
+        vditor.setValue(newValue)
+        pendingContent = newValue
+        scheduleSave()
+      } else {
+        vditor.insertValue(result.text)
+        pendingContent = vditor.getValue()
+        scheduleSave()
+      }
+      ElMessage.success('AI �������')
+    }
+  } catch {
+    ElMessage.error('AI ����ʧ��')
+  }
+}
+
+/**
+ * AI slash command handler. Slash commands fire with a collapsed caret, so
+ * there is no live selection: the whole note is used as context and the AI
+ * result is inserted at the caret where the slash trigger was.
+ */
+async function runAiSlashCommand(operation: string) {
+  if (!vditor) return
+  const source = vditor.getValue().trim()
+  if (!source) {
+    ElMessage.warning('�ʼ�Ϊ�գ��޷����� AI ����')
+    return
+  }
+
+  ElMessage.info('AI �����С�')
+  try {
+    const result = await operateAiText(operation, source)
+    if (result?.text) {
+      vditor.insertValue(result.text)
+      pendingContent = vditor.getValue()
+      scheduleSave()
+      ElMessage.success('AI �������')
+    }
+  } catch {
+    ElMessage.error('AI ����ʧ��')
+  }
+}
+
 
 function onEditorKeydown(event: KeyboardEvent) {
   if (!slashVisible.value) return
@@ -478,7 +645,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   const nextTitle = title.value.trim()
   if (!nextTitle) {
     if (!options.silentValidation) {
-      ElMessage.warning('标题不能为空')
+      ElMessage.warning('���ⲻ��Ϊ��')
     }
     return false
   }
@@ -565,7 +732,7 @@ async function uploadSelectedImage(event: Event) {
     pendingContent = vditor.getValue()
     scheduleSave()
   } catch {
-    ElMessage.error('图片上传失败')
+    ElMessage.error('ͼƬ�ϴ�ʧ��')
   }
 }
 
@@ -665,20 +832,20 @@ defineExpose({ flushPendingSave })
           <input
             v-model="title"
             class="title-input"
-            placeholder="未命名笔记"
+            placeholder="δ�����ʼ�"
             @blur="flushPendingSave(true)"
           />
         </header>
 
         <div class="editor-shell">
-          <div class="editor-tools" aria-label="编辑工具">
+          <div class="editor-tools" aria-label="�༭����">
             <button type="button" @click="openInsertMenu">
               <el-icon><MagicStick /></el-icon>
-              插入
+              ����
             </button>
             <button type="button" @click="chooseImage">
               <el-icon><Picture /></el-icon>
-              图片
+              ͼƬ
             </button>
             <input ref="imageInputEl" type="file" accept="image/*" hidden @change="uploadSelectedImage" />
           </div>
@@ -688,7 +855,7 @@ defineExpose({ flushPendingSave })
             <div v-if="slashVisible" ref="slashMenuEl" class="slash-menu lb-scroll" :style="slashMenuStyle">
               <div class="slash-menu__head">
                 <el-icon><MagicStick /></el-icon>
-                <span>插入命令</span>
+                <span>��������</span>
               </div>
               <button
                 v-for="command in filteredSlashCommands"
@@ -709,7 +876,7 @@ defineExpose({ flushPendingSave })
     </template>
 
     <div v-else class="empty-state">
-      <h2>选择或新建一个页面</h2>
+      <h2>ѡ����½�һ��ҳ��</h2>
     </div>
   </section>
 </template>
@@ -1003,7 +1170,7 @@ defineExpose({ flushPendingSave })
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset)::before) {
-  content: "代码";
+  content: "����";
 }
 
 :deep(.vditor-ir__node[data-type="code-block"] span[data-type="code-block-info"]) {
@@ -1032,7 +1199,7 @@ defineExpose({ flushPendingSave })
   overflow: auto;
 }
 
-/* 非编辑态只显示预览层，编辑态只显示源码层，避免两层同时出现 */
+/* �Ǳ༭ֻ̬��ʾԤ���㣬�༭ֻ̬��ʾԴ��㣬��������ͬʱ���� */
 :deep(.vditor-ir__node[data-type="code-block"]:not(.vditor-ir__node--expand) .vditor-ir__marker--pre) {
   display: none;
 }
@@ -1082,7 +1249,7 @@ defineExpose({ flushPendingSave })
 
 :deep(.vditor-ir__node[data-type="code-block"]::after),
 :deep(.vditor-reset pre:not(.vditor-reset)::after) {
-  content: "复制";
+  content: "����";
   position: absolute;
   top: 0;
   right: 0;
@@ -1126,4 +1293,7 @@ defineExpose({ flushPendingSave })
   }
 }
 </style>
+
+
+
 

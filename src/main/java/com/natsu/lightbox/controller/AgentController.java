@@ -1,0 +1,152 @@
+package com.natsu.lightbox.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.service.agent.AgentEvent;
+import com.natsu.lightbox.service.agent.AgentService;
+import com.natsu.lightbox.service.ai.AiClient;
+import com.natsu.lightbox.service.ai.AiPrompts;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+@RestController
+@RequestMapping("/api/agent")
+public class AgentController {
+    private static final Logger log = LoggerFactory.getLogger(AgentController.class);
+
+    private final AgentService agentService;
+    private final AiClient aiClient;
+    private final ObjectMapper objectMapper;
+    private final Executor aiTaskExecutor;
+
+    public AgentController(AgentService agentService,
+                           AiClient aiClient,
+                           ObjectMapper objectMapper,
+                           @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
+        this.agentService = agentService;
+        this.aiClient = aiClient;
+        this.objectMapper = objectMapper;
+        this.aiTaskExecutor = aiTaskExecutor;
+    }
+
+    @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chat(@RequestBody AgentChatRequest request) {
+        SseEmitter emitter = new SseEmitter(120_000L);
+
+        aiTaskExecutor.execute(() -> {
+            try {
+                agentService.execute(request.userId, request.query, request.sessionId, event -> {
+                    try {
+                        String json = objectMapper.writeValueAsString(event);
+                        emitter.send(SseEmitter.event()
+                            .name(event.type())
+                            .data(json));
+                    } catch (IOException e) {
+                        emitter.completeWithError(e);
+                    }
+                });
+                emitter.complete();
+            } catch (Exception ex) {
+                log.error("Agent chat failed", ex);
+                try {
+                    emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data("{\"type\":\"error\",\"data\":\"" + ex.getMessage() + "\"}"));
+                } catch (IOException ignored) {}
+                emitter.completeWithError(ex);
+            }
+        });
+
+        emitter.onTimeout(emitter::complete);
+        emitter.onError(throwable -> emitter.complete());
+
+        return emitter;
+    }
+
+    @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter operate(@RequestBody AiOperateRequest request) {
+        SseEmitter emitter = new SseEmitter(60_000L);
+
+        aiTaskExecutor.execute(() -> {
+            try {
+                String systemPrompt = switch (request.operation) {
+                    case "rewrite" ->
+                        "You are a professional text editor. Rewrite text to be clearer and more engaging. Preserve original meaning and language. Output ONLY the rewritten text.";
+                    case "translate" ->
+                        "You are a professional translator. Translate text accurately. Output ONLY the translated text.";
+                    case "expand" ->
+                        "You are a creative writer. Expand text with more detail and examples while keeping the same tone and language. Output ONLY the expanded text.";
+                    case "continue" ->
+                        "You are a creative writer. Continue writing from where the text leaves off, same style and language. Output ONLY the continuation.";
+                    case "summarize" ->
+                        "You are a professional editor. Summarize the text into a concise paragraph capturing its key points. Keep the same language. Output ONLY the summary.";
+                    default ->
+                        throw new IllegalArgumentException("Unknown operation: " + request.operation);
+                };
+
+                String userPrompt;
+                if ("translate".equals(request.operation)) {
+                    userPrompt = AiPrompts.translateSelection(
+                        request.text, request.targetLang != null ? request.targetLang : "English");
+                } else {
+                    userPrompt = switch (request.operation) {
+                        case "rewrite" -> AiPrompts.rewriteSelection(request.text);
+                        case "expand" -> AiPrompts.expandSelection(request.text);
+                        case "continue" -> AiPrompts.continueWriting(request.text);
+                        case "summarize" -> AiPrompts.summarizeSelection(request.text);
+                        default -> request.text;
+                    };
+                }
+
+                String transformed = aiClient.transformText(systemPrompt, userPrompt);
+                if (transformed != null && !transformed.isEmpty()) {
+                    emitter.send(SseEmitter.event()
+                        .name("result")
+                        .data(objectMapper.writeValueAsString(
+                            Map.of("text", transformed))));
+                } else {
+                    emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data("{\"type\":\"error\",\"data\":\"AI returned empty response\"}"));
+                }
+                emitter.complete();
+            } catch (Exception ex) {
+                log.error("AI operation failed", ex);
+                try {
+                    emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data("{\"type\":\"error\",\"data\":\"" + ex.getMessage() + "\"}"));
+                } catch (IOException ignored) {}
+                emitter.completeWithError(ex);
+            }
+        });
+
+        emitter.onTimeout(emitter::complete);
+        emitter.onError(throwable -> emitter.complete());
+
+        return emitter;
+    }
+
+    public record AgentChatRequest(
+        @NotNull Long userId,
+        @NotBlank String query,
+        String sessionId
+    ) {}
+
+    public record AiOperateRequest(
+        @NotBlank String operation,
+        @NotBlank String text,
+        String targetLang
+    ) {}
+}

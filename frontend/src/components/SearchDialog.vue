@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed } from 'vue'
 import { ChatDotRound, Close, Search } from '@element-plus/icons-vue'
-import { searchNotes, askAi } from '@/api/search'
-import type { NoteSearchItem, AiSearchAnswer } from '@/types/api'
+import { searchNotes } from '@/api/search'
+import { streamAgentChat, type AgentEvent } from '@/api/agent'
+import type { NoteSearchItem } from '@/types/api'
 
 const props = withDefaults(defineProps<{ modelValue: boolean; initialMode?: 'search' | 'ai' }>(), {
   initialMode: 'search',
@@ -21,8 +22,27 @@ const loading = ref(false)
 const searchResults = ref<NoteSearchItem[]>([])
 const searched = ref(false)
 
-const aiAnswer = ref<AiSearchAnswer | null>(null)
-const aiError = ref('')
+// AI chat state
+interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  streaming?: boolean
+}
+
+interface StepEntry {
+  id: string
+  type: string
+  name?: string
+  data: string
+}
+
+const chatMessages = ref<ChatMessage[]>([])
+const chatSteps = ref<StepEntry[]>([])
+const chatStepMap = ref<Record<string, StepEntry>>({})
+const sessionId = ref<string | null>(null)
+const chatError = ref('')
+const chatBodyRef = ref<HTMLElement | null>(null)
 
 const inputRef = ref<HTMLInputElement | null>(null)
 
@@ -51,29 +71,28 @@ function onDialogKeydown(event: KeyboardEvent) {
 function reset() {
   searchResults.value = []
   searched.value = false
-  aiAnswer.value = null
-  aiError.value = ''
+  chatMessages.value = []
+  chatSteps.value = []
+  chatStepMap.value = {}
+  chatError.value = ''
 }
 
 async function run() {
   const q = keyword.value.trim()
   if (!q || loading.value) return
+  if (mode.value === 'ai') {
+    keyword.value = ''
+    await runAgentChat(q)
+    return
+  }
   loading.value = true
   reset()
   try {
-    if (mode.value === 'search') {
-      const page = await searchNotes({ keyword: q, pageNum: 1, pageSize: 20 })
-      searchResults.value = page.records
-      searched.value = true
-    } else {
-      aiAnswer.value = await askAi(q)
-    }
-  } catch (err: any) {
-    if (mode.value === 'ai') {
-      aiError.value = err?.message || 'AI 问答失败'
-    } else {
-      searched.value = true
-    }
+    const page = await searchNotes({ keyword: q, pageNum: 1, pageSize: 20 })
+    searchResults.value = page.records
+    searched.value = true
+  } catch {
+    searched.value = true
   } finally {
     loading.value = false
   }
@@ -111,6 +130,132 @@ function escapeHtml(value: string) {
     }
     return entities[char]
   })
+}
+
+function getUserId(): number | undefined {
+  try {
+    const token = localStorage.getItem('lightbox_token')
+    if (!token) return undefined
+    const payload = JSON.parse(atob(token.split('.')[1]))
+    return payload.userId
+  } catch {
+    return undefined
+  }
+}
+
+function scrollChatToBottom() {
+  nextTick(() => {
+    if (chatBodyRef.value) {
+      chatBodyRef.value.scrollTop = chatBodyRef.value.scrollHeight
+    }
+  })
+}
+
+function stepLabel(step: StepEntry): string {
+  switch (step.type) {
+    case 'thinking': return '正在思考...'
+    case 'tool_call': return '调用工具: ' + (step.name || '未知')
+    case 'tool_result': return '工具返回: ' + (step.name || '未知')
+    default: return step.type
+  }
+}
+
+function stepIcon(step: StepEntry): string {
+  switch (step.type) {
+    case 'thinking': return '🤔'
+    case 'tool_call': return '🔧'
+    case 'tool_result': return '✅'
+    default: return '•'
+  }
+}
+
+async function runAgentChat(query: string) {
+  const userId = getUserId()
+  if (!userId) {
+    chatError.value = '未登录，无法使用 AI 助手'
+    return
+  }
+
+  chatMessages.value.push({
+    id: crypto.randomUUID(),
+    role: 'user',
+    content: query,
+  })
+
+  const assistantMsg: ChatMessage = {
+    id: crypto.randomUUID(),
+    role: 'assistant',
+    content: '',
+    streaming: true,
+  }
+  chatMessages.value.push(assistantMsg)
+
+  scrollChatToBottom()
+
+  const sid = await streamAgentChat(userId, query, sessionId.value, (event: AgentEvent) => {
+    switch (event.type) {
+      case 'thinking': {
+        const step: StepEntry = {
+          id: 'thinking_' + Date.now(),
+          type: 'thinking',
+          data: event.data,
+        }
+        chatSteps.value.push(step)
+        scrollChatToBottom()
+        break
+      }
+      case 'tool_call': {
+        const stepId = 'tc_' + Date.now()
+        const step: StepEntry = {
+          id: stepId,
+          type: 'tool_call',
+          name: event.name || '',
+          data: event.data,
+        }
+        chatSteps.value.push(step)
+        chatStepMap.value[stepId] = step
+        scrollChatToBottom()
+        break
+      }
+      case 'tool_result': {
+        const tcStep = Object.values(chatStepMap.value).find(
+          (s) => s.type === 'tool_call' && s.name === event.name && !s.data.includes('result'),
+        )
+        if (tcStep) {
+          tcStep.data = event.data
+          tcStep.type = 'tool_result'
+        } else {
+          chatSteps.value.push({
+            id: 'tr_' + Date.now(),
+            type: 'tool_result',
+            name: event.name || '',
+            data: event.data,
+          })
+        }
+        scrollChatToBottom()
+        break
+      }
+      case 'answer': {
+        assistantMsg.content = event.data
+        assistantMsg.streaming = false
+        scrollChatToBottom()
+        break
+      }
+      case 'session_id': {
+        sessionId.value = event.data
+        break
+      }
+      case 'error': {
+        assistantMsg.streaming = false
+        chatError.value = event.data
+        break
+      }
+    }
+  })
+
+  if (sessionId.value === null) {
+    sessionId.value = sid
+  }
 }
 </script>
 
@@ -158,26 +303,59 @@ function escapeHtml(value: string) {
           </template>
 
           <template v-else>
-            <div v-if="aiAnswer" class="ai-answer">
-              <p class="answer-text">{{ aiAnswer.answer }}</p>
-              <div v-if="aiAnswer.references?.length" class="refs">
-                <div class="refs-title">引用来源</div>
-                <div
-                  v-for="ref in aiAnswer.references"
-                  :key="ref.index"
-                  class="ref-item"
-                  @click="openNote(ref.noteId)"
-                >
-                  <span class="ref-index">[{{ ref.index }}]</span>
-                  <span class="ref-note">
-                    <span class="ref-note-title">{{ ref.title }}</span>
-                    <span class="ref-note-excerpt">{{ ref.excerpt }}</span>
-                  </span>
+            <div class="chat-container">
+              <div ref="chatBodyRef" class="chat-body">
+                <!-- Steps display -->
+                <div v-if="chatSteps.length" class="chat-steps">
+                  <div
+                    v-for="step in chatSteps"
+                    :key="step.id"
+                    class="step-item"
+                    :class="step.type"
+                  >
+                    <span class="step-icon">{{ stepIcon(step) }}</span>
+                    <span class="step-label">{{ stepLabel(step) }}</span>
+                    <span v-if="step.type === 'tool_call' || step.type === 'tool_result'" class="step-detail">
+                      {{ step.data.length > 120 ? step.data.substring(0, 120) + '…' : step.data }}
+                    </span>
+                  </div>
                 </div>
+
+                <!-- Messages -->
+                <div
+                  v-for="msg in chatMessages"
+                  :key="msg.id"
+                  class="chat-msg"
+                  :class="msg.role"
+                >
+                  <div class="msg-bubble">
+                    <p v-if="msg.role === 'user'">{{ msg.content }}</p>
+                    <p v-else-if="msg.streaming">
+                      <span class="streaming-text">{{ msg.content || '…' }}</span>
+                      <span class="streaming-cursor">|</span>
+                    </p>
+                    <p v-else>{{ msg.content || '…' }}</p>
+                  </div>
+                </div>
+
+                <!-- Error / Empty -->
+                <p v-if="chatError" class="error">{{ chatError }}</p>
+                <p v-if="!chatMessages.length && !chatError" class="hint">👋 我是你的笔记助手。问我任何关于笔记的问题，或者让我帮你创建、编辑笔记。</p>
               </div>
             </div>
-            <p v-else-if="aiError" class="error">{{ aiError }}</p>
-            <p v-else class="hint">Ask LightBox</p>
+
+            <!-- Input bar -->
+            <div class="chat-input-bar">
+              <input
+                ref="inputRef"
+                v-model="keyword"
+                placeholder="输入问题，例如：帮我总结 Java 相关的笔记"
+                @keyup.enter="run"
+              />
+              <button type="button" class="run" :disabled="loading" @click="run">
+                {{ loading ? '…' : '发送' }}
+              </button>
+            </div>
           </template>
         </div>
       </section>
@@ -389,5 +567,135 @@ function escapeHtml(value: string) {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
+}
+
+/* ---- Agent Chat UI ---- */
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 14px 0;
+  min-height: 100px;
+  max-height: 360px;
+}
+.chat-steps {
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.step-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  background: var(--lb-surface);
+  color: var(--lb-text-muted);
+  border: 1px solid var(--lb-border);
+}
+.step-item.thinking {
+  background: var(--lb-accent-soft);
+  color: var(--lb-accent-strong);
+  border-color: transparent;
+}
+.step-item.tool_call {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: transparent;
+}
+.step-item.tool_result {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: transparent;
+}
+.step-icon { font-size: 14px; flex-shrink: 0; }
+.step-label { font-weight: 600; white-space: nowrap; }
+.step-detail {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+.chat-msg {
+  margin-bottom: 12px;
+}
+.chat-msg.user {
+  display: flex;
+  justify-content: flex-end;
+}
+.chat-msg.user .msg-bubble {
+  background: var(--lb-accent-soft);
+  color: var(--lb-accent-strong);
+  border-radius: 16px 16px 4px 16px;
+  max-width: 85%;
+}
+.chat-msg.assistant .msg-bubble {
+  background: var(--lb-surface);
+  color: var(--lb-text-strong);
+  border: 1px solid var(--lb-border);
+  border-radius: 16px 16px 16px 4px;
+  max-width: 95%;
+}
+.msg-bubble {
+  display: inline-block;
+  padding: 10px 14px;
+  line-height: 1.6;
+}
+.msg-bubble p {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.streaming-cursor {
+  animation: blink 1s step-end infinite;
+  color: var(--lb-accent);
+  font-weight: 300;
+}
+.chat-input-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 14px;
+  border-top: 1px solid var(--lb-border);
+  flex-shrink: 0;
+}
+.chat-input-bar input {
+  flex: 1;
+  border: 1px solid var(--lb-border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 10px 12px;
+  font-size: 14px;
+  outline: none;
+}
+.chat-input-bar input:focus {
+  border-color: var(--lb-border-strong);
+}
+.chat-input-bar .run {
+  border: none;
+  background: var(--lb-text-strong);
+  color: #fff;
+  padding: 0 18px;
+  border-radius: 14px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: opacity 0.15s ease;
+}
+.chat-input-bar .run:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
 }
 </style>

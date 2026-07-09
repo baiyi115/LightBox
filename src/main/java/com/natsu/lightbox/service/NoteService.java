@@ -46,6 +46,8 @@ public class NoteService {
     private final NoteRevisionService noteRevisionService;
     private final NoteShareService noteShareService;
     private final AfterCommitExecutor afterCommitExecutor;
+    private final NoteCacheService cacheService;
+    private final AIPipelineService aiPipelineService;
 
     public NoteService(NoteMapper noteMapper,
                        FolderMapper folderMapper,
@@ -55,7 +57,9 @@ public class NoteService {
                        AiTagService aiTagService,
                        NoteRevisionService noteRevisionService,
                        NoteShareService noteShareService,
-                       AfterCommitExecutor afterCommitExecutor) {
+                       AfterCommitExecutor afterCommitExecutor,
+                       NoteCacheService cacheService,
+                       AIPipelineService aiPipelineService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.noteTagMapper = noteTagMapper;
@@ -65,6 +69,8 @@ public class NoteService {
         this.noteRevisionService = noteRevisionService;
         this.noteShareService = noteShareService;
         this.afterCommitExecutor = afterCommitExecutor;
+        this.cacheService = cacheService;
+        this.aiPipelineService = aiPipelineService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -89,7 +95,10 @@ public class NoteService {
 
         tagService.replaceNoteTags(noteEntity.getId(), userId, request.getTagIds());
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
+        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
         afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
+            afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+        afterCommitExecutor.execute("cache-evict-note-list", () -> cacheService.evict(NoteCacheService.noteListKey(userId)));
         return noteEntity.getId();
     }
 
@@ -139,7 +148,13 @@ public class NoteService {
         }
         if (noteChanged) {
             afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
+        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
             afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
+            afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+        }
+        if (noteChanged || tagChanged) {
+            afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+                NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
         }
     }
 
@@ -153,6 +168,8 @@ public class NoteService {
         noteMapper.updateById(noteEntity);
         noteShareService.disableShare(noteId, userId);
         afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
+        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+            NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -179,6 +196,9 @@ public class NoteService {
         noteEntity.setDeletedAt(null);
         noteEntity.setUpdatedAt(now);
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
+        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+            NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -190,6 +210,8 @@ public class NoteService {
         noteRevisionService.deleteByNoteId(noteId);
         noteMapper.deleteById(noteId);
         afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
+        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+            NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
     }
 
     public NoteDetailResponse getNoteDetail(Long noteId) {
@@ -283,6 +305,9 @@ public class NoteService {
         noteEntity.setUpdatedAt(LocalDateTime.now());
         noteMapper.updateById(noteEntity);
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
+        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+            NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
     }
 
     private NoteDetailResponse toDetailResponse(NoteEntity noteEntity) {

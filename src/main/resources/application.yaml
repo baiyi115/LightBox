@@ -69,6 +69,11 @@ lightbox:
     base-url: ${AI_BASEURL}
     api-key: ${AI_APIKEY}
     model: ${AI_MODEL}
+    rate-limit:
+      enabled: true
+      capacity: 5
+      refill-per-second: 2.0
+      acquire-timeout: 10s
   mq:
     enabled: false
     ai-tag-topic: lightbox-ai-tag-topic
