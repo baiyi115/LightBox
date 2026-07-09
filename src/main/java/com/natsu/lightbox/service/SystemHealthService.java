@@ -2,8 +2,11 @@ package com.natsu.lightbox.service;
 
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.storage.MinioProperties;
 import com.natsu.lightbox.vo.SystemHealthResponse;
 import com.natsu.lightbox.vo.SystemHealthResponse.DependencyHealth;
+import io.minio.BucketExistsArgs;
+import io.minio.MinioClient;
 import java.sql.Connection;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,15 +29,21 @@ public class SystemHealthService {
     private final DataSource dataSource;
     private final StringRedisTemplate redisTemplate;
     private final ElasticsearchOperations elasticsearchOperations;
+    private final MinioClient minioClient;
+    private final MinioProperties minioProperties;
     private final AiProperties aiProperties;
 
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
                                ElasticsearchOperations elasticsearchOperations,
+                               MinioClient minioClient,
+                               MinioProperties minioProperties,
                                AiProperties aiProperties) {
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
         this.elasticsearchOperations = elasticsearchOperations;
+        this.minioClient = minioClient;
+        this.minioProperties = minioProperties;
         this.aiProperties = aiProperties;
     }
 
@@ -43,6 +52,7 @@ public class SystemHealthService {
         dependencies.add(checkDatabase());
         dependencies.add(checkRedis());
         dependencies.add(checkElasticsearch());
+        dependencies.add(checkMinio());
         dependencies.add(checkAi());
 
         boolean allAvailable = dependencies.stream()
@@ -93,6 +103,21 @@ public class SystemHealthService {
             return dependency("ai", NOT_CONFIGURED, "base-url, api-key or model is blank");
         }
         return dependency("ai", UP, aiProperties.getModel());
+    }
+
+    private DependencyHealth checkMinio() {
+        if (isBlank(minioProperties.endpoint()) || isBlank(minioProperties.accessKey())
+            || isBlank(minioProperties.secretKey()) || isBlank(minioProperties.bucket())) {
+            return dependency("minio", NOT_CONFIGURED, "endpoint, credentials or bucket is blank");
+        }
+        try {
+            boolean exists = minioClient.bucketExists(BucketExistsArgs.builder()
+                .bucket(minioProperties.bucket())
+                .build());
+            return dependency("minio", exists ? UP : DOWN, exists ? minioProperties.bucket() : "bucket missing");
+        } catch (Exception ex) {
+            return dependency("minio", DOWN, ex.getMessage());
+        }
     }
 
     private DependencyHealth dependency(String name, String status, String message) {

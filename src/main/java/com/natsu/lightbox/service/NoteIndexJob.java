@@ -3,7 +3,7 @@ package com.natsu.lightbox.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
-import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.xxl.job.core.context.XxlJobHelper;
 import com.xxl.job.core.handler.annotation.XxlJob;
 import java.time.LocalDateTime;
@@ -41,7 +41,7 @@ public class NoteIndexJob {
                 noteSearchService.delete(note.getId(), note.getUserId());
                 deletedCount++;
             } else {
-                noteSearchService.sync(toDocument(note));
+                noteSearchService.sync(NoteSearchDocuments.from(note));
                 syncedCount++;
             }
         }
@@ -61,7 +61,7 @@ public class NoteIndexJob {
                 .isNull(NoteEntity::getDeletedAt)
                 .orderByDesc(NoteEntity::getUpdatedAt, NoteEntity::getId));
 
-        noteSearchService.syncBatch(allActiveNotes.stream().map(this::toDocument).toList());
+        noteSearchService.syncBatch(allActiveNotes.stream().map(NoteSearchDocuments::from).toList());
 
         List<NoteEntity> deletedNotes = noteMapper.selectList(
             new LambdaQueryWrapper<NoteEntity>()
@@ -100,16 +100,4 @@ public class NoteIndexJob {
         }
     }
 
-    private NoteDocument toDocument(NoteEntity noteEntity) {
-        return NoteDocument.builder()
-            .id(NoteSearchService.buildDocumentId(noteEntity.getId(), noteEntity.getUserId()))
-            .noteId(noteEntity.getId())
-            .userId(noteEntity.getUserId())
-            .title(noteEntity.getTitle())
-            .contentPlain(noteEntity.getContentPlain())
-            .folderId(noteEntity.getFolderId())
-            .pinned(noteEntity.getPinned())
-            .updatedAt(noteEntity.getUpdatedAt())
-            .build();
-    }
 }

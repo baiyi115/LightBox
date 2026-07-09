@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.UpdateNoteShareRequest;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -16,7 +19,9 @@ import com.natsu.lightbox.mapper.NoteShareMapper;
 import com.natsu.lightbox.security.LoginUser;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +42,14 @@ class NoteShareServiceTest {
     private TagService tagService;
 
     private NoteShareService noteShareService;
+
+    @BeforeAll
+    static void initTableInfo() {
+        if (TableInfoHelper.getTableInfo(NoteShareEntity.class) == null) {
+            TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteShareEntity.class);
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -91,6 +104,28 @@ class NoteShareServiceTest {
     @Test
     void getPublicNoteShouldRejectExpiredShare() {
         when(noteShareMapper.selectOne(any())).thenReturn(buildShare(LocalDateTime.now().minusMinutes(1)));
+
+        assertThatThrownBy(() -> noteShareService.getPublicNote("token"))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("Share does not exist");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getShareShouldLookupShareByCurrentUser() {
+        when(noteMapper.selectOne(any())).thenReturn(buildNote());
+
+        noteShareService.getShare(100L);
+
+        ArgumentCaptor<LambdaQueryWrapper<NoteShareEntity>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(noteShareMapper).selectOne(captor.capture());
+        assertThat(captor.getValue().getSqlSegment()).contains("note_id", "user_id");
+    }
+
+    @Test
+    void getPublicNoteShouldRejectDeletedOrMissingNote() {
+        when(noteShareMapper.selectOne(any())).thenReturn(buildShare(null));
+        when(noteMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> noteShareService.getPublicNote("token"))
             .isInstanceOf(BusinessException.class)

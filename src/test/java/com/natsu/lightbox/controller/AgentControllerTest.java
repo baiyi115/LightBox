@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.security.SecurityUtils;
@@ -84,5 +85,32 @@ class AgentControllerTest {
         controller.rejectAction("action-1");
 
         verify(agentService).rejectAction(1L, "action-1");
+    }
+
+    @Test
+    void keyAgentEndpointsShouldBeAudited() throws NoSuchMethodException {
+        assertOperationLog("chat", new Class<?>[] {AgentController.AgentChatRequest.class},
+            "AGENT", "CHAT", "Agent chat");
+        assertOperationLog("operate", new Class<?>[] {AgentController.AiOperateRequest.class},
+            "AI", "OPERATE_TEXT", "AI text operation");
+        assertOperationLog("approveAction", new Class<?>[] {String.class},
+            "AGENT", "APPROVE_ACTION", "Approve agent action");
+        assertOperationLog("rejectAction", new Class<?>[] {String.class},
+            "AGENT", "REJECT_ACTION", "Reject agent action");
+    }
+
+    private void assertOperationLog(String methodName,
+                                    Class<?>[] parameterTypes,
+                                    String module,
+                                    String operationType,
+                                    String description) throws NoSuchMethodException {
+        OperationLog operationLog = AgentController.class
+            .getMethod(methodName, parameterTypes)
+            .getAnnotation(OperationLog.class);
+
+        Assertions.assertThat(operationLog).isNotNull();
+        Assertions.assertThat(operationLog.module()).isEqualTo(module);
+        Assertions.assertThat(operationLog.operationType()).isEqualTo(operationType);
+        Assertions.assertThat(operationLog.description()).isEqualTo(description);
     }
 }

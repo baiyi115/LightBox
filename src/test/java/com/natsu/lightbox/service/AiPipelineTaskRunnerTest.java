@@ -11,12 +11,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
+import com.natsu.lightbox.vo.AiPipelineDeadLetterResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -28,6 +32,7 @@ class AiPipelineTaskRunnerTest {
     private ListOperations<String, String> listOps;
     private AiRateLimiter aiRateLimiter;
     private AiPipelineTaskRunner runner;
+    private ObjectMapper objectMapper;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -40,10 +45,11 @@ class AiPipelineTaskRunnerTest {
         lenient().when(redisTemplate.opsForList()).thenReturn(listOps);
         lenient().when(valueOps.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         lenient().when(aiRateLimiter.acquire(anyLong())).thenReturn(true);
+        objectMapper = new ObjectMapper();
 
         AiProperties aiProperties = new AiProperties();
         aiProperties.getPipeline().setRetryBackoff(Duration.ofMillis(1));
-        runner = new AiPipelineTaskRunner(redisTemplate, aiRateLimiter, aiProperties);
+        runner = new AiPipelineTaskRunner(redisTemplate, aiRateLimiter, aiProperties, objectMapper);
     }
 
     @Test
@@ -109,7 +115,7 @@ class AiPipelineTaskRunnerTest {
     }
 
     @Test
-    void shouldDeadLetterAfterMaxAttempts() {
+    void shouldDeadLetterAfterMaxAttempts() throws Exception {
         when(redisTemplate.hasKey(anyString())).thenReturn(false);
         AtomicInteger attempts = new AtomicInteger();
 
@@ -119,8 +125,15 @@ class AiPipelineTaskRunnerTest {
         });
 
         assertThat(attempts.get()).isEqualTo(3);
-        verify(listOps).leftPush(anyString(), anyString());
+        ArgumentCaptor<String> entryCaptor = ArgumentCaptor.forClass(String.class);
+        verify(listOps).leftPush(anyString(), entryCaptor.capture());
         verify(listOps).trim(anyString(), anyLong(), anyLong());
+        AiPipelineDeadLetterResponse entry = objectMapper.readValue(
+            entryCaptor.getValue(), AiPipelineDeadLetterResponse.class);
+        assertThat(entry.getTask()).isEqualTo("summary");
+        assertThat(entry.getNoteId()).isEqualTo(1L);
+        assertThat(entry.getFingerprint()).isEqualTo("fp");
+        assertThat(entry.getReason()).isEqualTo("always fails");
     }
 
     @Test
@@ -143,5 +156,26 @@ class AiPipelineTaskRunnerTest {
         runner.run("summary", null, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(0);
+    }
+
+    @Test
+    void shouldReadRecentDeadLettersAndSkipMalformedEntries() throws Exception {
+        AiPipelineDeadLetterResponse entry = AiPipelineDeadLetterResponse.builder()
+            .task("embedding")
+            .noteId(10L)
+            .fingerprint("fp")
+            .timestamp(123L)
+            .reason("failed")
+            .build();
+        when(listOps.range(anyString(), anyLong(), anyLong()))
+            .thenReturn(List.of(objectMapper.writeValueAsString(entry), "not-json"));
+
+        List<AiPipelineDeadLetterResponse> result = runner.recentDeadLetters(2);
+
+        assertThat(result).singleElement().satisfies(item -> {
+            assertThat(item.getTask()).isEqualTo("embedding");
+            assertThat(item.getNoteId()).isEqualTo(10L);
+            assertThat(item.getReason()).isEqualTo("failed");
+        });
     }
 }

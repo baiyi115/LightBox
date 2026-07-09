@@ -2,6 +2,7 @@ package com.natsu.lightbox.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentService;
@@ -47,6 +48,7 @@ public class AgentController {
         this.aiTaskExecutor = aiTaskExecutor;
     }
 
+    @OperationLog(module = "AGENT", operationType = "CHAT", description = "Agent chat")
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@Valid @RequestBody AgentChatRequest request) {
         SseEmitter emitter = new SseEmitter(120_000L);
@@ -86,6 +88,7 @@ public class AgentController {
         return emitter;
     }
 
+    @OperationLog(module = "AI", operationType = "OPERATE_TEXT", description = "AI text operation")
     @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter operate(@Valid @RequestBody AiOperateRequest request) {
         SseEmitter emitter = new SseEmitter(60_000L);
@@ -150,12 +153,14 @@ public class AgentController {
         return emitter;
     }
 
+    @OperationLog(module = "AGENT", operationType = "APPROVE_ACTION", description = "Approve agent action")
     @PostMapping("/actions/{actionId}/approve")
     public ApiResponse<AgentActionApproveResponse> approveAction(@PathVariable String actionId) {
         Long userId = SecurityUtils.getCurrentUserId();
         return ApiResponse.success(agentService.approveAction(userId, actionId));
     }
 
+    @OperationLog(module = "AGENT", operationType = "REJECT_ACTION", description = "Reject agent action")
     @DeleteMapping("/actions/{actionId}")
     public ApiResponse<Void> rejectAction(@PathVariable String actionId) {
         Long userId = SecurityUtils.getCurrentUserId();

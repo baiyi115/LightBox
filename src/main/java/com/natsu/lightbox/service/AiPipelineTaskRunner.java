@@ -1,8 +1,11 @@
 package com.natsu.lightbox.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
+import com.natsu.lightbox.vo.AiPipelineDeadLetterResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +22,7 @@ public class AiPipelineTaskRunner {
     private static final String IN_FLIGHT_KEY_PREFIX = "lightbox:ai:pipeline:lock:";
     private static final String DEAD_LETTER_KEY = "lightbox:ai:pipeline:dlq";
     private static final long MAX_DLQ_SIZE = 500L;
+    private static final int MAX_DLQ_READ_LIMIT = 100;
     private static final DefaultRedisScript<Long> RELEASE_LOCK_SCRIPT = new DefaultRedisScript<>(
         "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
         Long.class);
@@ -26,13 +30,16 @@ public class AiPipelineTaskRunner {
     private final StringRedisTemplate redisTemplate;
     private final AiRateLimiter aiRateLimiter;
     private final AiProperties aiProperties;
+    private final ObjectMapper objectMapper;
 
     public AiPipelineTaskRunner(StringRedisTemplate redisTemplate,
                                 AiRateLimiter aiRateLimiter,
-                                AiProperties aiProperties) {
+                                AiProperties aiProperties,
+                                ObjectMapper objectMapper) {
         this.redisTemplate = redisTemplate;
         this.aiRateLimiter = aiRateLimiter;
         this.aiProperties = aiProperties;
+        this.objectMapper = objectMapper;
     }
 
     public void run(String task, Long noteId, String fingerprint, Runnable work) {
@@ -59,6 +66,29 @@ public class AiPipelineTaskRunner {
             if (Boolean.TRUE.equals(lockAcquired)) {
                 releaseInFlightLock(lockKey, lockToken);
             }
+        }
+    }
+
+    public List<AiPipelineDeadLetterResponse> recentDeadLetters(int limit) {
+        int normalizedLimit = Math.max(1, Math.min(limit, MAX_DLQ_READ_LIMIT));
+        try {
+            List<String> entries = redisTemplate.opsForList()
+                .range(DEAD_LETTER_KEY, 0, normalizedLimit - 1L);
+            if (entries == null || entries.isEmpty()) {
+                return List.of();
+            }
+            List<AiPipelineDeadLetterResponse> result = new ArrayList<>(entries.size());
+            for (String entry : entries) {
+                try {
+                    result.add(objectMapper.readValue(entry, AiPipelineDeadLetterResponse.class));
+                } catch (Exception ex) {
+                    log.warn("Skip malformed AI pipeline dead-letter entry: {}", oneLine(ex.getMessage()));
+                }
+            }
+            return result;
+        } catch (Exception ex) {
+            log.warn("Failed to read AI pipeline dead-letter entries", ex);
+            return List.of();
         }
     }
 
@@ -153,8 +183,13 @@ public class AiPipelineTaskRunner {
         log.error("AI pipeline task '{}' exhausted retries for noteId={}, dead-lettering. reason={}",
             task, noteId, reason);
         try {
-            String entry = String.format("{\"task\":\"%s\",\"noteId\":%d,\"fingerprint\":\"%s\",\"ts\":%d,\"reason\":\"%s\"}",
-                task, noteId, fingerprint, System.currentTimeMillis(), sanitize(reason));
+            String entry = objectMapper.writeValueAsString(AiPipelineDeadLetterResponse.builder()
+                .task(task)
+                .noteId(noteId)
+                .fingerprint(fingerprint)
+                .timestamp(System.currentTimeMillis())
+                .reason(reason)
+                .build());
             redisTemplate.opsForList().leftPush(DEAD_LETTER_KEY, entry);
             redisTemplate.opsForList().trim(DEAD_LETTER_KEY, 0, MAX_DLQ_SIZE - 1);
         } catch (Exception ex) {
@@ -162,11 +197,11 @@ public class AiPipelineTaskRunner {
         }
     }
 
-    private String sanitize(String value) {
-        return value == null ? "" : value.replace('"', '\'').replace('\n', ' ');
-    }
-
     private AiProperties.Pipeline pipelineConfig() {
         return aiProperties.getPipeline() != null ? aiProperties.getPipeline() : new AiProperties.Pipeline();
+    }
+
+    private String oneLine(String value) {
+        return value == null ? "" : value.replace('\n', ' ').replace('\r', ' ');
     }
 }

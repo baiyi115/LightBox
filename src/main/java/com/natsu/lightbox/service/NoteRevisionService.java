@@ -12,6 +12,7 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -324,15 +325,6 @@ public class NoteRevisionService {
     }
 
     private NoteDocument toNoteDocument(NoteEntity noteEntity) {
-        return NoteDocument.builder()
-            .id(NoteSearchService.buildDocumentId(noteEntity.getId(), noteEntity.getUserId()))
-            .noteId(noteEntity.getId())
-            .userId(noteEntity.getUserId())
-            .title(noteEntity.getTitle())
-            .contentPlain(noteEntity.getContentPlain())
-            .folderId(noteEntity.getFolderId())
-            .pinned(noteEntity.getPinned())
-            .updatedAt(noteEntity.getUpdatedAt())
-            .build();
+        return NoteSearchDocuments.from(noteEntity);
     }
 }

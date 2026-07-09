@@ -34,7 +34,7 @@ public class NoteShareService {
         Long userId = SecurityUtils.getCurrentUserId();
         getActiveNoteByUser(noteId, userId);
 
-        NoteShareEntity share = findByNoteId(noteId);
+        NoteShareEntity share = findByNoteId(noteId, userId);
         LocalDateTime now = LocalDateTime.now();
         if (share == null) {
             share = new NoteShareEntity();
@@ -57,7 +57,7 @@ public class NoteShareService {
     public NoteShareResponse getShare(Long noteId) {
         Long userId = SecurityUtils.getCurrentUserId();
         getActiveNoteByUser(noteId, userId);
-        NoteShareEntity share = findByNoteId(noteId);
+        NoteShareEntity share = findByNoteId(noteId, userId);
         if (share == null) {
             return NoteShareResponse.builder()
                 .noteId(noteId)
@@ -124,9 +124,10 @@ public class NoteShareService {
         return note;
     }
 
-    private NoteShareEntity findByNoteId(Long noteId) {
+    private NoteShareEntity findByNoteId(Long noteId, Long userId) {
         return noteShareMapper.selectOne(new LambdaQueryWrapper<NoteShareEntity>()
-            .eq(NoteShareEntity::getNoteId, noteId));
+            .eq(NoteShareEntity::getNoteId, noteId)
+            .eq(NoteShareEntity::getUserId, userId));
     }
 
     private boolean isExpired(NoteShareEntity share) {

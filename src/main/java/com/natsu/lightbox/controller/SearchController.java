@@ -2,12 +2,17 @@ package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.dto.AiSearchRequest;
 import com.natsu.lightbox.dto.NoteSearchRequest;
+import com.natsu.lightbox.dto.SearchIndexRepairRequest;
+import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.SearchIndexMaintenanceService;
 import com.natsu.lightbox.service.NoteSearchService;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import com.natsu.lightbox.vo.NoteSearchResponse;
+import com.natsu.lightbox.vo.SearchIndexRepairResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.validation.annotation.Validated;
@@ -24,9 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class SearchController {
 
     private final NoteSearchService noteSearchService;
+    private final SearchIndexMaintenanceService searchIndexMaintenanceService;
 
-    public SearchController(NoteSearchService noteSearchService) {
+    public SearchController(NoteSearchService noteSearchService,
+                            SearchIndexMaintenanceService searchIndexMaintenanceService) {
         this.noteSearchService = noteSearchService;
+        this.searchIndexMaintenanceService = searchIndexMaintenanceService;
     }
 
     @RateLimit(permits = 30, windowSeconds = 60, key = "search")
@@ -39,6 +47,15 @@ public class SearchController {
     @PostMapping("/ask")
     public ApiResponse<AiSearchAnswerResponse> ask(@Valid @RequestBody AiSearchRequest request) {
         return ApiResponse.success(noteSearchService.ask(request));
+    }
+
+    @OperationLog(module = "SEARCH", operationType = "REPAIR_INDEX", description = "Repair search index")
+    @RateLimit(permits = 3, windowSeconds = 3600, key = "search-index-repair")
+    @PostMapping("/index/repair")
+    public ApiResponse<SearchIndexRepairResponse> repairIndex(@RequestBody(required = false) SearchIndexRepairRequest request) {
+        boolean rebuildAiIndex = request != null && Boolean.TRUE.equals(request.getRebuildAiIndex());
+        return ApiResponse.success(searchIndexMaintenanceService.repairUserIndex(
+            SecurityUtils.getCurrentUserId(), rebuildAiIndex));
     }
 }
 

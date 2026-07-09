@@ -14,6 +14,12 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
       - ./sql/lightbox.sql:/docker-entrypoint-initdb.d/lightbox.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   redis:
     image: redis:7.2.5
@@ -26,6 +32,12 @@ services:
     command: /bin/sh -c 'redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
@@ -39,6 +51,12 @@ services:
       - "${ES_PORT:-9200}:9200"
     volumes:
       - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9200'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
 
   rocketmq-namesrv:
     image: apache/rocketmq:5.3.1
@@ -47,13 +65,20 @@ services:
     command: sh mqnamesrv
     ports:
       - "${ROCKETMQ_NAMESRV_PORT:-9876}:9876"
+    healthcheck:
+      test: ["CMD-SHELL", "mqadmin getNamesrvConfig -n 127.0.0.1:9876 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
 
   rocketmq-broker:
     image: apache/rocketmq:5.3.1
     container_name: lightbox-rocketmq-broker
     restart: unless-stopped
     depends_on:
-      - rocketmq-namesrv
+      rocketmq-namesrv:
+        condition: service_healthy
     environment:
       NAMESRV_ADDR: rocketmq-namesrv:9876
     command: sh mqbroker -n rocketmq-namesrv:9876 --enable-proxy
@@ -61,6 +86,12 @@ services:
       - "${ROCKETMQ_PROXY_PORT:-10909}:10909"
       - "${ROCKETMQ_BROKER_PORT:-10911}:10911"
       - "${ROCKETMQ_HA_PORT:-10912}:10912"
+    healthcheck:
+      test: ["CMD-SHELL", "mqadmin clusterList -n rocketmq-namesrv:9876 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 45s
 
   minio:
     image: minio/minio:latest
@@ -75,6 +106,12 @@ services:
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
 
 volumes:
   mysql_data:

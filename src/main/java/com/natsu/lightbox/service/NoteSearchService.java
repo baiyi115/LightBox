@@ -13,6 +13,7 @@ import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.NoteChunkDocument;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import com.natsu.lightbox.vo.AiSearchReferenceResponse;
@@ -299,7 +300,7 @@ public class NoteSearchService {
     }
 
     public static String buildDocumentId(Long noteId, Long userId) {
-        return userId + "_" + noteId;
+        return NoteSearchDocuments.documentId(noteId, userId);
     }
 
     private List<AiSearchReference> recallExpandedReferences(Long userId, String question, List<String> keywords) {
