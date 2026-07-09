@@ -7,6 +7,7 @@ import { pinNote } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
 
 const workspace = useWorkspaceStore()
@@ -101,9 +102,6 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
   ])
 }
 
-function formatDate(value: string) {
-  return value ? value.replace('T', ' ').slice(0, 16) : ''
-}
 </script>
 
 <template>

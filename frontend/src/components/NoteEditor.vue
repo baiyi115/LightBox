@@ -980,7 +980,7 @@ defineExpose({ flushPendingSave })
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset)) {
-  padding: 48px 14px 14px;
+  padding: 36px 0 0;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]::before),
@@ -1025,7 +1025,7 @@ defineExpose({ flushPendingSave })
 :deep(.vditor-ir__node[data-type="code-block"] > pre),
 :deep(.vditor-ir__node[data-type="code-block"] pre:not(.vditor-reset)) {
   margin: 0;
-  padding: 12px 14px 14px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1098,11 +1098,12 @@ defineExpose({ flushPendingSave })
 :deep(.vditor-reset pre:not(.vditor-reset) code),
 :deep(.vditor-ir__node[data-type="code-block"] code) {
   display: block;
-  padding: 0;
+  padding: 14px 16px;
   background: transparent;
   font-size: 13px;
   line-height: 1.65;
   white-space: pre;
+  tab-size: 2;
 }
 
 :deep(.vditor-ir pre.vditor-reset) {

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
+import { formatTime } from '@/utils/formatTime'
 import type { PublicNoteResponse } from '@/types/api'
 
 const route = useRoute()
@@ -38,9 +39,6 @@ async function load() {
   }
 }
 
-function formatTime(value?: string) {
-  return value ? value.replace('T', ' ').slice(0, 16) : ''
-}
 </script>
 
 <template>

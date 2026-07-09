@@ -135,26 +135,25 @@ async function logout() {
         </button>
         <p v-if="tags.length === 0" class="sidebar-empty">还没有标签</p>
       </section>
-    </div>
 
-    <div class="sidebar-bottom">
-      <div class="bottom-bubble" aria-label="工作区状态操作">
+      <section class="sidebar-section">
         <button
           type="button"
-          class="bottom-action"
-          :class="{ 'bottom-action--active': activeSurface === 'trash' }"
-          title="回收站"
-          aria-label="回收站"
+          class="nav-row nav-row--dense"
+          :class="{ 'nav-row--active': activeSurface === 'trash' }"
           @click="openTrash"
         >
           <el-icon><Delete /></el-icon>
           <span>回收站</span>
         </button>
-        <button type="button" class="bottom-action bottom-action--danger" title="退出登录" aria-label="退出登录" @click="logout">
-          <el-icon><SwitchButton /></el-icon>
-          <span>退出</span>
-        </button>
-      </div>
+      </section>
+    </div>
+
+    <div class="sidebar-bottom">
+      <button type="button" class="logout-link" @click="logout">
+        <el-icon><SwitchButton /></el-icon>
+        退出登录
+      </button>
     </div>
   </aside>
 </template>
@@ -347,48 +346,24 @@ async function logout() {
 }
 
 .sidebar-bottom {
-  padding: 10px;
+  padding: 8px 12px;
   border-top: 1px solid var(--lb-border);
 }
 
-.bottom-bubble {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 6px;
-  border: 1px solid var(--lb-glass-border);
-  border-radius: var(--lb-radius-lg);
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 10px 26px rgba(44, 50, 56, 0.08);
-}
-
-.bottom-action {
-  min-width: 0;
-  min-height: 34px;
+.logout-link {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 5px;
   border: 0;
-  border-radius: var(--lb-radius-md);
   background: transparent;
-  color: var(--lb-text-muted);
+  color: var(--lb-text-faint);
   font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+  padding: 4px 6px;
+  border-radius: var(--lb-radius-sm);
 }
 
-.bottom-action:hover,
-.bottom-action--active {
-  background: var(--lb-surface-hover);
-  color: var(--lb-text-strong);
-}
-
-.bottom-action--danger:hover {
-  background: var(--lb-danger-soft);
+.logout-link:hover {
   color: var(--lb-danger);
 }
 </style>

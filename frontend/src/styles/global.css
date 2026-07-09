@@ -29,9 +29,9 @@
   --lb-green-text: #2e7d4f;
   --lb-border-light: rgba(15, 23, 42, 0.08);
 
-  --lb-radius-sm: 10px;
-  --lb-radius-md: 14px;
-  --lb-radius-lg: 20px;
+  --lb-radius-sm: 8px;
+  --lb-radius-md: 12px;
+  --lb-radius-lg: 18px;
   --lb-radius-xl: 26px;
   --lb-sidebar-width: 300px;
   --lb-list-width: 310px;
@@ -242,6 +242,12 @@ a {
 .lb-scroll::-webkit-scrollbar-thumb {
   background: #c9c9c4;
   border-radius: 8px;
+}
+
+.el-icon {
+  font-size: 16px;
+  width: 1em;
+  height: 1em;
 }
 
 @media (prefers-reduced-motion: reduce) {

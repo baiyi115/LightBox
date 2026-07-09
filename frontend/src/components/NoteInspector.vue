@@ -19,6 +19,7 @@ import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
+import { formatTime } from '@/utils/formatTime'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
 import type { FolderTreeNode } from '@/types/api'
 
@@ -243,9 +244,6 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   ])
 }
 
-function formatTime(value?: string | null) {
-  return value ? value.replace('T', ' ').slice(0, 16) : '-'
-}
 </script>
 
 <template>

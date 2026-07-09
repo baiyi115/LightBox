@@ -5,6 +5,7 @@ import { Close, Delete, RefreshLeft } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
 
 const workspace = useWorkspaceStore()
@@ -56,9 +57,6 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
   ])
 }
 
-function formatDate(value: string | null) {
-  return value ? value.replace('T', ' ').slice(0, 16) : ''
-}
 </script>
 
 <template>
@@ -104,7 +102,7 @@ function formatDate(value: string | null) {
   flex-direction: column;
   height: 100%;
   border: 1px solid var(--lb-border-light);
-  border-radius: 22px;
+  border-radius: 14px;
   background: var(--lb-floating-panel-bg);
   -webkit-backdrop-filter: var(--lb-floating-panel-blur);
   backdrop-filter: var(--lb-floating-panel-blur);

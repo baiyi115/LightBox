@@ -5,6 +5,7 @@ import { Clock, Close, Refresh, RefreshLeft } from '@element-plus/icons-vue'
 import { getHistory, listHistories, restoreHistory } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { formatTime } from '@/utils/formatTime'
 import type { NoteRevision } from '@/types/api'
 
 const props = defineProps<{ noteId: number | null }>()
@@ -102,9 +103,6 @@ async function restore(revision: NoteRevision) {
   }
 }
 
-function formatTime(value: string) {
-  return value ? value.replace('T', ' ').slice(0, 16) : ''
-}
 
 function cleanSummary(value?: string | null) {
   const cleaned = cleanText(value)
@@ -261,7 +259,7 @@ function summarizeCodeBlock(code: string) {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border-light);
-  border-radius: 22px;
+  border-radius: 14px;
   background: var(--lb-floating-panel-bg);
   -webkit-backdrop-filter: var(--lb-floating-panel-blur);
   backdrop-filter: var(--lb-floating-panel-blur);
@@ -271,12 +269,12 @@ function summarizeCodeBlock(code: string) {
 }
 
 .panel-header {
-  height: 64px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 0 20px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--lb-border-light);
 }
 
@@ -336,9 +334,9 @@ function summarizeCodeBlock(code: string) {
 }
 
 .panel-body {
-  height: calc(100% - 64px);
+  height: calc(100% - 48px);
   overflow-y: auto;
-  padding: 20px;
+  padding: 14px;
 }
 
 .history-hint {
@@ -403,7 +401,7 @@ function summarizeCodeBlock(code: string) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
-  padding: 16px;
+  padding: 10px;
 }
 
 .revision-main {
@@ -506,7 +504,7 @@ function summarizeCodeBlock(code: string) {
 }
 
 .revision-preview {
-  margin: 0 16px 16px;
+  margin: 0 10px 10px;
   padding: 12px;
   border: 1px solid var(--lb-border-light);
   border-radius: 12px;
