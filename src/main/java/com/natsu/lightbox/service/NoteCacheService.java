@@ -2,12 +2,17 @@ package com.natsu.lightbox.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.dto.NoteQueryRequest;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -18,6 +23,7 @@ public class NoteCacheService {
 
     private static final Duration DEFAULT_TTL = Duration.ofMinutes(30);
     private static final double JITTER_RATIO = 0.2;
+    private static final int PREFIX_EVICT_SCAN_COUNT = 500;
 
     private static final String NOTE_DETAIL_KEY = "lightbox:note:detail:";
     private static final String NOTE_LIST_KEY = "lightbox:note:list:";
@@ -88,25 +94,59 @@ public class NoteCacheService {
 
     public void evictByPrefix(String prefix) {
         try {
-            var keys = redisTemplate.keys(prefix + "*");
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
+            ScanOptions options = ScanOptions.scanOptions()
+                .match(prefix + "*")
+                .count(PREFIX_EVICT_SCAN_COUNT)
+                .build();
+            try (Cursor<String> cursor = redisTemplate.scan(options)) {
+                List<String> batch = new ArrayList<>(PREFIX_EVICT_SCAN_COUNT);
+                while (cursor.hasNext()) {
+                    batch.add(cursor.next());
+                    if (batch.size() >= PREFIX_EVICT_SCAN_COUNT) {
+                        deleteBatch(batch);
+                    }
+                }
+                deleteBatch(batch);
             }
         } catch (Exception ex) {
             log.warn("Cache evict by prefix failed, prefix={}", prefix, ex);
         }
     }
 
-    public static String noteDetailKey(Long noteId) {
-        return NOTE_DETAIL_KEY + noteId;
+    private void deleteBatch(List<String> keys) {
+        if (!keys.isEmpty()) {
+            redisTemplate.delete(List.copyOf(keys));
+            keys.clear();
+        }
     }
 
-    public static String noteListKey(Long userId) {
-        return NOTE_LIST_KEY + userId;
+    public static String noteDetailKey(Long userId, Long noteId) {
+        return noteDetailPrefix(userId) + noteId;
+    }
+
+    public static String noteDetailPrefix(Long userId) {
+        return NOTE_DETAIL_KEY + userId + ":";
+    }
+
+    public static String noteListKey(Long userId, String surface, NoteQueryRequest request) {
+        return noteListPrefix(userId) + surface
+            + ":page=" + request.getPageNum()
+            + ":size=" + request.getPageSize()
+            + ":folder=" + normalizePart(request.getFolderId())
+            + ":tag=" + normalizePart(request.getTagId())
+            + ":pinned=" + normalizePart(request.getPinned());
+    }
+
+    public static String noteListPrefix(Long userId) {
+        return NOTE_LIST_KEY + userId + ":";
     }
 
     public static String tagListKey(Long userId) {
         return TAG_LIST_KEY + userId;
+    }
+
+    private static String normalizePart(Object value) {
+        return value == null ? "all" : value.toString();
     }
 
     private Duration applyJitter(Duration baseTtl) {

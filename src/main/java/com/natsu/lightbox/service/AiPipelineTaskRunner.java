@@ -3,8 +3,11 @@ package com.natsu.lightbox.service;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +16,12 @@ import org.springframework.stereotype.Component;
 public class AiPipelineTaskRunner {
 
     private static final String IDEMPOTENCY_KEY_PREFIX = "lightbox:ai:pipeline:done:";
+    private static final String IN_FLIGHT_KEY_PREFIX = "lightbox:ai:pipeline:lock:";
     private static final String DEAD_LETTER_KEY = "lightbox:ai:pipeline:dlq";
     private static final long MAX_DLQ_SIZE = 500L;
+    private static final DefaultRedisScript<Long> RELEASE_LOCK_SCRIPT = new DefaultRedisScript<>(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        Long.class);
 
     private final StringRedisTemplate redisTemplate;
     private final AiRateLimiter aiRateLimiter;
@@ -35,6 +42,29 @@ public class AiPipelineTaskRunner {
         String idempotencyKey = IDEMPOTENCY_KEY_PREFIX + task + ":" + noteId + ":" + fingerprint;
         if (isAlreadyProcessed(idempotencyKey)) {
             log.debug("AI pipeline task '{}' already processed for noteId={}, skip", task, noteId);
+            return;
+        }
+
+        String lockKey = IN_FLIGHT_KEY_PREFIX + task + ":" + noteId + ":" + fingerprint;
+        String lockToken = UUID.randomUUID().toString();
+        Boolean lockAcquired = acquireInFlightLock(lockKey, lockToken);
+        if (Boolean.FALSE.equals(lockAcquired)) {
+            log.debug("AI pipeline task '{}' is already running for noteId={}, skip", task, noteId);
+            return;
+        }
+
+        try {
+            runLocked(task, noteId, fingerprint, work, idempotencyKey);
+        } finally {
+            if (Boolean.TRUE.equals(lockAcquired)) {
+                releaseInFlightLock(lockKey, lockToken);
+            }
+        }
+    }
+
+    private void runLocked(String task, Long noteId, String fingerprint, Runnable work, String idempotencyKey) {
+        if (isAlreadyProcessed(idempotencyKey)) {
+            log.debug("AI pipeline task '{}' already processed after locking for noteId={}, skip", task, noteId);
             return;
         }
 
@@ -65,6 +95,23 @@ public class AiPipelineTaskRunner {
         }
 
         deadLetter(task, noteId, fingerprint, lastError);
+    }
+
+    private Boolean acquireInFlightLock(String key, String token) {
+        try {
+            return redisTemplate.opsForValue().setIfAbsent(key, token, pipelineConfig().getLockTtl());
+        } catch (Exception ex) {
+            log.warn("Failed to acquire AI pipeline lock key={}, proceeding without lock", key, ex);
+            return null;
+        }
+    }
+
+    private void releaseInFlightLock(String key, String token) {
+        try {
+            redisTemplate.execute(RELEASE_LOCK_SCRIPT, List.of(key), token);
+        } catch (Exception ex) {
+            log.warn("Failed to release AI pipeline lock key={}", key, ex);
+        }
     }
 
     private boolean acquireToken() {

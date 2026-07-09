@@ -7,9 +7,10 @@ import com.natsu.lightbox.service.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiSearchReference;
+import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.TagResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -47,11 +48,10 @@ public class AgentService {
     public void execute(Long userId, String query, String sessionId, Consumer<AgentEvent> eventConsumer) {
         AgentSession session;
         if (StringUtils.hasText(sessionId)) {
-            session = loadSession(sessionId);
+            session = loadSession(userId, sessionId);
             if (session != null) {
                 session.touch();
             } else {
-                sessionId = UUID.randomUUID().toString();
                 session = new AgentSession(sessionId);
             }
         } else {
@@ -99,7 +99,7 @@ public class AgentService {
             log.error("Agent execution failed for userId={}", userId, ex);
             eventConsumer.accept(AgentEvent.error("Agent execution failed: " + ex.getMessage()));
         } finally {
-            saveSession(session);
+            saveSession(userId, session);
         }
     }
 
@@ -204,14 +204,9 @@ public class AgentService {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> args = objectMapper.readValue(
                             toolCall.arguments(), Map.class);
-                    Object noteIdObj = args.get("note_id");
-                    Long noteId = noteIdObj instanceof Integer i
-                            ? i.longValue() : (Long) noteIdObj;
-                    var noteContent = noteSearchService.getNoteContentById(noteId, userId);
-                    if (noteContent.isEmpty()) {
-                        return "Note not found with ID: " + noteId;
-                    }
-                    return "Note content: " + noteContent.get();
+                    Long noteId = readLong(args, "note_id");
+                    NoteDetailResponse note = noteService.getNoteDetail(noteId);
+                    return "Note content: " + note.getContentMd();
                 }
                 case "create_note": {
                     @SuppressWarnings("unchecked")
@@ -219,9 +214,7 @@ public class AgentService {
                             toolCall.arguments(), Map.class);
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
-                    Object folderIdObj = args.get("folder_id");
-                    Long folderId = folderIdObj instanceof Integer i
-                            ? i.longValue() : (Long) folderIdObj;
+                    Long folderId = readLong(args, "folder_id");
 
                     CreateNoteRequest req = new CreateNoteRequest();
                     req.setTitle(StringUtils.hasText(title) ? title : "Untitled");
@@ -236,19 +229,20 @@ public class AgentService {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> args = objectMapper.readValue(
                             toolCall.arguments(), Map.class);
-                    Object noteIdObj = args.get("note_id");
-                    Long noteId = noteIdObj instanceof Integer i
-                            ? i.longValue() : (Long) noteIdObj;
+                    Long noteId = readLong(args, "note_id");
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
+                    NoteDetailResponse current = noteService.getNoteDetail(noteId);
 
                     UpdateNoteRequest req = new UpdateNoteRequest();
-                    if (StringUtils.hasText(title)) {
-                        req.setTitle(title);
-                    }
-                    if (StringUtils.hasText(content)) {
-                        req.setContentMd(content);
-                    }
+                    req.setTitle(StringUtils.hasText(title) ? title : current.getTitle());
+                    req.setContentMd(StringUtils.hasText(content) ? content : current.getContentMd());
+                    req.setFolderId(current.getFolderId());
+                    req.setParentId(current.getParentId());
+                    req.setSortOrder(current.getSortOrder());
+                    req.setPinned(current.getPinned());
+                    req.setTagIds(current.getTags() == null ? List.of()
+                        : current.getTags().stream().map(TagResponse::getId).toList());
                     noteService.updateNote(noteId, req);
                     return "Note " + noteId + " updated successfully.";
                 }
@@ -259,6 +253,20 @@ public class AgentService {
             log.warn("Tool execution failed: {}", toolCall.name(), ex);
             return "Tool execution error: " + ex.getMessage();
         }
+    }
+
+    private Long readLong(Map<String, Object> args, String name) {
+        Object value = args.get(name);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text && StringUtils.hasText(text)) {
+            return Long.parseLong(text.trim());
+        }
+        throw new IllegalArgumentException("Invalid numeric argument: " + name);
     }
 
     private List<AgentToolCall> parseToolCalls(String rawResponse) {
@@ -290,9 +298,9 @@ public class AgentService {
         return null;
     }
 
-    private AgentSession loadSession(String sessionId) {
+    private AgentSession loadSession(Long userId, String sessionId) {
         try {
-            String json = redisTemplate.opsForValue().get("agent:session:" + sessionId);
+            String json = redisTemplate.opsForValue().get(sessionKey(userId, sessionId));
             if (StringUtils.hasText(json)) {
                 return objectMapper.readValue(json, AgentSession.class);
             }
@@ -302,16 +310,20 @@ public class AgentService {
         return null;
     }
 
-    private void saveSession(AgentSession session) {
+    private void saveSession(Long userId, AgentSession session) {
         try {
             String json = objectMapper.writeValueAsString(session);
             redisTemplate.opsForValue().set(
-                "agent:session:" + session.getSessionId(),
+                sessionKey(userId, session.getSessionId()),
                 json,
                 SESSION_TTL
             );
         } catch (Exception ex) {
             log.warn("Failed to save agent session {}", session.getSessionId(), ex);
         }
+    }
+
+    private String sessionKey(Long userId, String sessionId) {
+        return "agent:session:" + userId + ":" + sessionId;
     }
 }

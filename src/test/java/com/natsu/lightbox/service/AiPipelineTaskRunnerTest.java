@@ -1,10 +1,13 @@
 package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +38,7 @@ class AiPipelineTaskRunnerTest {
         aiRateLimiter = mock(AiRateLimiter.class);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOps);
         lenient().when(redisTemplate.opsForList()).thenReturn(listOps);
+        lenient().when(valueOps.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         lenient().when(aiRateLimiter.acquire(anyLong())).thenReturn(true);
 
         AiProperties aiProperties = new AiProperties();
@@ -62,6 +66,32 @@ class AiPipelineTaskRunnerTest {
         assertThat(counter.get()).isEqualTo(1);
         verify(valueOps).set(anyString(), org.mockito.ArgumentMatchers.eq("1"),
             org.mockito.ArgumentMatchers.any(java.time.Duration.class));
+        verify(redisTemplate).execute(any(), anyList(), anyString());
+    }
+
+    @Test
+    void shouldSkipWhenAnotherWorkerOwnsLock() {
+        when(redisTemplate.hasKey(anyString())).thenReturn(false);
+        when(valueOps.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(false);
+        AtomicInteger counter = new AtomicInteger();
+
+        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+
+        assertThat(counter.get()).isEqualTo(0);
+        verify(aiRateLimiter, never()).acquire(anyLong());
+        verify(listOps, never()).leftPush(anyString(), anyString());
+    }
+
+    @Test
+    void shouldRecheckDoneMarkerAfterLocking() {
+        when(redisTemplate.hasKey(anyString())).thenReturn(false, true);
+        AtomicInteger counter = new AtomicInteger();
+
+        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+
+        assertThat(counter.get()).isEqualTo(0);
+        verify(aiRateLimiter, never()).acquire(anyLong());
+        verify(redisTemplate).execute(any(), anyList(), anyString());
     }
 
     @Test

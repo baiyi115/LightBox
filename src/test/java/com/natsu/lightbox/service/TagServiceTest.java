@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.common.exception.BusinessException;
+import com.natsu.lightbox.dto.BindNoteTagsRequest;
 import com.natsu.lightbox.dto.CreateTagRequest;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteTagEntity;
@@ -37,12 +38,14 @@ class TagServiceTest {
     private NoteMapper noteMapper;
     @Mock
     private NoteTagMapper noteTagMapper;
+    @Mock
+    private NoteCacheService cacheService;
 
     private TagService tagService;
 
     @BeforeEach
     void setUp() {
-        tagService = new TagService(tagMapper, noteMapper, noteTagMapper);
+        tagService = new TagService(tagMapper, noteMapper, noteTagMapper, cacheService);
         UserEntity user = new UserEntity();
         user.setId(1L);
         user.setUsername("natsu");
@@ -117,6 +120,31 @@ class TagServiceTest {
         verify(noteTagMapper, never()).delete(any());
         verify(noteTagMapper, never()).insert(any(NoteTagEntity.class));
         verify(tagMapper, never()).insert(any(TagEntity.class));
+        verify(cacheService, never()).evict(any());
+        verify(cacheService, never()).evictByPrefix(any());
+    }
+
+    @Test
+    void bindTagsShouldEvictNoteCaches() {
+        NoteEntity note = new NoteEntity();
+        note.setId(100L);
+        note.setUserId(1L);
+        when(noteMapper.selectOne(any())).thenReturn(note);
+
+        TagEntity tag = new TagEntity();
+        tag.setId(11L);
+        tag.setUserId(1L);
+        tag.setName("Java");
+        when(tagMapper.selectBatchIds(Set.of(11L))).thenReturn(List.of(tag));
+        when(noteTagMapper.selectList(any())).thenReturn(List.of());
+
+        BindNoteTagsRequest request = new BindNoteTagsRequest();
+        request.setTagIds(List.of(11L));
+
+        tagService.bindTags(100L, request);
+
+        verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
+        verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
     }
 
     @Test

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -152,7 +151,13 @@ class NoteSearchServiceTest {
             .answer("cached answer")
             .references(List.of())
             .build();
-        when(valueOperations.get(any())).thenReturn(objectMapper.writeValueAsString(cached));
+        when(valueOperations.get(any())).thenAnswer(invocation -> {
+            String key = invocation.getArgument(0);
+            if (key.startsWith("lightbox:ai-search:version:")) {
+                return "0";
+            }
+            return objectMapper.writeValueAsString(cached);
+        });
 
         AiSearchRequest request = new AiSearchRequest();
         request.setQuestion("How is JWT used in this project?");
@@ -161,17 +166,24 @@ class NoteSearchServiceTest {
 
         assertThat(response.getAnswer()).isEqualTo("cached answer");
         verify(aiClient, never()).expandSearchKeywords(any());
+        verify(indexOperations, never()).exists();
         verify(elasticsearchOperations, never()).search(any(Query.class), eq(NoteDocument.class));
     }
 
     @Test
-    void askShouldReuseCachedSearchAvailabilityWithinShortWindow() throws Exception {
+    void askShouldReturnCachedResponseWithoutCheckingSearchAvailability() throws Exception {
         AiSearchAnswerResponse cached = AiSearchAnswerResponse.builder()
             .question("How is JWT used in this project?")
             .answer("cached answer")
             .references(List.of())
             .build();
-        when(valueOperations.get(any())).thenReturn(objectMapper.writeValueAsString(cached));
+        when(valueOperations.get(any())).thenAnswer(invocation -> {
+            String key = invocation.getArgument(0);
+            if (key.startsWith("lightbox:ai-search:version:")) {
+                return "0";
+            }
+            return objectMapper.writeValueAsString(cached);
+        });
 
         AiSearchRequest request = new AiSearchRequest();
         request.setQuestion("How is JWT used in this project?");
@@ -179,8 +191,29 @@ class NoteSearchServiceTest {
         noteSearchService.ask(request);
         noteSearchService.ask(request);
 
-        verify(indexOperations, times(1)).exists();
+        verify(indexOperations, never()).exists();
         verify(elasticsearchOperations, never()).search(any(Query.class), eq(NoteDocument.class));
+    }
+
+    @Test
+    void askShouldFallbackToDatabaseRecallWhenElasticsearchUnavailable() {
+        String question = "How is JWT used in this project?";
+        when(valueOperations.get("lightbox:ai-search:version:1")).thenReturn("0");
+        when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
+        when(noteMapper.searchByLike(1L, question, 5, 0))
+            .thenReturn(List.of(noteEntity(100L, "JWT", "JWT token flow")));
+        when(aiClient.expandSearchKeywords(question)).thenReturn(List.of());
+        when(aiClient.extractSearchTopics(question)).thenReturn(List.of());
+        when(aiClient.answerQuestion(eq(question), any())).thenReturn("fallback answer [1]");
+
+        AiSearchRequest request = new AiSearchRequest();
+        request.setQuestion(question);
+
+        AiSearchAnswerResponse response = noteSearchService.ask(request);
+
+        assertThat(response.getAnswer()).isEqualTo("fallback answer [1]");
+        assertThat(response.getReferences()).extracting("noteId").containsExactly(100L);
+        verify(noteMapper).searchByLike(1L, question, 5, 0);
     }
 
     @Test

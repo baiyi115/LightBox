@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
@@ -196,7 +197,6 @@ public class NoteSearchService {
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
-        ensureSearchAvailable();
         Long userId = SecurityUtils.getCurrentUserId();
         String cacheKey = buildAiAskCacheKey(userId, request.getQuestion());
         AiSearchAnswerResponse cached = getCachedAiAnswer(cacheKey);
@@ -250,17 +250,18 @@ public class NoteSearchService {
             return cached;
         }
 
-        CompletableFuture<List<AiSearchReference>> directRecallFuture = withTimeout(CompletableFuture.supplyAsync(
-            () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), aiTaskExecutor));
-        CompletableFuture<List<AiSearchReference>> vectorRecallFuture = withTimeout(CompletableFuture.supplyAsync(
-            () -> recallByVector(userId, request.getQuestion(), AI_REFERENCE_LIMIT), aiTaskExecutor));
-        CompletableFuture<List<String>> expandedKeywordsFuture = withTimeout(CompletableFuture.supplyAsync(
-            () -> aiClient.expandSearchKeywords(request.getQuestion()), aiTaskExecutor));
-        CompletableFuture<List<String>> topicKeywordsFuture = withTimeout(CompletableFuture.supplyAsync(
-            () -> aiClient.extractSearchTopics(request.getQuestion()), aiTaskExecutor));
-        CompletableFuture<List<AiSearchReference>> expandedRecallFuture = withTimeout(expandedKeywordsFuture
+        CompletableFuture<List<AiSearchReference>> directRecallFuture = safeSupplyAsync("direct recall",
+            () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
+        CompletableFuture<List<AiSearchReference>> vectorRecallFuture = safeSupplyAsync("vector recall",
+            () -> recallByVector(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
+        CompletableFuture<List<String>> expandedKeywordsFuture = safeSupplyAsync("keyword expansion",
+            () -> aiClient.expandSearchKeywords(request.getQuestion()), List.of());
+        CompletableFuture<List<String>> topicKeywordsFuture = safeSupplyAsync("topic extraction",
+            () -> aiClient.extractSearchTopics(request.getQuestion()), List.of());
+        CompletableFuture<List<AiSearchReference>> expandedRecallFuture = withFallback(withTimeout(expandedKeywordsFuture
             .thenCombine(topicKeywordsFuture, this::mergeKeywords)
-            .thenApplyAsync(keywords -> recallExpandedReferences(userId, request.getQuestion(), keywords), aiTaskExecutor));
+            .thenApplyAsync(keywords -> recallExpandedReferences(userId, request.getQuestion(), keywords), aiTaskExecutor)),
+            "expanded recall", List.of());
 
         List<AiSearchReference> references;
         try {
@@ -327,11 +328,38 @@ public class NoteSearchService {
     }
 
     private List<AiSearchReference> recallReferences(Long userId, String keyword, int limit) {
+        if (!StringUtils.hasText(keyword)) {
+            return List.of();
+        }
+        try {
+            ensureSearchAvailable();
+        } catch (Exception ex) {
+            log.warn("ES unavailable during AI recall, falling back to database LIKE search");
+            return recallReferencesByDbLike(userId, keyword, limit);
+        }
+
         NativeQuery query = buildSearchQuery(keyword, userId, PageRequest.of(0, limit));
-        SearchHits<NoteDocument> searchHits = elasticsearchOperations.search(query, NoteDocument.class);
-        return searchHits.getSearchHits().stream()
-            .map(this::toAiReference)
-            .toList();
+        try {
+            SearchHits<NoteDocument> searchHits = elasticsearchOperations.search(query, NoteDocument.class);
+            return searchHits.getSearchHits().stream()
+                .map(this::toAiReference)
+                .toList();
+        } catch (Exception ex) {
+            log.warn("ES AI recall failed, falling back to database LIKE search", ex);
+            return recallReferencesByDbLike(userId, keyword, limit);
+        }
+    }
+
+    private List<AiSearchReference> recallReferencesByDbLike(Long userId, String keyword, int limit) {
+        try {
+            return noteMapper.searchByLike(userId, keyword, Math.min(limit, DB_LIKE_FALLBACK_MAX_PAGE_SIZE), 0)
+                .stream()
+                .map(note -> new AiSearchReference(note.getId(), note.getTitle(), summarizeText(note.getContentPlain(), 200)))
+                .toList();
+        } catch (Exception ex) {
+            log.warn("DB LIKE AI recall failed", ex);
+            return List.of();
+        }
     }
 
     private List<AiSearchReference> mergeReferences(List<AiSearchReference> directReferences,
@@ -449,6 +477,17 @@ public class NoteSearchService {
 
     private <T> CompletableFuture<T> withTimeout(CompletableFuture<T> future) {
         return future.orTimeout(aiProperties.getTaskTimeout().toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private <T> CompletableFuture<T> safeSupplyAsync(String step, Supplier<T> supplier, T fallback) {
+        return withFallback(withTimeout(CompletableFuture.supplyAsync(supplier, aiTaskExecutor)), step, fallback);
+    }
+
+    private <T> CompletableFuture<T> withFallback(CompletableFuture<T> future, String step, T fallback) {
+        return future.exceptionally(ex -> {
+            log.warn("AI search {} failed, using fallback", step, ex);
+            return fallback;
+        });
     }
 
     private RuntimeException unwrapCompletionException(CompletionException ex) {

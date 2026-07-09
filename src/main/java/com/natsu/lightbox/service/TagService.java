@@ -32,11 +32,16 @@ public class TagService {
     private final TagMapper tagMapper;
     private final NoteMapper noteMapper;
     private final NoteTagMapper noteTagMapper;
+    private final NoteCacheService cacheService;
 
-    public TagService(TagMapper tagMapper, NoteMapper noteMapper, NoteTagMapper noteTagMapper) {
+    public TagService(TagMapper tagMapper,
+                      NoteMapper noteMapper,
+                      NoteTagMapper noteTagMapper,
+                      NoteCacheService cacheService) {
         this.tagMapper = tagMapper;
         this.noteMapper = noteMapper;
         this.noteTagMapper = noteTagMapper;
+        this.cacheService = cacheService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -49,6 +54,7 @@ public class TagService {
         tagEntity.setName(request.getName().trim());
         tagEntity.setColor(request.getColor());
         tagMapper.insert(tagEntity);
+        evictTagList(userId);
         return tagEntity.getId();
     }
 
@@ -60,6 +66,8 @@ public class TagService {
         tagEntity.setName(request.getName().trim());
         tagEntity.setColor(request.getColor());
         tagMapper.updateById(tagEntity);
+        evictAllNoteCaches(userId);
+        evictTagList(userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -68,6 +76,8 @@ public class TagService {
         getTagByUser(tagId, userId);
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getTagId, tagId));
         tagMapper.deleteById(tagId);
+        evictAllNoteCaches(userId);
+        evictTagList(userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -87,6 +97,8 @@ public class TagService {
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId)
             .in(TagEntity::getId, normalizedTagIds));
+        evictAllNoteCaches(userId);
+        evictTagList(userId);
         return normalizedTagIds.size();
     }
 
@@ -117,6 +129,7 @@ public class TagService {
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId)
             .in(TagEntity::getId, unusedTagIds));
+        evictTagList(userId);
         return unusedTagIds.size();
     }
 
@@ -135,6 +148,7 @@ public class TagService {
         Long userId = SecurityUtils.getCurrentUserId();
         getNoteByUser(noteId, userId);
         replaceNoteTags(noteId, userId, request.getTagIds());
+        evictNoteCaches(userId, noteId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -145,6 +159,7 @@ public class TagService {
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>()
             .eq(NoteTagEntity::getNoteId, noteId)
             .eq(NoteTagEntity::getTagId, tagId));
+        evictNoteCaches(userId, noteId);
     }
 
     public List<TagResponse> listTagsByNoteId(Long noteId) {
@@ -275,6 +290,24 @@ public class TagService {
             targetTagIds.add(tag.getId());
         }
         replaceNoteTags(noteId, userId, targetTagIds, currentTagIds);
+        if (!targetTagIds.equals(currentTagIds)) {
+            evictNoteCaches(userId, noteId);
+            evictTagList(userId);
+        }
+    }
+
+    private void evictNoteCaches(Long userId, Long noteId) {
+        cacheService.evict(NoteCacheService.noteDetailKey(userId, noteId));
+        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
+    }
+
+    private void evictAllNoteCaches(Long userId) {
+        cacheService.evictByPrefix(NoteCacheService.noteDetailPrefix(userId));
+        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
+    }
+
+    private void evictTagList(Long userId) {
+        cacheService.evict(NoteCacheService.tagListKey(userId));
     }
 
     private void checkTagNameUnique(Long userId, String name, Long excludeTagId) {

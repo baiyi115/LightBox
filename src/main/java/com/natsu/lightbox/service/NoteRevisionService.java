@@ -30,19 +30,22 @@ public class NoteRevisionService {
     private final NoteRevisionMapper noteRevisionMapper;
     private final NoteMapper noteMapper;
     private final NoteSearchService noteSearchService;
-    private final AiTagService aiTagService;
+    private final AIPipelineService aiPipelineService;
     private final AfterCommitExecutor afterCommitExecutor;
+    private final NoteCacheService cacheService;
 
     public NoteRevisionService(NoteRevisionMapper noteRevisionMapper,
                                NoteMapper noteMapper,
                                NoteSearchService noteSearchService,
-                               AiTagService aiTagService,
-                               AfterCommitExecutor afterCommitExecutor) {
+                               AIPipelineService aiPipelineService,
+                               AfterCommitExecutor afterCommitExecutor,
+                               NoteCacheService cacheService) {
         this.noteRevisionMapper = noteRevisionMapper;
         this.noteMapper = noteMapper;
         this.noteSearchService = noteSearchService;
-        this.aiTagService = aiTagService;
+        this.aiPipelineService = aiPipelineService;
         this.afterCommitExecutor = afterCommitExecutor;
+        this.cacheService = cacheService;
     }
 
     public void saveSnapshot(NoteEntity noteEntity) {
@@ -146,7 +149,11 @@ public class NoteRevisionService {
         noteMapper.updateById(noteEntity);
 
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
+        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
+            NoteCacheService.noteDetailKey(userId, noteId)));
+        afterCommitExecutor.execute("cache-evict-note-list", () ->
+            cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId)));
     }
 
     public void deleteByNoteId(Long noteId) {

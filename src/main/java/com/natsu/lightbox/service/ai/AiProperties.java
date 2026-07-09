@@ -36,6 +36,7 @@ public class AiProperties {
     public static class Pipeline {
         private int maxAttempts = 3;
         private Duration retryBackoff = Duration.ofMillis(500);
+        private Duration lockTtl = Duration.ofMinutes(5);
         private Duration idempotencyTtl = Duration.ofHours(1);
     }
 

@@ -2,7 +2,10 @@ package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,8 +23,10 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.vo.NoteDetailResponse;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +60,8 @@ class NoteServiceTest {
     private NoteCacheService cacheService;
     @Mock
     private AIPipelineService aiPipelineService;
+    @Mock
+    private EmbeddingService embeddingService;
 
     private NoteService noteService;
 
@@ -62,7 +69,11 @@ class NoteServiceTest {
     void setUp() {
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService, aiTagService,
-            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService);
+            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService, embeddingService);
+        lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
+            Supplier<?> loader = invocation.getArgument(2);
+            return loader.get();
+        });
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -203,6 +214,8 @@ class NoteServiceTest {
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteSearchService, never()).sync(any(NoteDocument.class));
         verify(aiTagService, never()).sendRecommendationTask(any(NoteEntity.class));
+        verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
+        verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
     }
 
     @Test
@@ -225,6 +238,24 @@ class NoteServiceTest {
     }
 
     @Test
+    void getNoteDetailShouldReturnCachedUserScopedResponse() {
+        NoteDetailResponse cached = NoteDetailResponse.builder()
+            .id(100L)
+            .title("Cached note")
+            .contentMd("cached")
+            .contentPlain("cached")
+            .tags(List.of())
+            .build();
+        when(cacheService.getOrLoad(eq(NoteCacheService.noteDetailKey(1L, 100L)), any(), any()))
+            .thenReturn(cached);
+
+        NoteDetailResponse response = noteService.getNoteDetail(100L);
+
+        assertThat(response.getTitle()).isEqualTo("Cached note");
+        verify(noteMapper, never()).selectOne(any());
+    }
+
+    @Test
     void deleteNoteShouldMoveToTrashWithoutDeletingData() {
         NoteEntity noteEntity = buildExistingNote();
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
@@ -236,6 +267,7 @@ class NoteServiceTest {
         assertThat(noteCaptor.getValue().getDeletedAt()).isNotNull();
         verify(noteShareService).disableShare(100L, 1L);
         verify(noteSearchService).delete(100L, 1L);
+        verify(embeddingService).deleteChunks(100L, 1L);
         verify(noteTagMapper, never()).delete(any());
         verify(noteRevisionService, never()).deleteByNoteId(any());
         verify(noteMapper, never()).deleteById(any(Long.class));
@@ -280,6 +312,7 @@ class NoteServiceTest {
         verify(noteRevisionService).deleteByNoteId(100L);
         verify(noteMapper).deleteById(100L);
         verify(noteSearchService).delete(100L, 1L);
+        verify(embeddingService).deleteChunks(100L, 1L);
     }
 
     @Test

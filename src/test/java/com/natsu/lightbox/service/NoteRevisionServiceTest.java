@@ -38,14 +38,16 @@ class NoteRevisionServiceTest {
     @Mock
     private NoteSearchService noteSearchService;
     @Mock
-    private AiTagService aiTagService;
+    private AIPipelineService aiPipelineService;
+    @Mock
+    private NoteCacheService cacheService;
 
     private NoteRevisionService noteRevisionService;
 
     @BeforeEach
     void setUp() {
         noteRevisionService = new NoteRevisionService(
-            noteRevisionMapper, noteMapper, noteSearchService, aiTagService, new AfterCommitExecutor());
+            noteRevisionMapper, noteMapper, noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -154,7 +156,7 @@ class NoteRevisionServiceTest {
         ArgumentCaptor<NoteDocument> documentCaptor = ArgumentCaptor.forClass(NoteDocument.class);
         verify(noteSearchService).sync(documentCaptor.capture());
         assertThat(documentCaptor.getValue().getTitle()).isEqualTo("Restored title");
-        verify(aiTagService).sendRecommendationTask(noteCaptor.getValue());
+        verify(aiPipelineService).afterNoteSaved(noteCaptor.getValue());
     }
 
     @Test
