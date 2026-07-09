@@ -1,0 +1,109 @@
+package com.natsu.lightbox.service;
+
+import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.vo.SystemHealthResponse;
+import com.natsu.lightbox.vo.SystemHealthResponse.DependencyHealth;
+import java.sql.Connection;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import javax.sql.DataSource;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class SystemHealthService {
+
+    private static final String UP = "UP";
+    private static final String DOWN = "DOWN";
+    private static final String DISABLED = "DISABLED";
+    private static final String NOT_CONFIGURED = "NOT_CONFIGURED";
+
+    private final DataSource dataSource;
+    private final StringRedisTemplate redisTemplate;
+    private final ElasticsearchOperations elasticsearchOperations;
+    private final AiProperties aiProperties;
+
+    public SystemHealthService(DataSource dataSource,
+                               StringRedisTemplate redisTemplate,
+                               ElasticsearchOperations elasticsearchOperations,
+                               AiProperties aiProperties) {
+        this.dataSource = dataSource;
+        this.redisTemplate = redisTemplate;
+        this.elasticsearchOperations = elasticsearchOperations;
+        this.aiProperties = aiProperties;
+    }
+
+    public SystemHealthResponse check() {
+        List<DependencyHealth> dependencies = new ArrayList<>();
+        dependencies.add(checkDatabase());
+        dependencies.add(checkRedis());
+        dependencies.add(checkElasticsearch());
+        dependencies.add(checkAi());
+
+        boolean allAvailable = dependencies.stream()
+            .allMatch(item -> UP.equals(item.getStatus()) || DISABLED.equals(item.getStatus()));
+
+        return SystemHealthResponse.builder()
+            .status(allAvailable ? UP : DOWN)
+            .checkedAt(LocalDateTime.now())
+            .dependencies(dependencies)
+            .build();
+    }
+
+    private DependencyHealth checkDatabase() {
+        try (Connection connection = dataSource.getConnection()) {
+            return dependency("database", connection.isValid(2) ? UP : DOWN, null);
+        } catch (Exception ex) {
+            return dependency("database", DOWN, ex.getMessage());
+        }
+    }
+
+    private DependencyHealth checkRedis() {
+        RedisConnectionFactory connectionFactory = redisTemplate.getConnectionFactory();
+        if (connectionFactory == null) {
+            return dependency("redis", DOWN, "connection factory is not configured");
+        }
+        try (RedisConnection connection = connectionFactory.getConnection()) {
+            String pong = connection.ping();
+            return dependency("redis", "PONG".equalsIgnoreCase(pong) ? UP : DOWN, null);
+        } catch (Exception ex) {
+            return dependency("redis", DOWN, ex.getMessage());
+        }
+    }
+
+    private DependencyHealth checkElasticsearch() {
+        try {
+            boolean exists = elasticsearchOperations.indexOps(NoteDocument.class).exists();
+            return dependency("elasticsearch", exists ? UP : DOWN, exists ? null : "note index missing");
+        } catch (Exception ex) {
+            return dependency("elasticsearch", DOWN, ex.getMessage());
+        }
+    }
+
+    private DependencyHealth checkAi() {
+        if (!aiProperties.isEnabled()) {
+            return dependency("ai", DISABLED, null);
+        }
+        if (isBlank(aiProperties.getBaseUrl()) || isBlank(aiProperties.getApiKey()) || isBlank(aiProperties.getModel())) {
+            return dependency("ai", NOT_CONFIGURED, "base-url, api-key or model is blank");
+        }
+        return dependency("ai", UP, aiProperties.getModel());
+    }
+
+    private DependencyHealth dependency(String name, String status, String message) {
+        return DependencyHealth.builder()
+            .name(name)
+            .status(status)
+            .message(message)
+            .build();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}

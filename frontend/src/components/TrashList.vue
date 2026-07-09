@@ -5,6 +5,7 @@ import { Close, Delete, RefreshLeft } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
 
@@ -12,29 +13,27 @@ const workspace = useWorkspaceStore()
 const { trashNotes, trashLoading, trashTotal } = storeToRefs(workspace)
 const emit = defineEmits<{ close: []; restored: [] }>()
 
-async function restore(note: NoteSummary) {
-  try {
+function restore(note: NoteSummary) {
+  runAsyncAction(async () => {
     await workspace.restoreFromTrash(note.id)
     emit('restored')
     await workspace.openNote(note.id)
     ElMessage.success('已恢复笔记')
-  } catch {
-  }
+  }, '恢复笔记失败')
 }
 
-async function purge(note: NoteSummary) {
-  const confirmed = await confirmAction({
-    title: '彻底删除',
-    message: `彻底删除「${note.title || '未命名笔记'}」吗？此操作不可恢复。`,
-    confirmText: '彻底删除',
-    tone: 'danger',
-  })
-  if (!confirmed) return
-  try {
+function purge(note: NoteSummary) {
+  runAsyncAction(async () => {
+    const confirmed = await confirmAction({
+      title: '彻底删除',
+      message: `彻底删除「${note.title || '未命名笔记'}」吗？此操作不可恢复。`,
+      confirmText: '彻底删除',
+      tone: 'danger',
+    })
+    if (!confirmed) return
     await workspace.purgeFromTrash(note.id)
     ElMessage.success('已彻底删除')
-  } catch {
-  }
+  }, '彻底删除失败')
 }
 
 function openContextMenu(note: NoteSummary, event: MouseEvent) {

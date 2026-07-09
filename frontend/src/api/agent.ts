@@ -1,4 +1,4 @@
-import { getToken } from './http'
+import { getToken, request } from './http'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -12,7 +12,7 @@ function normalizeBaseUrl(raw: string | undefined): string {
 
 const AGENT_BASE = normalizeBaseUrl(API_BASE)
 
-export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'answer' | 'session_id' | 'error'
+export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'action_request' | 'answer' | 'session_id' | 'error'
 
 export interface AgentEvent {
   type: AgentEventType
@@ -20,9 +20,25 @@ export interface AgentEvent {
   data: string
 }
 
+export interface AgentActionRequest {
+  actionId: string
+  type: 'create_note' | 'update_note'
+  noteId?: number | null
+  folderId?: number | null
+  title?: string | null
+  contentPreview?: string | null
+}
+
+export interface AgentActionApproveResponse {
+  actionId: string
+  type: string
+  noteId: number
+}
+
 export async function streamAgentChat(
   query: string,
   sessionId: string | null,
+  currentNoteId: number | null,
   onEvent: (event: AgentEvent) => void,
 ): Promise<string> {
   const token = getToken()
@@ -32,7 +48,7 @@ export async function streamAgentChat(
       'Content-Type': 'application/json',
       Authorization: token ? `Bearer ${token}` : '',
     },
-    body: JSON.stringify({ query, sessionId }),
+    body: JSON.stringify({ query, sessionId, currentNoteId }),
   })
 
   if (!res.ok) {
@@ -126,4 +142,12 @@ export async function operateAiText(
   }
 
   throw new Error('No result from AI operation')
+}
+
+export function approveAgentAction(actionId: string) {
+  return request<AgentActionApproveResponse>({ url: `/agent/actions/${actionId}/approve`, method: 'post' })
+}
+
+export function rejectAgentAction(actionId: string) {
+  return request<void>({ url: `/agent/actions/${actionId}`, method: 'delete' })
 }

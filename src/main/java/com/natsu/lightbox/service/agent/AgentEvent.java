@@ -1,8 +1,8 @@
 package com.natsu.lightbox.service.agent;
 
 public record AgentEvent(
-    String type,    // "thinking", "tool_call", "tool_result", "answer", "session_id", "error"
-    String name,    // tool name (for tool_call / tool_result)
+    String type,
+    String name,
     String data     // event payload
 ) {
     public static AgentEvent thinking(String message) {
@@ -15,6 +15,10 @@ public record AgentEvent(
 
     public static AgentEvent toolResult(String name, String result) {
         return new AgentEvent("tool_result", name, result);
+    }
+
+    public static AgentEvent actionRequest(String actionType, String data) {
+        return new AgentEvent("action_request", actionType, data);
     }
 
     public static AgentEvent answer(String text) {

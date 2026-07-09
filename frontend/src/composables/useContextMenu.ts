@@ -1,4 +1,5 @@
 import { reactive, type Component } from 'vue'
+import { runAsyncAction } from '@/utils/asyncAction'
 
 export interface ContextMenuItem {
   id: string
@@ -31,8 +32,8 @@ export function closeContextMenu() {
   contextMenuState.open = false
 }
 
-export async function runContextMenuItem(item: ContextMenuItem) {
+export function runContextMenuItem(item: ContextMenuItem) {
   if (item.disabled || item.separator) return
   closeContextMenu()
-  await item.action?.()
+  runAsyncAction(() => item.action?.(), '菜单操作失败')
 }

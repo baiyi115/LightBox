@@ -7,6 +7,7 @@ import { pinNote } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
 
@@ -36,12 +37,11 @@ function findFolderName(folderId: number): string | null {
   return null
 }
 
-async function handleCreate() {
-  try {
+function handleCreate() {
+  runAsyncAction(async () => {
     await workspace.createNote()
     ElMessage.success('已新建页面')
-  } catch {
-  }
+  }, '新建页面失败')
 }
 
 async function moveToTrash(note: NoteSummary) {
@@ -56,14 +56,14 @@ async function moveToTrash(note: NoteSummary) {
   ElMessage.success('已移入回收站')
 }
 
-async function handleDelete(note: NoteSummary, event: Event) {
+function handleDelete(note: NoteSummary, event: Event) {
   event.stopPropagation()
-  await moveToTrash(note)
+  runAsyncAction(() => moveToTrash(note), '移入回收站失败')
 }
 
-async function handlePin(note: NoteSummary, event: Event) {
+function handlePin(note: NoteSummary, event: Event) {
   event.stopPropagation()
-  await togglePin(note)
+  runAsyncAction(() => togglePin(note), '置顶状态更新失败')
 }
 
 async function togglePin(note: NoteSummary) {
@@ -101,6 +101,10 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
   ])
 }
 
+function openNote(noteId: number) {
+  runAsyncAction(() => workspace.openNote(noteId), '笔记打开失败')
+}
+
 </script>
 
 <template>
@@ -125,7 +129,7 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
         :key="note.id"
         class="note-card"
         :class="{ 'note-card--active': note.id === activeNoteId }"
-        @click="workspace.openNote(note.id)"
+        @click="openNote(note.id)"
         @contextmenu="openContextMenu(note, $event)"
       >
         <div class="note-card__head">

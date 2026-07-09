@@ -1,11 +1,13 @@
 package com.natsu.lightbox.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
+import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
@@ -17,6 +19,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -52,7 +56,7 @@ public class AgentController {
         aiTaskExecutor.execute(() -> {
             try {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-                agentService.execute(userId, request.query, request.sessionId, event -> {
+                agentService.execute(userId, request.query, request.sessionId, request.currentNoteId, event -> {
                     try {
                         String json = objectMapper.writeValueAsString(event);
                         emitter.send(SseEmitter.event()
@@ -146,9 +150,23 @@ public class AgentController {
         return emitter;
     }
 
+    @PostMapping("/actions/{actionId}/approve")
+    public ApiResponse<AgentActionApproveResponse> approveAction(@PathVariable String actionId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return ApiResponse.success(agentService.approveAction(userId, actionId));
+    }
+
+    @DeleteMapping("/actions/{actionId}")
+    public ApiResponse<Void> rejectAction(@PathVariable String actionId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        agentService.rejectAction(userId, actionId);
+        return ApiResponse.success();
+    }
+
     public record AgentChatRequest(
         @NotBlank String query,
-        String sessionId
+        String sessionId,
+        Long currentNoteId
     ) {}
 
     public record AiOperateRequest(

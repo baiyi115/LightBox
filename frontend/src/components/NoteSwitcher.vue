@@ -7,6 +7,7 @@ import { pinNote } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
 
 const emit = defineEmits<{ close: [] }>()
@@ -36,40 +37,46 @@ function findFolderName(folderId: number): string | null {
   return null
 }
 
-async function createNote() {
-  try {
+function createNote() {
+  runAsyncAction(async () => {
     await workspace.createNote()
     emit('close')
     ElMessage.success('已新建页面')
-  } catch {}
+  }, '新建页面失败')
 }
 
-async function openNote(noteId: number) {
-  await workspace.openNote(noteId)
-  emit('close')
+function openNote(noteId: number) {
+  runAsyncAction(async () => {
+    await workspace.openNote(noteId)
+    emit('close')
+  }, '笔记打开失败')
 }
 
-async function togglePin(note: NoteSummary, event?: Event) {
+function togglePin(note: NoteSummary, event?: Event) {
   event?.stopPropagation()
-  const nextPinned = !note.pinned
-  await pinNote(note.id, nextPinned)
-  if (workspace.activeNoteId === note.id && workspace.activeNote) {
-    workspace.activeNote.pinned = nextPinned
-  }
-  await workspace.loadNotes(false, { activate: false })
+  runAsyncAction(async () => {
+    const nextPinned = !note.pinned
+    await pinNote(note.id, nextPinned)
+    if (workspace.activeNoteId === note.id && workspace.activeNote) {
+      workspace.activeNote.pinned = nextPinned
+    }
+    await workspace.loadNotes(false, { activate: false })
+  }, '置顶状态更新失败')
 }
 
-async function moveToTrash(note: NoteSummary, event?: Event) {
+function moveToTrash(note: NoteSummary, event?: Event) {
   event?.stopPropagation()
-  const confirmed = await confirmAction({
-    title: '移入回收站',
-    message: `确定将「${note.title || '未命名笔记'}」移入回收站吗？`,
-    confirmText: '移入回收站',
-    tone: 'danger',
-  })
-  if (!confirmed) return
-  await workspace.moveNoteToTrash(note.id)
-  ElMessage.success('已移入回收站')
+  runAsyncAction(async () => {
+    const confirmed = await confirmAction({
+      title: '移入回收站',
+      message: `确定将「${note.title || '未命名笔记'}」移入回收站吗？`,
+      confirmText: '移入回收站',
+      tone: 'danger',
+    })
+    if (!confirmed) return
+    await workspace.moveNoteToTrash(note.id)
+    ElMessage.success('已移入回收站')
+  }, '移入回收站失败')
 }
 
 function openContextMenu(note: NoteSummary, event: MouseEvent) {

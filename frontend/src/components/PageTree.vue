@@ -6,6 +6,7 @@ import { Delete, Document, Plus } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
 import PageTreeItem from './PageTreeItem.vue'
 
@@ -34,21 +35,19 @@ function toggle(noteId: number) {
   expandedIds.value = next
 }
 
-async function createRootPage() {
-  try {
+function createRootPage() {
+  runAsyncAction(async () => {
     await workspace.createNote({ parentId: null })
     ElMessage.success('已新建页面')
-  } catch {
-  }
+  }, '新建页面失败')
 }
 
-async function createChildPage(parentId: number) {
-  try {
+function createChildPage(parentId: number) {
+  runAsyncAction(async () => {
     await workspace.createChildNote(parentId)
     expandedIds.value = new Set(expandedIds.value).add(parentId)
     ElMessage.success('已新建子页面')
-  } catch {
-  }
+  }, '新建子页面失败')
 }
 
 async function moveToTrash(node: NoteTreeNode) {
@@ -88,6 +87,10 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
     },
   ])
 }
+
+function selectPage(noteId: number) {
+  runAsyncAction(() => workspace.selectNote(noteId), '页面打开失败')
+}
 </script>
 
 <template>
@@ -110,7 +113,7 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
         :depth="0"
         :active-note-id="activeNoteId"
         :expanded-ids="expandedIds"
-        @select="workspace.selectNote"
+        @select="selectPage"
         @create="createChildPage"
         @toggle="toggle"
         @context="openContextMenu"

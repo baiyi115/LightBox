@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
@@ -64,7 +65,11 @@ async function openHistory() {
     return
   }
   if (!activeNoteId.value) return
-  await editorRef.value?.flushPendingSave(true)
+  const flushed = await editorRef.value?.flushPendingSave(true).catch((error) => {
+    reportAsyncActionError(error, '保存当前笔记失败')
+    return false
+  })
+  if (flushed === false) return
   activePanel.value = 'history'
 }
 
@@ -90,7 +95,10 @@ async function openTrashPanel() {
     closeActivePanel()
     return
   }
-  const flushed = await editorRef.value?.flushPendingSave(true)
+  const flushed = await editorRef.value?.flushPendingSave(true).catch((error) => {
+    reportAsyncActionError(error, '保存当前笔记失败')
+    return false
+  })
   if (flushed === false) return
   try {
     await workspace.loadTrash(true)
@@ -129,7 +137,10 @@ function openTagManager() {
 }
 
 function flushEditorBeforePanelChange() {
-  return editorRef.value?.flushPendingSave(true) ?? Promise.resolve(true)
+  return editorRef.value?.flushPendingSave(true).catch((error) => {
+    reportAsyncActionError(error, '保存当前笔记失败')
+    return false
+  }) ?? Promise.resolve(true)
 }
 
 async function onHistoryRestored() {
@@ -165,6 +176,14 @@ function handleWindowKeydown(event: KeyboardEvent) {
   }
 }
 
+function openHistorySafely() {
+  runAsyncAction(openHistory, '历史版本打开失败')
+}
+
+function openTrashPanelSafely() {
+  runAsyncAction(openTrashPanel, '回收站打开失败')
+}
+
 function handleWindowPointerDown(event: PointerEvent) {
   if (!activePanel.value) return
   const target = event.target as Element | null
@@ -179,7 +198,7 @@ function handleWindowPointerDown(event: PointerEvent) {
       @search="openSearch"
       @ai="openAi"
       @notes="openListPanel"
-      @trash="openTrashPanel"
+      @trash="openTrashPanelSafely"
       @manage-tags="openTagManager"
     />
 
@@ -188,7 +207,7 @@ function handleWindowPointerDown(event: PointerEvent) {
         @notes="toggleNoteSwitcher"
         @share="openShareSettings"
         @inspector="openInspector"
-        @history="openHistory"
+        @history="openHistorySafely"
       />
       <div v-if="loadError" class="workspace-error" role="status">
         {{ loadError }}
@@ -211,7 +230,7 @@ function handleWindowPointerDown(event: PointerEvent) {
             :focus-section="inspectorFocusSection"
             :focus-request="inspectorFocusRequest"
             @close="closeActivePanel"
-            @history="openHistory"
+            @history="openHistorySafely"
             @manage-tags="openTagManager"
           />
           <HistoryPanel
@@ -230,7 +249,12 @@ function handleWindowPointerDown(event: PointerEvent) {
       <NoteEditor ref="editorRef" />
     </main>
 
-    <SearchDialog v-model="searchVisible" :initial-mode="searchMode" @open-note="openNoteFromSearch" />
+    <SearchDialog
+      v-model="searchVisible"
+      :initial-mode="searchMode"
+      :current-note-id="activeNoteId"
+      @open-note="openNoteFromSearch"
+    />
     <TagManager v-model="tagManagerVisible" />
     <ConfirmHost />
     <ContextMenuHost />

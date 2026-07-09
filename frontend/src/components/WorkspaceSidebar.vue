@@ -14,6 +14,7 @@ import {
 import { confirmAction } from '@/composables/useConfirm'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import type { FolderTreeNode } from '@/types/api'
 import PageTree from './PageTree.vue'
 
@@ -49,17 +50,21 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderRow[] {
   ])
 }
 
-async function selectFolder(folderId: number) {
-  await workspace.selectFolder(folderId)
-  emit('notes')
+function selectFolder(folderId: number) {
+  runAsyncAction(async () => {
+    await workspace.selectFolder(folderId)
+    emit('notes')
+  }, '文件夹加载失败')
 }
 
-async function selectTag(tagId: number) {
-  await workspace.selectTag(tagId)
-  emit('notes')
+function selectTag(tagId: number) {
+  runAsyncAction(async () => {
+    await workspace.selectTag(tagId)
+    emit('notes')
+  }, '标签加载失败')
 }
 
-async function openTrash() {
+function openTrash() {
   emit('trash')
 }
 
@@ -77,16 +82,18 @@ function onWindowPointerDown(event: PointerEvent) {
   closeAccountMenu()
 }
 
-async function logout() {
-  const confirmed = await confirmAction({
-    title: '退出登录',
-    message: '确定退出当前账号吗？',
-    confirmText: '退出',
-    tone: 'danger',
-  })
-  if (!confirmed) return
-  auth.logout()
-  router.replace('/login')
+function logout() {
+  runAsyncAction(async () => {
+    const confirmed = await confirmAction({
+      title: '退出登录',
+      message: '确定退出当前账号吗？',
+      confirmText: '退出',
+      tone: 'danger',
+    })
+    if (!confirmed) return
+    auth.logout()
+    await router.replace('/login')
+  }, '退出登录失败')
 }
 
 onMounted(() => {

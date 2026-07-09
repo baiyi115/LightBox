@@ -18,6 +18,7 @@ import { pinNote, updateNote } from '@/api/note'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { formatTime } from '@/utils/formatTime'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
@@ -89,12 +90,14 @@ onBeforeUnmount(() => {
   }
 })
 
-async function togglePin() {
-  if (!activeNote.value) return
-  const nextPinned = !activeNote.value.pinned
-  await pinNote(activeNote.value.id, nextPinned)
-  activeNote.value.pinned = nextPinned
-  await workspace.loadNotes(false, { activate: false })
+function togglePin() {
+  runAsyncAction(async () => {
+    if (!activeNote.value) return
+    const nextPinned = !activeNote.value.pinned
+    await pinNote(activeNote.value.id, nextPinned)
+    activeNote.value.pinned = nextPinned
+    await workspace.loadNotes(false, { activate: false })
+  }, '置顶状态更新失败')
 }
 
 async function focusShareSection() {
@@ -145,7 +148,8 @@ async function selectFolder(folderId: number | null) {
       workspace.loadNoteTree(),
     ])
     ElMessage.success(folderId == null ? '已移至未归档' : '已更新文件夹')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '文件夹更新失败')
   } finally {
     folderSaving.value = false
   }
@@ -157,20 +161,24 @@ function toggleTagPicker() {
   folderPickerOpen.value = false
 }
 
-async function toggleTagSelection(tagId: number) {
-  if (!activeNote.value || tagSaving.value) return
-  const nextTagIds = new Set(selectedTagIds.value)
-  if (nextTagIds.has(tagId)) {
-    nextTagIds.delete(tagId)
-  } else {
-    nextTagIds.add(tagId)
-  }
-  await saveTagSelection([...nextTagIds])
+function toggleTagSelection(tagId: number) {
+  runAsyncAction(async () => {
+    if (!activeNote.value || tagSaving.value) return
+    const nextTagIds = new Set(selectedTagIds.value)
+    if (nextTagIds.has(tagId)) {
+      nextTagIds.delete(tagId)
+    } else {
+      nextTagIds.add(tagId)
+    }
+    await saveTagSelection([...nextTagIds])
+  }, '标签更新失败')
 }
 
-async function clearNoteTags() {
-  if (!activeNote.value || tagSaving.value || selectedTagIds.value.size === 0) return
-  await saveTagSelection([])
+function clearNoteTags() {
+  runAsyncAction(async () => {
+    if (!activeNote.value || tagSaving.value || selectedTagIds.value.size === 0) return
+    await saveTagSelection([])
+  }, '标签更新失败')
 }
 
 async function saveTagSelection(tagIds: number[]) {
@@ -187,41 +195,42 @@ async function saveTagSelection(tagIds: number[]) {
       workspace.loadNotes(false, { activate: false }),
     ])
     ElMessage.success('标签已更新')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '标签更新失败')
   } finally {
     tagSaving.value = false
   }
 }
 
-async function enableShare() {
-  if (!activeNote.value) return
-  try {
+function enableShare() {
+  runAsyncAction(async () => {
+    if (!activeNote.value) return
     await workspace.enableActiveShare()
     ElMessage.success('分享链接已开启')
-  } catch {
-  }
+  }, '开启分享失败')
 }
 
-async function disableShare() {
-  if (!activeNote.value) return
-  const confirmed = await confirmAction({
-    title: '关闭公开分享？',
-    message: '关闭后，已有链接将无法访问该页面。',
-    confirmText: '关闭公开分享',
-    tone: 'danger',
-  })
-  if (!confirmed) return
-  try {
+function disableShare() {
+  runAsyncAction(async () => {
+    if (!activeNote.value) return
+    const confirmed = await confirmAction({
+      title: '关闭公开分享？',
+      message: '关闭后，已有链接将无法访问该页面。',
+      confirmText: '关闭公开分享',
+      tone: 'danger',
+    })
+    if (!confirmed) return
     await workspace.disableActiveShare()
     ElMessage.success('分享链接已关闭')
-  } catch {
-  }
+  }, '关闭分享失败')
 }
 
-async function copyShareLink() {
-  if (!displayShareUrl.value) return
-  await copyText(displayShareUrl.value)
-  ElMessage.success('已复制分享链接')
+function copyShareLink() {
+  runAsyncAction(async () => {
+    if (!displayShareUrl.value) return
+    await copyText(displayShareUrl.value)
+    ElMessage.success('已复制分享链接')
+  }, '复制分享链接失败')
 }
 
 function findFolderName(nodes: FolderTreeNode[], folderId: number): string | null {

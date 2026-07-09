@@ -13,6 +13,7 @@ import {
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { pinNote } from '@/api/note'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { buildPublicShareUrl } from '@/utils/shareUrl'
 
@@ -33,18 +34,22 @@ const publicShareUrl = computed(() => {
   return buildPublicShareUrl(activeShare.value.token)
 })
 
-async function togglePin() {
-  if (!activeNote.value) return
-  const nextPinned = !activeNote.value.pinned
-  await pinNote(activeNote.value.id, nextPinned)
-  activeNote.value.pinned = nextPinned
-  await workspace.loadNotes(false, { activate: false })
+function togglePin() {
+  runAsyncAction(async () => {
+    if (!activeNote.value) return
+    const nextPinned = !activeNote.value.pinned
+    await pinNote(activeNote.value.id, nextPinned)
+    activeNote.value.pinned = nextPinned
+    await workspace.loadNotes(false, { activate: false })
+  }, '置顶状态更新失败')
 }
 
-async function copyShareLink() {
-  if (!publicShareUrl.value) return
-  await copyText(publicShareUrl.value)
-  ElMessage.success('已复制分享链接')
+function copyShareLink() {
+  runAsyncAction(async () => {
+    if (!publicShareUrl.value) return
+    await copyText(publicShareUrl.value)
+    ElMessage.success('已复制分享链接')
+  }, '复制分享链接失败')
 }
 
 function formatTime(value?: string | null) {

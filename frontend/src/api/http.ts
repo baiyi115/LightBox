@@ -1,6 +1,7 @@
 ﻿import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { ApiResponse } from '@/types/api'
+import { markHandledError } from '@/utils/handledError'
 
 const TOKEN_KEY = 'lightbox_token'
 let authExpiredNotified = false
@@ -55,7 +56,7 @@ instance.interceptors.response.use(
       return response
     }
     ElMessage.error(body.message || '请求失败')
-    return Promise.reject(new Error(body.message || `业务错误(code=${body.code})`))
+    return Promise.reject(markHandledError(new Error(body.message || `业务错误(code=${body.code})`)))
   },
   (error: AxiosError<ApiResponse<unknown>>) => {
     const status = error.response?.status
@@ -65,14 +66,14 @@ instance.interceptors.response.use(
       if (!location.pathname.startsWith('/login') && !authExpiredNotified) {
         authExpiredNotified = true
         ElMessage.error('登录已过期，请重新登录')
-        import('@/router').then(m => void m.default.replace({ name: 'login' }))
+        import('@/router').then((m) => void m.default.replace({ name: 'login' }).catch(() => undefined))
       }
     } else if (status === 503) {
       ElMessage.error(message || '搜索服务不可用，请确认 Elasticsearch 已启动')
     } else {
       ElMessage.error(message || error.message || '网络错误')
     }
-    return Promise.reject(error)
+    return Promise.reject(markHandledError(error))
   },
 )
 

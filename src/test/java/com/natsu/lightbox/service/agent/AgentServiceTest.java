@@ -13,6 +13,7 @@ import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.service.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiClient;
+import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.Duration;
@@ -25,6 +26,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 class AgentServiceTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private AiClient aiClient;
     private NoteSearchService noteSearchService;
@@ -42,7 +45,7 @@ class AgentServiceTest {
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        agentService = new AgentService(aiClient, noteSearchService, noteService, redisTemplate, new ObjectMapper());
+        agentService = new AgentService(aiClient, noteSearchService, noteService, redisTemplate, objectMapper);
     }
 
     @Test
@@ -79,10 +82,54 @@ class AgentServiceTest {
     }
 
     @Test
-    void updateNoteShouldPreserveFieldsNotProvidedByTool() throws Exception {
+    void executeShouldIncludeCurrentNoteContextForThisTurn() {
+        when(aiClient.chatWithTools(any(), any())).thenReturn("done");
+        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+            .id(100L)
+            .title("Project Plan")
+            .contentMd("# Roadmap\nShip agent context")
+            .tags(List.of())
+            .build());
+
+        agentService.execute(1L, "summarize current page", null, 100L, event -> {});
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(aiClient).chatWithTools(messagesCaptor.capture(), any());
+        assertThat(messagesCaptor.getValue()).extracting(AgentMessage::getContent)
+            .anyMatch(content -> content != null
+                && content.contains("Current note context")
+                && content.contains("Project Plan")
+                && content.contains("Ship agent context"));
+    }
+
+    @Test
+    void updateNoteShouldCreatePendingActionWithoutWritingNote() throws Exception {
         when(aiClient.chatWithTools(any(), any()))
             .thenReturn(toolCall("update_note", "{\"note_id\":100,\"content\":\"new body\"}"))
             .thenReturn("done");
+        List<AgentEvent> events = new ArrayList<>();
+
+        agentService.execute(1L, "update note", null, events::add);
+
+        assertThat(events).anyMatch(event -> "action_request".equals(event.type())
+            && "update_note".equals(event.name())
+            && event.data().contains("new body"));
+        verify(noteService, never()).updateNote(any(), any());
+        verify(valueOperations).set(eq("agent:action:1:" + actionIdFrom(events)), any(String.class), any(Duration.class));
+    }
+
+    @Test
+    void approveActionShouldPreserveFieldsNotProvidedByTool() throws Exception {
+        String actionId = "action-1";
+        AgentPendingAction action = AgentPendingAction.builder()
+            .actionId(actionId)
+            .userId(1L)
+            .type("update_note")
+            .noteId(100L)
+            .contentMd("new body")
+            .build();
+        when(valueOperations.get("agent:action:1:" + actionId)).thenReturn(objectMapper.writeValueAsString(action));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Original title")
@@ -94,10 +141,12 @@ class AgentServiceTest {
             .tags(List.of(TagResponse.builder().id(11L).name("Java").build()))
             .build());
 
-        agentService.execute(1L, "update note", null, event -> {});
+        AgentActionApproveResponse response = agentService.approveAction(1L, actionId);
 
         ArgumentCaptor<UpdateNoteRequest> requestCaptor = ArgumentCaptor.forClass(UpdateNoteRequest.class);
         verify(noteService).updateNote(eq(100L), requestCaptor.capture());
+        verify(redisTemplate).delete("agent:action:1:" + actionId);
+        assertThat(response.getNoteId()).isEqualTo(100L);
         UpdateNoteRequest request = requestCaptor.getValue();
         assertThat(request.getTitle()).isEqualTo("Original title");
         assertThat(request.getContentMd()).isEqualTo("new body");
@@ -109,11 +158,19 @@ class AgentServiceTest {
     }
 
     private String toolCall(String name, String arguments) throws Exception {
-        return new ObjectMapper().writeValueAsString(java.util.Map.of(
+        return objectMapper.writeValueAsString(java.util.Map.of(
             "tool_calls", List.of(java.util.Map.of(
                 "id", "call-1",
                 "function", java.util.Map.of(
                     "name", name,
                     "arguments", arguments)))));
+    }
+
+    private String actionIdFrom(List<AgentEvent> events) throws Exception {
+        AgentEvent event = events.stream()
+            .filter(item -> "action_request".equals(item.type()))
+            .findFirst()
+            .orElseThrow();
+        return objectMapper.readTree(event.data()).get("actionId").asText();
     }
 }

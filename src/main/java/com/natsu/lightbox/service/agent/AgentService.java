@@ -1,12 +1,16 @@
 package com.natsu.lightbox.service.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.service.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiSearchReference;
+import com.natsu.lightbox.vo.AgentActionApproveResponse;
+import com.natsu.lightbox.vo.AgentActionRequestResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.Duration;
@@ -26,6 +30,7 @@ public class AgentService {
     private static final Logger log = LoggerFactory.getLogger(AgentService.class);
     private static final int MAX_ROUNDS = 5;
     private static final Duration SESSION_TTL = Duration.ofMinutes(30);
+    private static final Duration ACTION_TTL = Duration.ofMinutes(10);
 
     private final AiClient aiClient;
     private final NoteSearchService noteSearchService;
@@ -45,7 +50,7 @@ public class AgentService {
         this.objectMapper = objectMapper;
     }
 
-    public void execute(Long userId, String query, String sessionId, Consumer<AgentEvent> eventConsumer) {
+    public void execute(Long userId, String query, String sessionId, Long currentNoteId, Consumer<AgentEvent> eventConsumer) {
         AgentSession session;
         if (StringUtils.hasText(sessionId)) {
             session = loadSession(userId, sessionId);
@@ -58,7 +63,14 @@ public class AgentService {
             sessionId = UUID.randomUUID().toString();
             session = new AgentSession(sessionId);
         }
-        session.addMessage(AgentMessage.user(query));
+        List<AgentMessage> turnMessages = new ArrayList<>(session.getMessages());
+        AgentMessage userMessage = AgentMessage.user(query);
+        AgentMessage contextMessage = currentNoteContext(currentNoteId);
+        if (contextMessage != null) {
+            turnMessages.add(contextMessage);
+        }
+        turnMessages.add(userMessage);
+        boolean userMessageSaved = false;
 
         List<Map<String, Object>> tools = buildTools();
 
@@ -66,7 +78,7 @@ public class AgentService {
             eventConsumer.accept(AgentEvent.thinking("Thinking about your question..."));
 
             for (int round = 0; round < MAX_ROUNDS; round++) {
-                String answer = aiClient.chatWithTools(session.getMessages(), tools);
+                String answer = aiClient.chatWithTools(turnMessages, tools);
 
                 if (!StringUtils.hasText(answer)) {
                     eventConsumer.accept(AgentEvent.answer(
@@ -78,17 +90,27 @@ public class AgentService {
                 if (toolCalls != null && !toolCalls.isEmpty()) {
                     for (AgentToolCall tc : toolCalls) {
                         eventConsumer.accept(AgentEvent.toolCall(tc.name(), tc.arguments()));
-                        String result = executeTool(tc, userId);
+                        String result = executeTool(tc, userId, eventConsumer);
                         tc = tc.withResult(result);
                         eventConsumer.accept(AgentEvent.toolResult(tc.name(), result));
                     }
 
+                    turnMessages.add(AgentMessage.assistantWithToolCalls(toolCalls));
+                    if (!userMessageSaved) {
+                        session.addMessage(userMessage);
+                        userMessageSaved = true;
+                    }
                     session.addMessage(AgentMessage.assistantWithToolCalls(toolCalls));
                     for (AgentToolCall tc : toolCalls) {
-                        session.addMessage(AgentMessage.tool(tc.id(), tc.name(), tc.result()));
+                        AgentMessage toolMessage = AgentMessage.tool(tc.id(), tc.name(), tc.result());
+                        turnMessages.add(toolMessage);
+                        session.addMessage(toolMessage);
                     }
                 } else {
                     eventConsumer.accept(AgentEvent.answer(answer));
+                    if (!userMessageSaved) {
+                        session.addMessage(userMessage);
+                    }
                     session.addMessage(AgentMessage.assistant(answer));
                     break;
                 }
@@ -101,6 +123,10 @@ public class AgentService {
         } finally {
             saveSession(userId, session);
         }
+    }
+
+    public void execute(Long userId, String query, String sessionId, Consumer<AgentEvent> eventConsumer) {
+        execute(userId, query, sessionId, null, eventConsumer);
     }
 
     private List<Map<String, Object>> buildTools() {
@@ -173,7 +199,30 @@ public class AgentService {
         return tools;
     }
 
-    private String executeTool(AgentToolCall toolCall, Long userId) {
+    public AgentActionApproveResponse approveAction(Long userId, String actionId) {
+        AgentPendingAction action = loadPendingAction(userId, actionId);
+        if (action == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "Agent action expired or not found");
+        }
+
+        Long noteId = switch (action.getType()) {
+            case "create_note" -> approveCreateNote(action);
+            case "update_note" -> approveUpdateNote(action);
+            default -> throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported agent action");
+        };
+        redisTemplate.delete(actionKey(userId, actionId));
+        return AgentActionApproveResponse.builder()
+            .actionId(actionId)
+            .type(action.getType())
+            .noteId(noteId)
+            .build();
+    }
+
+    public void rejectAction(Long userId, String actionId) {
+        redisTemplate.delete(actionKey(userId, actionId));
+    }
+
+    private String executeTool(AgentToolCall toolCall, Long userId, Consumer<AgentEvent> eventConsumer) {
         try {
             switch (toolCall.name()) {
                 case "search_notes": {
@@ -215,15 +264,11 @@ public class AgentService {
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
                     Long folderId = readLong(args, "folder_id");
-
-                    CreateNoteRequest req = new CreateNoteRequest();
-                    req.setTitle(StringUtils.hasText(title) ? title : "Untitled");
-                    req.setContentMd(StringUtils.hasText(content) ? content : "");
-                    if (folderId != null) {
-                        req.setFolderId(folderId);
-                    }
-                    Long noteId = noteService.createNote(req);
-                    return "Note created successfully with ID: " + noteId + " and title: \"" + title + "\"";
+                    AgentPendingAction action = pendingAction(userId, "create_note", null, folderId, title, content);
+                    savePendingAction(action);
+                    eventConsumer.accept(AgentEvent.actionRequest(
+                        action.getType(), objectMapper.writeValueAsString(AgentActionRequestResponse.from(action))));
+                    return "Create note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 case "update_note": {
                     @SuppressWarnings("unchecked")
@@ -232,19 +277,11 @@ public class AgentService {
                     Long noteId = readLong(args, "note_id");
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
-                    NoteDetailResponse current = noteService.getNoteDetail(noteId);
-
-                    UpdateNoteRequest req = new UpdateNoteRequest();
-                    req.setTitle(StringUtils.hasText(title) ? title : current.getTitle());
-                    req.setContentMd(StringUtils.hasText(content) ? content : current.getContentMd());
-                    req.setFolderId(current.getFolderId());
-                    req.setParentId(current.getParentId());
-                    req.setSortOrder(current.getSortOrder());
-                    req.setPinned(current.getPinned());
-                    req.setTagIds(current.getTags() == null ? List.of()
-                        : current.getTags().stream().map(TagResponse::getId).toList());
-                    noteService.updateNote(noteId, req);
-                    return "Note " + noteId + " updated successfully.";
+                    AgentPendingAction action = pendingAction(userId, "update_note", noteId, null, title, content);
+                    savePendingAction(action);
+                    eventConsumer.accept(AgentEvent.actionRequest(
+                        action.getType(), objectMapper.writeValueAsString(AgentActionRequestResponse.from(action))));
+                    return "Update note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 default:
                     return "Unknown tool: " + toolCall.name();
@@ -253,6 +290,89 @@ public class AgentService {
             log.warn("Tool execution failed: {}", toolCall.name(), ex);
             return "Tool execution error: " + ex.getMessage();
         }
+    }
+
+    private AgentPendingAction pendingAction(Long userId,
+                                             String type,
+                                             Long noteId,
+                                             Long folderId,
+                                             String title,
+                                             String content) {
+        return AgentPendingAction.builder()
+            .actionId(UUID.randomUUID().toString())
+            .userId(userId)
+            .type(type)
+            .noteId(noteId)
+            .folderId(folderId)
+            .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
+            .contentMd("create_note".equals(type) && content == null ? "" : content)
+            .build();
+    }
+
+    private AgentMessage currentNoteContext(Long noteId) {
+        if (noteId == null) {
+            return null;
+        }
+        try {
+            NoteDetailResponse note = noteService.getNoteDetail(noteId);
+            return AgentMessage.user("Current note context:\n"
+                + "note_id: " + note.getId() + "\n"
+                + "title: " + note.getTitle() + "\n"
+                + "content_md:\n" + limitContext(note.getContentMd()));
+        } catch (Exception ex) {
+            log.warn("Failed to load current note context noteId={}", noteId, ex);
+            return null;
+        }
+    }
+
+    private String limitContext(String content) {
+        if (!StringUtils.hasText(content)) {
+            return "";
+        }
+        String trimmed = content.trim();
+        return trimmed.length() > 6000 ? trimmed.substring(0, 6000) + "\n...[truncated]" : trimmed;
+    }
+
+    private Long approveCreateNote(AgentPendingAction action) {
+        CreateNoteRequest req = new CreateNoteRequest();
+        req.setTitle(action.getTitle());
+        req.setContentMd(action.getContentMd());
+        req.setFolderId(action.getFolderId());
+        return noteService.createNote(req);
+    }
+
+    private Long approveUpdateNote(AgentPendingAction action) {
+        NoteDetailResponse current = noteService.getNoteDetail(action.getNoteId());
+        UpdateNoteRequest req = new UpdateNoteRequest();
+        req.setTitle(StringUtils.hasText(action.getTitle()) ? action.getTitle() : current.getTitle());
+        req.setContentMd(StringUtils.hasText(action.getContentMd()) ? action.getContentMd() : current.getContentMd());
+        req.setFolderId(current.getFolderId());
+        req.setParentId(current.getParentId());
+        req.setSortOrder(current.getSortOrder());
+        req.setPinned(current.getPinned());
+        req.setTagIds(current.getTags() == null ? List.of()
+            : current.getTags().stream().map(TagResponse::getId).toList());
+        noteService.updateNote(action.getNoteId(), req);
+        return action.getNoteId();
+    }
+
+    private void savePendingAction(AgentPendingAction action) throws Exception {
+        redisTemplate.opsForValue().set(
+            actionKey(action.getUserId(), action.getActionId()),
+            objectMapper.writeValueAsString(action),
+            ACTION_TTL);
+    }
+
+    private AgentPendingAction loadPendingAction(Long userId, String actionId) {
+        try {
+            String json = redisTemplate.opsForValue().get(actionKey(userId, actionId));
+            if (StringUtils.hasText(json)) {
+                return objectMapper.readValue(json, AgentPendingAction.class);
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to load agent action {}", actionId, ex);
+        }
+        return null;
     }
 
     private Long readLong(Map<String, Object> args, String name) {
@@ -325,5 +445,9 @@ public class AgentService {
 
     private String sessionKey(Long userId, String sessionId) {
         return "agent:session:" + userId + ":" + sessionId;
+    }
+
+    private String actionKey(Long userId, String actionId) {
+        return "agent:action:" + userId + ":" + actionId;
     }
 }

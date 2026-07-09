@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.UserEntity;
@@ -11,6 +12,7 @@ import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.ai.AiClient;
+import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,11 +56,33 @@ class AgentControllerTest {
         doAnswer(invocation -> {
             Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
             return null;
-        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), any());
+        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), eq(100L), any());
 
-        controller.chat(new AgentController.AgentChatRequest("summarize notes", "session-1"));
+        controller.chat(new AgentController.AgentChatRequest("summarize notes", "session-1", 100L));
 
-        verify(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), any());
+        verify(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), eq(100L), any());
         Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void approveActionShouldUseAuthenticatedUser() {
+        AgentActionApproveResponse expected = AgentActionApproveResponse.builder()
+            .actionId("action-1")
+            .type("update_note")
+            .noteId(100L)
+            .build();
+        when(agentService.approveAction(1L, "action-1")).thenReturn(expected);
+
+        var response = controller.approveAction("action-1");
+
+        verify(agentService).approveAction(1L, "action-1");
+        Assertions.assertThat(response.getData()).isSameAs(expected);
+    }
+
+    @Test
+    void rejectActionShouldUseAuthenticatedUser() {
+        controller.rejectAction("action-1");
+
+        verify(agentService).rejectAction(1L, "action-1");
     }
 }

@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed } from 'vue'
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { ChatDotRound, Close, Search } from '@element-plus/icons-vue'
+import {
+  approveAgentAction,
+  rejectAgentAction,
+  streamAgentChat,
+  type AgentActionRequest,
+  type AgentEvent,
+} from '@/api/agent'
 import { searchNotes } from '@/api/search'
-import { streamAgentChat, type AgentEvent } from '@/api/agent'
 import type { NoteSearchItem } from '@/types/api'
 
-const props = withDefaults(defineProps<{ modelValue: boolean; initialMode?: 'search' | 'ai' }>(), {
+const props = withDefaults(defineProps<{ modelValue: boolean; initialMode?: 'search' | 'ai'; currentNoteId?: number | null }>(), {
   initialMode: 'search',
+  currentNoteId: null,
 })
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
@@ -36,9 +44,17 @@ interface StepEntry {
   data: string
 }
 
+interface AgentSource {
+  noteId: number
+  title: string
+}
+
 const chatMessages = ref<ChatMessage[]>([])
 const chatSteps = ref<StepEntry[]>([])
 const chatStepMap = ref<Record<string, StepEntry>>({})
+const agentSources = ref<AgentSource[]>([])
+const agentActions = ref<AgentActionRequest[]>([])
+const agentActionBusy = ref<Record<string, boolean>>({})
 const sessionId = ref<string | null>(null)
 const chatError = ref('')
 const chatBodyRef = ref<HTMLElement | null>(null)
@@ -73,6 +89,9 @@ function reset() {
   chatMessages.value = []
   chatSteps.value = []
   chatStepMap.value = {}
+  agentSources.value = []
+  agentActions.value = []
+  agentActionBusy.value = {}
   chatError.value = ''
 }
 
@@ -105,6 +124,81 @@ function switchMode(next: 'search' | 'ai') {
 function openNote(noteId: number) {
   emit('open-note', noteId)
   close()
+}
+
+function addAgentSources(data: string) {
+  const next = [...agentSources.value]
+  for (const source of parseAgentSources(data)) {
+    if (!next.some((item) => item.noteId === source.noteId)) {
+      next.push(source)
+    }
+  }
+  agentSources.value = next
+}
+
+function parseAgentSources(data: string): AgentSource[] {
+  return data
+    .split('\n')
+    .map((line) => line.match(/^\s*\d+\.\s*\[(\d+)]\s*(.+?)\s*$/))
+    .filter((match): match is RegExpMatchArray => Boolean(match))
+    .map((match) => ({ noteId: Number(match[1]), title: match[2] || '未命名笔记' }))
+}
+
+function addAgentAction(data: string) {
+  try {
+    const action = JSON.parse(data) as AgentActionRequest
+    if (!action.actionId || !action.type) return
+    agentActions.value = [
+      ...agentActions.value.filter((item) => item.actionId !== action.actionId),
+      action,
+    ]
+  } catch {
+    chatError.value = 'AI 操作请求解析失败'
+  }
+}
+
+function actionTitle(action: AgentActionRequest) {
+  return action.type === 'create_note' ? '创建页面' : '更新页面'
+}
+
+function actionTarget(action: AgentActionRequest) {
+  if (action.type === 'create_note') {
+    return action.title || '未命名笔记'
+  }
+  return action.noteId ? `页面 #${action.noteId}` : '当前页面'
+}
+
+async function approveAction(action: AgentActionRequest) {
+  if (agentActionBusy.value[action.actionId]) return
+  agentActionBusy.value = { ...agentActionBusy.value, [action.actionId]: true }
+  try {
+    const result = await approveAgentAction(action.actionId)
+    agentActions.value = agentActions.value.filter((item) => item.actionId !== action.actionId)
+    ElMessage.success(action.type === 'create_note' ? '页面已创建' : '页面已更新')
+    openNote(result.noteId)
+  } catch {
+    chatError.value = '确认操作失败'
+  } finally {
+    const next = { ...agentActionBusy.value }
+    delete next[action.actionId]
+    agentActionBusy.value = next
+  }
+}
+
+async function rejectAction(action: AgentActionRequest) {
+  if (agentActionBusy.value[action.actionId]) return
+  agentActionBusy.value = { ...agentActionBusy.value, [action.actionId]: true }
+  try {
+    await rejectAgentAction(action.actionId)
+    agentActions.value = agentActions.value.filter((item) => item.actionId !== action.actionId)
+    ElMessage.info('已取消 AI 操作')
+  } catch {
+    chatError.value = '取消操作失败'
+  } finally {
+    const next = { ...agentActionBusy.value }
+    delete next[action.actionId]
+    agentActionBusy.value = next
+  }
 }
 
 function safeHighlightHtml(value: string) {
@@ -177,7 +271,7 @@ async function runAgentChat(query: string) {
   scrollChatToBottom()
 
   try {
-    const sid = await streamAgentChat(query, sessionId.value, (event: AgentEvent) => {
+    const sid = await streamAgentChat(query, sessionId.value, props.currentNoteId ?? null, (event: AgentEvent) => {
       switch (event.type) {
         case 'thinking': {
           const step: StepEntry = {
@@ -203,6 +297,9 @@ async function runAgentChat(query: string) {
           break
         }
         case 'tool_result': {
+          if (event.name === 'search_notes') {
+            addAgentSources(event.data)
+          }
           const tcStep = Object.values(chatStepMap.value).find(
             (s) => s.type === 'tool_call' && s.name === event.name && !s.data.includes('result'),
           )
@@ -223,6 +320,11 @@ async function runAgentChat(query: string) {
         case 'answer': {
           assistantMsg.content = event.data
           assistantMsg.streaming = false
+          scrollChatToBottom()
+          break
+        }
+        case 'action_request': {
+          addAgentAction(event.data)
           scrollChatToBottom()
           break
         }
@@ -315,6 +417,22 @@ async function runAgentChat(query: string) {
                   </div>
                 </div>
                 <p v-else class="agent-rail__empty">它会按步骤检索、读取并回答。</p>
+                <section v-if="agentSources.length" class="agent-sources" aria-label="引用来源">
+                  <div class="agent-sources__head">
+                    <strong>引用来源</strong>
+                    <small>{{ agentSources.length }} 篇</small>
+                  </div>
+                  <button
+                    v-for="source in agentSources"
+                    :key="source.noteId"
+                    type="button"
+                    class="agent-source"
+                    @click="openNote(source.noteId)"
+                  >
+                    <span class="agent-source__id">#{{ source.noteId }}</span>
+                    <span class="agent-source__title">{{ source.title }}</span>
+                  </button>
+                </section>
               </aside>
 
               <div class="chat-container">
@@ -333,6 +451,35 @@ async function runAgentChat(query: string) {
                     </p>
                     <p v-else>{{ msg.content || '…' }}</p>
                   </div>
+                </div>
+
+                <div v-if="agentActions.length" class="agent-actions">
+                  <article v-for="action in agentActions" :key="action.actionId" class="agent-action-card">
+                    <div class="agent-action-card__main">
+                      <span class="agent-action-card__eyebrow">需要确认</span>
+                      <h3>{{ actionTitle(action) }}</h3>
+                      <p>{{ actionTarget(action) }}</p>
+                      <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
+                    </div>
+                    <div class="agent-action-card__actions">
+                      <button
+                        type="button"
+                        class="ghost-action"
+                        :disabled="agentActionBusy[action.actionId]"
+                        @click="rejectAction(action)"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        class="confirm-action"
+                        :disabled="agentActionBusy[action.actionId]"
+                        @click="approveAction(action)"
+                      >
+                        {{ agentActionBusy[action.actionId] ? '处理中' : '确认执行' }}
+                      </button>
+                    </div>
+                  </article>
                 </div>
 
                 <p v-if="chatError" class="error">{{ chatError }}</p>
@@ -565,6 +712,66 @@ async function runAgentChat(query: string) {
   margin: 14px 0 0;
 }
 
+.agent-sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lb-border);
+}
+
+.agent-sources__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.agent-sources__head strong {
+  color: var(--lb-text-strong);
+  font-size: 13px;
+}
+
+.agent-sources__head small {
+  color: var(--lb-text-faint);
+  font-size: 12px;
+}
+
+.agent-source {
+  width: 100%;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text);
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-source:hover {
+  background: var(--lb-surface-hover);
+}
+
+.agent-source__id {
+  color: var(--lb-text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-source__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lb-text-strong);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-container {
   display: flex;
   flex-direction: column;
@@ -643,6 +850,97 @@ async function runAgentChat(query: string) {
   border-radius: 16px 16px 16px 4px;
   max-width: 95%;
 }
+.agent-actions {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+
+.agent-action-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 28px rgba(35, 38, 40, 0.06);
+}
+
+.agent-action-card__main {
+  min-width: 0;
+}
+
+.agent-action-card__eyebrow {
+  color: var(--lb-warning);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.agent-action-card h3,
+.agent-action-card p,
+.agent-action-card blockquote {
+  margin: 0;
+}
+
+.agent-action-card h3 {
+  margin-top: 4px;
+  color: var(--lb-text-strong);
+  font-size: 14px;
+}
+
+.agent-action-card p {
+  margin-top: 3px;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+
+.agent-action-card blockquote {
+  margin-top: 8px;
+  max-height: 58px;
+  overflow: hidden;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-action-card__actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ghost-action,
+.confirm-action {
+  min-height: 30px;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  padding: 0 10px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ghost-action {
+  background: transparent;
+  color: var(--lb-text-muted);
+}
+
+.ghost-action:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.confirm-action {
+  background: var(--lb-text-strong);
+  color: #fff;
+}
+
+.ghost-action:disabled,
+.confirm-action:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
 .msg-bubble {
   display: inline-block;
   padding: 10px 14px;
@@ -704,6 +1002,14 @@ async function runAgentChat(query: string) {
 
   .agent-rail {
     max-height: 150px;
+  }
+
+  .agent-action-card {
+    grid-template-columns: 1fr;
+  }
+
+  .agent-action-card__actions {
+    justify-content: flex-end;
   }
 }
 </style>
