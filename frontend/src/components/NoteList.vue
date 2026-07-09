@@ -41,7 +41,6 @@ async function handleCreate() {
     await workspace.createNote()
     ElMessage.success('已新建页面')
   } catch {
-    // HTTP layer already shows the backend message.
   }
 }
 
@@ -340,4 +339,3 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
   opacity: 1;
 }
 </style>
-

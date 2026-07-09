@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import {
+  ArrowDown,
   CollectionTag,
   Delete,
   Folder,
@@ -28,6 +29,8 @@ const router = useRouter()
 const auth = useAuthStore()
 const workspace = useWorkspaceStore()
 const { folders, tags, activeFolderId, activeTagId, activeSurface } = storeToRefs(workspace)
+const sidebarEl = ref<HTMLElement>()
+const accountMenuOpen = ref(false)
 
 interface FolderRow {
   id: number
@@ -37,6 +40,7 @@ interface FolderRow {
 
 const folderRows = computed(() => flattenFolders(folders.value))
 const userInitial = computed(() => (auth.user?.username?.slice(0, 1) || 'L').toUpperCase())
+const userEmail = computed(() => auth.user?.email || '未设置邮箱')
 
 function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderRow[] {
   return nodes.flatMap((node) => [
@@ -59,6 +63,20 @@ async function openTrash() {
   emit('trash')
 }
 
+function toggleAccountMenu() {
+  accountMenuOpen.value = !accountMenuOpen.value
+}
+
+function closeAccountMenu() {
+  accountMenuOpen.value = false
+}
+
+function onWindowPointerDown(event: PointerEvent) {
+  const target = event.target as Node | null
+  if (target && sidebarEl.value?.contains(target)) return
+  closeAccountMenu()
+}
+
 async function logout() {
   const confirmed = await confirmAction({
     title: '退出登录',
@@ -70,17 +88,40 @@ async function logout() {
   auth.logout()
   router.replace('/login')
 }
+
+onMounted(() => {
+  window.addEventListener('pointerdown', onWindowPointerDown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onWindowPointerDown)
+})
 </script>
 
 <template>
-  <aside class="workspace-sidebar">
+  <aside ref="sidebarEl" class="workspace-sidebar">
     <div class="sidebar-top">
-      <div class="brand-mark">
+      <button type="button" class="brand-mark" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
         <span class="brand-mark__logo">{{ userInitial }}</span>
         <span>
           <strong>LightBox</strong>
           <small>{{ auth.user?.username ?? '个人知识库' }}</small>
         </span>
+        <el-icon class="brand-mark__chevron"><ArrowDown /></el-icon>
+      </button>
+
+      <div v-if="accountMenuOpen" class="account-menu" @pointerdown.stop>
+        <div class="account-menu__identity">
+          <span class="brand-mark__logo">{{ userInitial }}</span>
+          <span>
+            <strong>{{ auth.user?.username ?? 'LightBox' }}</strong>
+            <small>{{ userEmail }}</small>
+          </span>
+        </div>
+        <button type="button" class="account-menu__item danger" @click="logout">
+          <el-icon><SwitchButton /></el-icon>
+          退出登录
+        </button>
       </div>
 
       <div class="quick-actions" aria-label="工作区快捷操作">
@@ -136,23 +177,17 @@ async function logout() {
         <p v-if="tags.length === 0" class="sidebar-empty">还没有标签</p>
       </section>
 
-      <section class="sidebar-section">
-        <button
-          type="button"
-          class="nav-row nav-row--dense"
-          :class="{ 'nav-row--active': activeSurface === 'trash' }"
-          @click="openTrash"
-        >
-          <el-icon><Delete /></el-icon>
-          <span>回收站</span>
-        </button>
-      </section>
     </div>
 
     <div class="sidebar-bottom">
-      <button type="button" class="logout-link" @click="logout">
-        <el-icon><SwitchButton /></el-icon>
-        退出登录
+      <button
+        type="button"
+        class="nav-row nav-row--dense sidebar-trash"
+        :class="{ 'nav-row--active': activeSurface === 'trash' }"
+        @click="openTrash"
+      >
+        <el-icon><Delete /></el-icon>
+        <span>回收站</span>
       </button>
     </div>
   </aside>
@@ -170,6 +205,7 @@ async function logout() {
 }
 
 .sidebar-top {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -177,12 +213,23 @@ async function logout() {
 }
 
 .brand-mark {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 42px;
+  border: 0;
   padding: 2px 4px;
   border-radius: var(--lb-radius-md);
+  background: transparent;
+  color: var(--lb-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand-mark:hover,
+.brand-mark[aria-expanded='true'] {
+  background: var(--lb-surface-hover);
 }
 
 .brand-mark__logo {
@@ -212,6 +259,92 @@ async function logout() {
   margin-top: 2px;
   color: var(--lb-text-muted);
   font-size: 12px;
+}
+
+.brand-mark > span:not(.brand-mark__logo) {
+  min-width: 0;
+  flex: 1;
+}
+
+.brand-mark__chevron {
+  color: var(--lb-text-faint);
+  transition: transform 0.15s ease;
+}
+
+.brand-mark[aria-expanded='true'] .brand-mark__chevron {
+  transform: rotate(180deg);
+}
+
+.account-menu {
+  position: absolute;
+  top: 58px;
+  left: 12px;
+  right: 12px;
+  z-index: var(--lb-z-popover);
+  padding: 6px;
+  border: 1px solid var(--lb-glass-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-glass-bg);
+  -webkit-backdrop-filter: var(--lb-glass-blur);
+  backdrop-filter: var(--lb-glass-blur);
+  box-shadow: var(--lb-shadow-popover);
+}
+
+.account-menu__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-bottom: 1px solid var(--lb-border);
+}
+
+.account-menu__identity span:last-child {
+  min-width: 0;
+}
+
+.account-menu__identity strong,
+.account-menu__identity small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__identity strong {
+  color: var(--lb-text-strong);
+  font-size: 13px;
+}
+
+.account-menu__identity small {
+  margin-top: 2px;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+
+.account-menu__item {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text-muted);
+  padding: 0 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu__item:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.account-menu__item.danger:hover {
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
 }
 
 .quick-actions {
@@ -346,24 +479,11 @@ async function logout() {
 }
 
 .sidebar-bottom {
-  padding: 8px 12px;
+  padding: 8px 10px 10px;
   border-top: 1px solid var(--lb-border);
 }
 
-.logout-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  background: transparent;
-  color: var(--lb-text-faint);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: var(--lb-radius-sm);
-}
-
-.logout-link:hover {
-  color: var(--lb-danger);
+.sidebar-trash {
+  color: var(--lb-text-muted);
 }
 </style>

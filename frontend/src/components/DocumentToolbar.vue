@@ -187,15 +187,16 @@ function formatTime(value?: string | null) {
 
 .toolbar-icon,
 .toolbar-button {
-  height: 32px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-muted);
+  font-size: 12px;
   cursor: pointer;
   transition:
     background-color 0.15s ease,
@@ -203,12 +204,16 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-icon {
-  width: 32px;
+  width: 28px;
 }
 
 .toolbar-button {
-  padding: 0 10px;
+  padding: 0 8px;
   color: var(--lb-text);
+}
+
+.toolbar-share-button {
+  max-width: 76px;
 }
 
 .toolbar-button--subtle {
@@ -246,4 +251,3 @@ function formatTime(value?: string | null) {
   }
 }
 </style>
-

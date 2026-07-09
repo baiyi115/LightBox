@@ -161,10 +161,6 @@ public class TagService {
             .toList();
     }
 
-    /**
-     * Batch variant of {@link #listTagsByNoteId(Long)} that resolves tags for many notes
-     * in two queries instead of N+1. Notes without tags are absent from the returned map.
-     */
     public Map<Long, List<TagResponse>> listTagsByNoteIds(Collection<Long> noteIds) {
         if (noteIds == null || noteIds.isEmpty()) {
             return Map.of();

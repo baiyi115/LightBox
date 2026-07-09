@@ -15,7 +15,7 @@ export function createNote(data: CreateNoteRequest) {
 }
 
 export function updateNote(id: number, data: UpdateNoteRequest) {
-  return request<void>({ url: `/notes/${id}`, method: 'put', data })
+  return request<NoteDetail>({ url: `/notes/${id}`, method: 'put', data })
 }
 
 export function deleteNote(id: number) {
@@ -66,7 +66,6 @@ export function restoreNoteHistory(id: number, historyId: number) {
   return request<void>({ url: `/notes/${id}/histories/${historyId}/restore`, method: 'post' })
 }
 
-// 组件里使用的简称别名
 export const getNote = getNoteDetail
 export const listHistories = listNoteHistories
 export const getHistory = getNoteHistory

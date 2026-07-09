@@ -54,7 +54,6 @@ class SemanticCacheServiceTest {
     @Test
     @DisplayName("cosine similarity above threshold for semantically similar vectors")
     void cosineSimilarityAboveThreshold() {
-        // Two vectors pointing in roughly the same direction
         float[] a = {0.8f, 0.6f, 0.0f};
         float[] b = {0.81f, 0.59f, 0.0f};
         double result = SemanticCacheService.cosineSimilarity(a, b);

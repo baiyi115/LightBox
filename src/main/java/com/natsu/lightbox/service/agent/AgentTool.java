@@ -2,9 +2,6 @@ package com.natsu.lightbox.service.agent;
 
 import java.util.Map;
 
-/**
- * Represents a Function Calling tool definition with JSON Schema.
- */
 public record AgentTool(
     String name,
     String description,

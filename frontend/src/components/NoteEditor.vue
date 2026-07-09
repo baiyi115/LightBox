@@ -2,7 +2,18 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { MagicStick, Picture } from '@element-plus/icons-vue'
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChatDotRound,
+  CopyDocument,
+  Delete,
+  MagicStick,
+  Memo,
+  Picture,
+} from '@element-plus/icons-vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import { updateNote } from '@/api/note'
@@ -10,19 +21,28 @@ import { uploadImage } from '@/api/file'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
-import { showContextMenu } from '@/composables/useContextMenu'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
 const AUTO_SAVE_DELAY_MS = 1200
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
+const SELECTION_TOOLBAR_WIDTH = 520
+const SELECTION_TOOLBAR_DELAY_MS = 360
 
 interface SlashCommand {
   key: string
   label: string
   hint: string
+  group: string
+  mark: string
+  shortcut?: string
   markdown?: string
   run?: () => Promise<void>
+}
+
+interface SlashCommandGroup {
+  label: string
+  commands: SlashCommand[]
 }
 
 const workspace = useWorkspaceStore()
@@ -37,6 +57,12 @@ const slashQuery = ref('')
 const selectedSlashIndex = ref(0)
 const slashMenuPosition = ref({ left: 0, top: 12 })
 const slashMenuEl = ref<HTMLElement>()
+const selectionToolbarVisible = ref(false)
+const selectionToolbarPosition = ref({ left: 0, top: 0 })
+const selectedTextForToolbar = ref('')
+const tableToolbarVisible = ref(false)
+const tableToolbarPosition = ref({ left: 0, top: 0 })
+const activeTableCell = ref<HTMLElement | null>(null)
 const imageInputEl = ref<HTMLInputElement>()
 
 let vditor: Vditor | null = null
@@ -55,82 +81,148 @@ let activeNoteSyncSeq = 0
 let slashRange: Range | null = null
 let slashSelectionFrame: number | null = null
 let slashClampFrame: number | null = null
+let textActionRange: Range | null = null
+let selectionToolbarTimer: number | null = null
 
 const slashCommands = computed<SlashCommand[]>(() => [
   {
     key: 'heading',
-    label: '����',
-    hint: '�����������',
-    markdown: '## ����\n',
+    label: '标题 2',
+    hint: '中等大小的章节标题',
+    group: '基础区块',
+    mark: 'H2',
+    shortcut: '##',
+    markdown: '## 标题\n',
+  },
+  {
+    key: 'heading-1',
+    label: '标题 1',
+    hint: '页面中的大标题',
+    group: '基础区块',
+    mark: 'H1',
+    shortcut: '#',
+    markdown: '# 标题\n',
+  },
+  {
+    key: 'heading-3',
+    label: '标题 3',
+    hint: '更轻量的小标题',
+    group: '基础区块',
+    mark: 'H3',
+    shortcut: '###',
+    markdown: '### 标题\n',
   },
   {
     key: 'todo',
-    label: '����',
-    hint: '���������嵥',
-    markdown: '- [ ] ��������\n',
+    label: '待办',
+    hint: '插入待办清单',
+    group: '列表',
+    mark: '☐',
+    shortcut: '[]',
+    markdown: '- [ ] 待办事项\n',
+  },
+  {
+    key: 'list',
+    label: '项目符号列表',
+    hint: '创建简单列表',
+    group: '列表',
+    mark: '•',
+    shortcut: '-',
+    markdown: '- 列表项\n',
+  },
+  {
+    key: 'ordered-list',
+    label: '有序列表',
+    hint: '创建编号列表',
+    group: '列表',
+    mark: '1.',
+    shortcut: '1.',
+    markdown: '1. 列表项\n',
   },
   {
     key: 'quote',
-    label: '����',
-    hint: '�������ÿ�',
-    markdown: '> ��������\n',
+    label: '引用',
+    hint: '插入引用块',
+    group: '基础区块',
+    mark: '“',
+    shortcut: '>',
+    markdown: '> 引用内容\n',
   },
   {
     key: 'callout',
-    label: '��ʾ��',
-    hint: '�������﷨ģ�� callout',
-    markdown: '> [!NOTE]\n> �ص�˵��\n',
+    label: '提示块',
+    hint: '插入 callout 提示',
+    group: '基础区块',
+    mark: '!',
+    markdown: '> [!NOTE]\n> 重点说明\n',
   },
   {
     key: 'code',
-    label: '�����',
-    hint: '���� fenced code block',
+    label: '代码块',
+    hint: '插入 fenced code block',
+    group: '基础区块',
+    mark: '</>',
+    shortcut: '```',
     markdown: '```java\n\n```\n',
   },
   {
     key: 'table',
-    label: '����',
-    hint: '���� Markdown ����',
-    markdown: '| �� A | �� B |\n| --- | --- |\n| ���� | ���� |\n',
+    label: '表格',
+    hint: '插入可编辑 Markdown 表格',
+    group: '媒体与数据',
+    mark: '▦',
+    markdown: '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
   },
   {
     key: 'divider',
-    label: '�ָ���',
-    hint: '����ˮƽ�ָ���',
+    label: '分割线',
+    hint: '插入水平分割线',
+    group: '基础区块',
+    mark: '—',
+    shortcut: '---',
     markdown: '\n---\n',
   },
   {
     key: 'subpage',
     label: '子页面',
     hint: '在当前页面下新建子页面',
+    group: '媒体与数据',
+    mark: '↳',
     run: createSubPage,
   },
   {
     key: 'ai-summarize',
     label: 'AI 总结',
     hint: '总结当前笔记，结果插入光标处',
+    group: 'AI',
+    mark: 'AI',
     run: () => runAiSlashCommand('summarize'),
   },
   {
     key: 'ai-translate',
     label: 'AI 翻译',
     hint: '翻译当前笔记为英文',
+    group: 'AI',
+    mark: 'AI',
     run: () => runAiSlashCommand('translate'),
   },
   {
     key: 'ai-expand',
     label: 'AI 扩写',
     hint: '基于当前笔记扩展内容',
+    group: 'AI',
+    mark: 'AI',
     run: () => runAiSlashCommand('expand'),
   },
   {
     key: 'ai-continue',
     label: 'AI 续写',
     hint: '基于当前笔记续写',
+    group: 'AI',
+    mark: 'AI',
     run: () => runAiSlashCommand('continue'),
   },
 ])
-
 const filteredSlashCommands = computed(() => {
   const query = slashQuery.value.trim().toLowerCase()
   if (!query) return slashCommands.value
@@ -144,6 +236,24 @@ const slashMenuStyle = computed(() => ({
   top: `${slashMenuPosition.value.top}px`,
 }))
 
+const selectionToolbarStyle = computed(() => ({
+  left: `${selectionToolbarPosition.value.left}px`,
+  top: `${selectionToolbarPosition.value.top}px`,
+}))
+
+const tableToolbarStyle = computed(() => ({
+  left: `${tableToolbarPosition.value.left}px`,
+  top: `${tableToolbarPosition.value.top}px`,
+}))
+
+const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
+  const groups = new Map<string, SlashCommand[]>()
+  filteredSlashCommands.value.forEach((command) => {
+    groups.set(command.group, [...(groups.get(command.group) || []), command])
+  })
+  return Array.from(groups.entries()).map(([label, commands]) => ({ label, commands }))
+})
+
 watch(filteredSlashCommands, () => {
   selectedSlashIndex.value = 0
 })
@@ -154,7 +264,7 @@ function initEditor() {
   }
   vditor = new Vditor(editorEl.value, {
     mode: 'ir',
-    placeholder: '���� / ���������ֱ�ӿ�ʼ��¼',
+    placeholder: '输入 / 使用命令，或直接开始记录',
     cache: { enable: false },
     height: '100%',
     tab: '    ',
@@ -167,7 +277,7 @@ function initEditor() {
           const res = await uploadImage(files[0])
           vditor?.insertValue(res.markdown || `![](${res.url})`)
         } catch {
-          ElMessage.error('ͼƬ�ϴ�ʧ��')
+          ElMessage.error('图片上传失败')
         }
         return null
       },
@@ -225,7 +335,7 @@ function bindEditorEvents() {
   editorEventTarget.addEventListener('keyup', onEditorKeyup)
   editorEventTarget.addEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('click', onEditorClick)
-  editorEventTarget.addEventListener('contextmenu', onEditorContextMenu)
+  document.addEventListener('selectionchange', onSelectionChange)
   editorEventsBound = true
 }
 
@@ -235,7 +345,7 @@ function unbindEditorEvents() {
   editorEventTarget.removeEventListener('keyup', onEditorKeyup)
   editorEventTarget.removeEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('click', onEditorClick)
-  editorEventTarget.removeEventListener('contextmenu', onEditorContextMenu)
+  document.removeEventListener('selectionchange', onSelectionChange)
   cancelSlashSelectionUpdate()
   editorEventsBound = false
   editorEventTarget = null
@@ -255,6 +365,12 @@ function destroyEditor() {
 
 function onEditorClick(event: MouseEvent) {
   const target = event.target as Element | null
+  const tableCell = target?.closest('td, th')
+  if (tableCell instanceof HTMLElement && editorEl.value?.contains(tableCell)) {
+    showTableToolbar(tableCell)
+  } else if (!target?.closest('.table-toolbar')) {
+    hideTableToolbar()
+  }
   const block = target?.closest('.vditor-ir__node[data-type="code-block"], .vditor-reset pre:not(.vditor-reset)')
   if (!(block instanceof HTMLElement)) return
   const rect = block.getBoundingClientRect()
@@ -262,98 +378,241 @@ function onEditorClick(event: MouseEvent) {
   if (!inCopyZone) return
   const code = block.querySelector('code')?.textContent || block.textContent || ''
   if (!code.trim()) return
-  void copyText(code).then(() => ElMessage.success('�Ѹ��ƴ���'))
+  void copyText(code).then(() => ElMessage.success('已复制代码'))
 }
 
-
-function onEditorContextMenu(event: MouseEvent) {
+function onSelectionChange() {
+  if (!editorEl.value) return
   const selection = window.getSelection()
-  if (!selection || selection.isCollapsed) return
-
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+  if (!selection || !range || selection.isCollapsed || !editorEl.value.contains(range.commonAncestorContainer)) {
+    hideSelectionToolbar()
+    return
+  }
   const selectedText = selection.toString().trim()
-  if (!selectedText) return
-
-  event.preventDefault()
-  event.stopPropagation()
-
-  showContextMenu(event, [
-    {
-      id: 'bold',
-      label: '�Ӵ�',
-      hint: 'Ctrl+B',
-      action: () => {
-        document.execCommand('bold')
-      },
-    },
-    {
-      id: 'italic',
-      label: 'б��',
-      hint: 'Ctrl+I',
-      action: () => {
-        document.execCommand('italic')
-      },
-    },
-    {
-      id: 'strikethrough',
-      label: 'ɾ����',
-      action: () => {
-        document.execCommand('strikeThrough')
-      },
-    },
-    {
-      id: 'code',
-      label: '���ڴ���',
-      action: () => wrapInlineCode(),
-    },
-    {
-      id: 'sep1',
-      separator: true,
-    },
-    {
-      id: 'ai-rewrite',
-      label: 'AI ��д',
-      hint: '��ɫѡ���ı�',
-      action: () => aiOperate('rewrite', selectedText),
-    },
-    {
-      id: 'ai-translate',
-      label: 'AI ����',
-      hint: '����ΪӢ��',
-      action: () => aiOperate('translate', selectedText),
-    },
-    {
-      id: 'ai-expand',
-      label: 'AI ��д',
-      hint: '����ϸ��������',
-      action: () => aiOperate('expand', selectedText),
-    },
-    {
-      id: 'ai-continue',
-      label: 'AI ��д',
-      action: () => aiOperate('continue', selectedText),
-    },
-  ])
+  if (!selectedText) {
+    hideSelectionToolbar()
+    return
+  }
+  const rect = getRangeRect(range)
+  if (!rect) {
+    hideSelectionToolbar()
+    return
+  }
+  textActionRange = range.cloneRange()
+  selectedTextForToolbar.value = selectedText
+  selectionToolbarPosition.value = clampFloatingToolbar(rect)
+  scheduleSelectionToolbar()
 }
 
-function wrapInlineCode() {
+function hideSelectionToolbar() {
+  clearSelectionToolbarTimer()
+  selectionToolbarVisible.value = false
+  selectedTextForToolbar.value = ''
+}
+
+function scheduleSelectionToolbar() {
+  clearSelectionToolbarTimer()
+  selectionToolbarTimer = window.setTimeout(() => {
+    selectionToolbarVisible.value = Boolean(selectedTextForToolbar.value)
+    selectionToolbarTimer = null
+  }, SELECTION_TOOLBAR_DELAY_MS)
+}
+
+function clearSelectionToolbarTimer() {
+  if (!selectionToolbarTimer) return
+  clearTimeout(selectionToolbarTimer)
+  selectionToolbarTimer = null
+}
+
+function getRangeRect(range: Range) {
+  const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0)
+  return rects[0] || range.getBoundingClientRect() || null
+}
+
+function clampFloatingToolbar(rect: DOMRect) {
+  const margin = 12
+  const left = Math.min(
+    Math.max(rect.left + rect.width / 2 - SELECTION_TOOLBAR_WIDTH / 2, margin),
+    Math.max(window.innerWidth - SELECTION_TOOLBAR_WIDTH - margin, margin),
+  )
+  const top = rect.top > 68 ? rect.top - 46 : rect.bottom + 8
+  return {
+    left,
+    top: Math.min(Math.max(top, margin), Math.max(window.innerHeight - 52, margin)),
+  }
+}
+
+function applySelectionAction(action: () => void | Promise<void>) {
   const selection = window.getSelection()
-  if (!selection || selection.isCollapsed) return
-  const range = selection.getRangeAt(0)
-  const text = range.toString()
-  if (!text) return
-  const wrapped = '`' + text + '`'
-  range.deleteContents()
-  range.insertNode(document.createTextNode(wrapped))
-  range.setStartAfter(range.endContainer)
-  range.collapse(true)
-  selection.removeAllRanges()
-  selection.addRange(range)
+  if (textActionRange) {
+    selection?.removeAllRanges()
+    selection?.addRange(textActionRange)
+  }
+  void Promise.resolve(action()).finally(() => {
+    hideSelectionToolbar()
+  })
+}
+
+function showTableToolbar(cell: HTMLElement) {
+  const table = cell.closest('table') as HTMLTableElement | null
+  if (!table) return
+  activeTableCell.value = cell
+  const rect = table.getBoundingClientRect()
+  tableToolbarVisible.value = true
+  tableToolbarPosition.value = {
+    left: Math.min(Math.max(rect.left, 12), Math.max(window.innerWidth - 520, 12)),
+    top: Math.max(rect.top - 44, 12),
+  }
+}
+
+function hideTableToolbar() {
+  tableToolbarVisible.value = false
+  activeTableCell.value = null
+}
+
+function runTableAction(action: (cell: HTMLElement) => void) {
+  const cell = activeTableCell.value
+  if (!cell) return
+  action(cell)
+}
+
+async function copySelectedText(text: string) {
+  await copyText(text)
+  ElMessage.success('已复制')
+}
+
+function replaceSelectionWithMarkdown(selectedText: string, markdown: string) {
+  if (!vditor || !selectedText) return
+  if (textActionRange && editorEl.value?.contains(textActionRange.commonAncestorContainer)) {
+    const selection = window.getSelection()
+    textActionRange.deleteContents()
+    const node = document.createTextNode(markdown)
+    textActionRange.insertNode(node)
+    textActionRange.setStartAfter(node)
+    textActionRange.collapse(true)
+    selection?.removeAllRanges()
+    selection?.addRange(textActionRange)
+    const nextValue = vditor.getValue()
+    setEditorValue(nextValue)
+    pendingContent = nextValue
+    textActionRange = null
+    scheduleSave()
+    return
+  }
+  const value = vditor.getValue()
+  const idx = value.indexOf(selectedText)
+  if (idx === -1) {
+    vditor.insertMD(markdown)
+    pendingContent = vditor.getValue()
+    scheduleSave()
+    return
+  }
+  const nextValue = value.slice(0, idx) + markdown + value.slice(idx + selectedText.length)
+  setEditorValue(nextValue)
+  pendingContent = nextValue
+  scheduleSave()
+}
+
+function quoteMarkdown(text: string) {
+  return text
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n')
+}
+
+function getTableRows(table: HTMLTableElement) {
+  return Array.from(table.querySelectorAll('tr')) as HTMLTableRowElement[]
+}
+
+function getMaxColumnCount(table: HTMLTableElement) {
+  return Math.max(0, ...getTableRows(table).map((row) => row.cells.length))
+}
+
+function getCellIndex(cell: HTMLElement) {
+  const row = cell.closest('tr') as HTMLTableRowElement | null
+  if (!row) return -1
+  return Array.from(row.cells).findIndex((item) => item === cell)
+}
+
+function createEmptyCell(referenceCell?: HTMLTableCellElement) {
+  const cell = document.createElement(referenceCell?.tagName.toLowerCase() === 'th' ? 'th' : 'td')
+  cell.appendChild(document.createElement('wbr'))
+  return cell
+}
+
+function createEmptyTableRow(columnCount: number) {
+  const row = document.createElement('tr')
+  for (let i = 0; i < columnCount; i += 1) {
+    row.appendChild(createEmptyCell())
+  }
+  return row
+}
+
+function insertTableRow(cell: HTMLElement, position: 'above' | 'below') {
+  const row = cell.closest('tr') as HTMLTableRowElement | null
+  const table = cell.closest('table') as HTMLTableElement | null
+  if (!row || !table) return
+  const nextRow = createEmptyTableRow(getMaxColumnCount(table))
+  if (row.parentElement?.tagName === 'THEAD') {
+    const body = table.tBodies[0] ?? table.createTBody()
+    body.insertBefore(nextRow, body.firstElementChild)
+  } else {
+    row.insertAdjacentElement(position === 'above' ? 'beforebegin' : 'afterend', nextRow)
+  }
+  syncTableMutation(nextRow.cells[Math.max(0, getCellIndex(cell))] || nextRow.cells[0])
+}
+
+function insertTableColumn(cell: HTMLElement, position: 'left' | 'right') {
+  const table = cell.closest('table') as HTMLTableElement | null
+  const columnIndex = getCellIndex(cell)
+  if (!table || columnIndex < 0) return
+  const insertIndex = position === 'left' ? columnIndex : columnIndex + 1
+  getTableRows(table).forEach((row) => {
+    const referenceCell = row.cells[Math.min(columnIndex, row.cells.length - 1)]
+    const nextCell = createEmptyCell(referenceCell)
+    row.insertBefore(nextCell, row.cells[insertIndex] ?? null)
+  })
+  syncTableMutation(table.rows[0]?.cells[insertIndex])
+}
+
+function deleteTableRow(cell: HTMLElement) {
+  const row = cell.closest('tr') as HTMLTableRowElement | null
+  const table = cell.closest('table') as HTMLTableElement | null
+  if (!row || !table || getTableRows(table).length <= 1) return
+  const fallbackRow = row.nextElementSibling || row.previousElementSibling
+  row.remove()
+  syncTableMutation((fallbackRow as HTMLTableRowElement | null)?.cells[0])
+}
+
+function deleteTableColumn(cell: HTMLElement) {
+  const table = cell.closest('table') as HTMLTableElement | null
+  const columnIndex = getCellIndex(cell)
+  if (!table || columnIndex < 0 || getMaxColumnCount(table) <= 1) return
+  getTableRows(table).forEach((row) => row.cells[columnIndex]?.remove())
+  syncTableMutation(table.rows[0]?.cells[Math.max(0, columnIndex - 1)] || table.rows[0]?.cells[0])
+}
+
+function syncTableMutation(focusCell?: Element | null) {
+  if (!vditor) return
+  if (focusCell instanceof HTMLElement) {
+    activeTableCell.value = focusCell
+    showTableToolbar(focusCell)
+    const range = document.createRange()
+    range.selectNodeContents(focusCell)
+    range.collapse(false)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }
+  pendingContent = vditor.getValue()
+  scheduleSave()
 }
 
 async function aiOperate(operation: string, selectedText: string) {
   if (!vditor || !selectedText) return
 
-  ElMessage.info('AI �����С�')
+  ElMessage.info('AI 处理中...')
   try {
     const result = await operateAiText(operation, selectedText)
     if (result?.text) {
@@ -369,40 +628,34 @@ async function aiOperate(operation: string, selectedText: string) {
         pendingContent = vditor.getValue()
         scheduleSave()
       }
-      ElMessage.success('AI �������')
+      ElMessage.success('AI 处理完成')
     }
   } catch {
-    ElMessage.error('AI ����ʧ��')
+    ElMessage.error('AI 处理失败')
   }
 }
 
-/**
- * AI slash command handler. Slash commands fire with a collapsed caret, so
- * there is no live selection: the whole note is used as context and the AI
- * result is inserted at the caret where the slash trigger was.
- */
 async function runAiSlashCommand(operation: string) {
   if (!vditor) return
   const source = vditor.getValue().trim()
   if (!source) {
-    ElMessage.warning('�ʼ�Ϊ�գ��޷����� AI ����')
+    ElMessage.warning('笔记为空，无法执行 AI 操作')
     return
   }
 
-  ElMessage.info('AI �����С�')
+  ElMessage.info('AI 处理中...')
   try {
     const result = await operateAiText(operation, source)
     if (result?.text) {
       vditor.insertValue(result.text)
       pendingContent = vditor.getValue()
       scheduleSave()
-      ElMessage.success('AI �������')
+      ElMessage.success('AI 处理完成')
     }
   } catch {
-    ElMessage.error('AI ����ʧ��')
+    ElMessage.error('AI 处理失败')
   }
 }
-
 
 function onEditorKeydown(event: KeyboardEvent) {
   if (!slashVisible.value) return
@@ -645,7 +898,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   const nextTitle = title.value.trim()
   if (!nextTitle) {
     if (!options.silentValidation) {
-      ElMessage.warning('���ⲻ��Ϊ��')
+      ElMessage.warning('标题不能为空')
     }
     return false
   }
@@ -665,25 +918,32 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   }
 
   saving.value = true
+  const payloadFingerprint = buildFingerprint(payload.title, payload.contentMd, detail.value.tags || [])
   inFlightSave = (async () => {
     try {
-      await updateNote(noteId, payload)
-      const updatedAt = new Date().toISOString()
+      const savedNote = await updateNote(noteId, payload)
+      const savedContent = savedNote.contentMd ?? payload.contentMd
+      const savedTags = savedNote.tags || detail.value?.tags || []
+      const savedFingerprint = buildFingerprint(savedNote.title, savedContent, savedTags)
+      const localChangedSinceRequest = currentFingerprint() !== payloadFingerprint
+      const updatedAt = savedNote.updatedAt
       if (detail.value?.id === noteId) {
         detail.value = {
           ...detail.value,
-          title: payload.title,
-          contentMd: payload.contentMd,
+          ...savedNote,
+          title: localChangedSinceRequest ? title.value : savedNote.title,
+          contentMd: localChangedSinceRequest ? pendingContent : savedContent,
           updatedAt,
         }
-        lastSavedFingerprint = buildFingerprint(payload.title, payload.contentMd, detail.value.tags || [])
+        lastSavedFingerprint = savedFingerprint
       }
-      workspace.touchNoteSummary(noteId, payload.title, updatedAt, {
-        contentMd: payload.contentMd,
-        folderId: payload.folderId,
-        parentId: payload.parentId,
-        sortOrder: payload.sortOrder,
-        pinned: payload.pinned,
+      workspace.touchNoteSummary(noteId, savedNote.title, updatedAt, {
+        contentMd: savedContent,
+        folderId: savedNote.folderId,
+        parentId: savedNote.parentId,
+        sortOrder: savedNote.sortOrder,
+        pinned: savedNote.pinned,
+        tags: savedTags,
       })
       return true
     } catch {
@@ -705,7 +965,18 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
 
 async function flushPendingSave(showValidation = false) {
   clearSaveTimer()
-  return save({ silentValidation: !showValidation })
+  let silentValidation = !showValidation
+  while (true) {
+    const saved = inFlightSave ? await inFlightSave : await save({ silentValidation })
+    if (!saved) {
+      return false
+    }
+    clearSaveTimer()
+    if (!inFlightSave && !hasPendingChanges()) {
+      return true
+    }
+    silentValidation = true
+  }
 }
 
 function openInsertMenu() {
@@ -732,7 +1003,7 @@ async function uploadSelectedImage(event: Event) {
     pendingContent = vditor.getValue()
     scheduleSave()
   } catch {
-    ElMessage.error('ͼƬ�ϴ�ʧ��')
+    ElMessage.error('图片上传失败')
   }
 }
 
@@ -744,7 +1015,8 @@ async function applySlashCommand(command: SlashCommand) {
     return
   }
   if (command.markdown) {
-    vditor.insertValue(command.markdown)
+    vditor.focus()
+    vditor.insertMD(command.markdown)
     pendingContent = vditor.getValue()
     updateSlashStateFromValue(pendingContent)
     scheduleSave()
@@ -779,8 +1051,14 @@ async function createSubPage() {
 }
 
 function onDocumentPointerDown(event: PointerEvent) {
-  if (!slashVisible.value) return
   const target = event.target as Element | null
+  if (!target?.closest('.selection-toolbar') && !editorEl.value?.contains(target)) {
+    hideSelectionToolbar()
+  }
+  if (!target?.closest('.table-toolbar') && !editorEl.value?.contains(target)) {
+    hideTableToolbar()
+  }
+  if (!slashVisible.value) return
   if (target?.closest('.slash-menu')) return
   if (target && editorEl.value?.contains(target)) return
   slashVisible.value = false
@@ -832,20 +1110,20 @@ defineExpose({ flushPendingSave })
           <input
             v-model="title"
             class="title-input"
-            placeholder="δ�����ʼ�"
+            placeholder="未命名笔记"
             @blur="flushPendingSave(true)"
           />
         </header>
 
         <div class="editor-shell">
-          <div class="editor-tools" aria-label="�༭����">
+          <div class="editor-tools" aria-label="编辑工具">
             <button type="button" @click="openInsertMenu">
               <el-icon><MagicStick /></el-icon>
-              ����
+              插入
             </button>
             <button type="button" @click="chooseImage">
               <el-icon><Picture /></el-icon>
-              ͼƬ
+              图片
             </button>
             <input ref="imageInputEl" type="file" accept="image/*" hidden @change="uploadSelectedImage" />
           </div>
@@ -853,21 +1131,106 @@ defineExpose({ flushPendingSave })
 
           <Teleport to="body">
             <div v-if="slashVisible" ref="slashMenuEl" class="slash-menu lb-scroll" :style="slashMenuStyle">
-              <div class="slash-menu__head">
+              <div class="slash-menu__search">
                 <el-icon><MagicStick /></el-icon>
-                <span>��������</span>
+                <span>{{ slashQuery ? `搜索 ${slashQuery}` : '输入 / 快速插入区块' }}</span>
               </div>
-              <button
-                v-for="command in filteredSlashCommands"
-                :key="command.key"
-                type="button"
-                class="slash-command"
-                :class="{ selected: filteredSlashCommands[selectedSlashIndex]?.key === command.key }"
-                @mouseenter="selectedSlashIndex = filteredSlashCommands.findIndex((item) => item.key === command.key)"
-                @click="applySlashCommand(command)"
-              >
-                <span>{{ command.label }}</span>
-                <small>{{ command.hint }}</small>
+              <div v-for="group in slashCommandGroups" :key="group.label" class="slash-group">
+                <div class="slash-group__title">{{ group.label }}</div>
+                <button
+                  v-for="command in group.commands"
+                  :key="command.key"
+                  type="button"
+                  class="slash-command"
+                  :class="{ selected: filteredSlashCommands[selectedSlashIndex]?.key === command.key }"
+                  @mousedown.prevent
+                  @mouseenter="selectedSlashIndex = filteredSlashCommands.findIndex((item) => item.key === command.key)"
+                  @click="applySlashCommand(command)"
+                >
+                  <span class="slash-command__mark">{{ command.mark }}</span>
+                  <span class="slash-command__body">
+                    <strong>{{ command.label }}</strong>
+                    <small>{{ command.hint }}</small>
+                  </span>
+                  <kbd v-if="command.shortcut">{{ command.shortcut }}</kbd>
+                </button>
+              </div>
+              <button type="button" class="slash-close" @mousedown.prevent @click="slashVisible = false">
+                关闭菜单 <span>esc</span>
+              </button>
+            </div>
+
+            <div
+              v-if="selectionToolbarVisible"
+              class="selection-toolbar"
+              :style="selectionToolbarStyle"
+              @mousedown.prevent
+              @pointerdown.stop
+            >
+              <button type="button" title="AI 改写" @click="applySelectionAction(() => aiOperate('rewrite', selectedTextForToolbar))">
+                <el-icon><ChatDotRound /></el-icon>
+                <span>AI 改写</span>
+              </button>
+              <span class="selection-toolbar__divider" />
+              <button type="button" title="加粗" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `**${selectedTextForToolbar}**`))">
+                <strong>B</strong>
+                <span>加粗</span>
+              </button>
+              <button type="button" title="斜体" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `*${selectedTextForToolbar}*`))">
+                <em>I</em>
+                <span>斜体</span>
+              </button>
+              <button type="button" title="删除线" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `~~${selectedTextForToolbar}~~`))">
+                <span class="text-strike">S</span>
+                <span>删除线</span>
+              </button>
+              <button type="button" title="行内代码" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, '`' + selectedTextForToolbar.replace(/`/g, '\\`') + '`'))">
+                <el-icon><Memo /></el-icon>
+                <span>代码</span>
+              </button>
+              <button type="button" title="引用" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, quoteMarkdown(selectedTextForToolbar)))">
+                <el-icon><ArrowRight /></el-icon>
+                <span>引用</span>
+              </button>
+              <span class="selection-toolbar__divider" />
+              <button type="button" title="复制" @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))">
+                <el-icon><CopyDocument /></el-icon>
+                <span>复制</span>
+              </button>
+            </div>
+
+            <div
+              v-if="tableToolbarVisible"
+              class="table-toolbar"
+              :style="tableToolbarStyle"
+              @mousedown.prevent
+              @pointerdown.stop
+            >
+              <button type="button" title="上方插入行" @click="runTableAction((cell) => insertTableRow(cell, 'above'))">
+                <el-icon><ArrowUp /></el-icon>
+                <span>上方行</span>
+              </button>
+              <button type="button" title="下方插入行" @click="runTableAction((cell) => insertTableRow(cell, 'below'))">
+                <el-icon><ArrowDown /></el-icon>
+                <span>下方行</span>
+              </button>
+              <span class="table-toolbar__divider" />
+              <button type="button" title="左侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'left'))">
+                <el-icon><ArrowLeft /></el-icon>
+                <span>左侧列</span>
+              </button>
+              <button type="button" title="右侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'right'))">
+                <el-icon><ArrowRight /></el-icon>
+                <span>右侧列</span>
+              </button>
+              <span class="table-toolbar__divider" />
+              <button type="button" class="danger" title="删除行" @click="runTableAction(deleteTableRow)">
+                <el-icon><Delete /></el-icon>
+                <span>删行</span>
+              </button>
+              <button type="button" class="danger" title="删除列" @click="runTableAction(deleteTableColumn)">
+                <el-icon><Delete /></el-icon>
+                <span>删列</span>
               </button>
             </div>
           </Teleport>
@@ -876,7 +1239,7 @@ defineExpose({ flushPendingSave })
     </template>
 
     <div v-else class="empty-state">
-      <h2>ѡ����½�һ��ҳ��</h2>
+      <h2>选择或新建一个页面</h2>
     </div>
   </section>
 </template>
@@ -971,37 +1334,67 @@ defineExpose({ flushPendingSave })
 .slash-menu {
   position: fixed;
   z-index: var(--lb-z-popover);
-  width: min(320px, calc(100vw - 24px));
+  width: min(360px, calc(100vw - 24px));
   max-height: min(420px, calc(100vh - 24px));
   overflow-y: auto;
-  padding: 8px;
+  padding: 8px 8px 0;
   border: 1px solid var(--lb-glass-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-glass-bg);
-  -webkit-backdrop-filter: var(--lb-glass-blur);
-  backdrop-filter: var(--lb-glass-blur);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: blur(18px) saturate(1.08);
   box-shadow: var(--lb-shadow-popover);
   animation: slash-in var(--lb-motion-fast);
   contain: layout;
   will-change: opacity, transform;
 }
 
-.slash-menu__head {
+.slash-menu::after {
+  content: "";
+  position: sticky;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  display: block;
+  margin: 0 -8px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
+}
+
+.slash-menu__search {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  min-height: 36px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.8);
   color: var(--lb-text-muted);
   font-size: 12px;
-  font-weight: 700;
+}
+
+.slash-group + .slash-group {
+  margin-top: 8px;
+}
+
+.slash-group__title {
+  padding: 7px 8px 4px;
+  color: var(--lb-text-faint);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .slash-command {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
@@ -1018,14 +1411,175 @@ defineExpose({ flushPendingSave })
   background: var(--lb-surface-active);
 }
 
-.slash-command span {
+.slash-command__mark {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--lb-border);
+  border-radius: 8px;
+  background: #fbfbfa;
+  color: var(--lb-text-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.slash-command__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.slash-command strong {
+  overflow: hidden;
   font-size: 13px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .slash-command small {
   color: var(--lb-text-muted);
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-command kbd,
+.slash-close span {
+  color: var(--lb-text-faint);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.slash-close {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  width: calc(100% + 16px);
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px -8px 0;
+  padding: 0 14px;
+  border: 0;
+  border-top: 1px solid var(--lb-border);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--lb-text-muted);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash-close:hover {
+  color: var(--lb-text-strong);
+}
+
+.selection-toolbar {
+  position: fixed;
+  z-index: var(--lb-z-popover);
+  width: 520px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+  background: rgba(36, 36, 34, 0.94);
+  color: #f7f7f2;
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
+  backdrop-filter: blur(14px) saturate(1.12);
+  box-shadow: 0 14px 34px rgba(15, 15, 15, 0.22);
+  animation: slash-in var(--lb-motion-fast);
+}
+
+.selection-toolbar button {
+  min-width: 0;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.selection-toolbar button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.selection-toolbar__divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.table-toolbar {
+  position: fixed;
+  z-index: var(--lb-z-popover);
+  min-width: 520px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--lb-text);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  backdrop-filter: blur(16px) saturate(1.08);
+  box-shadow: var(--lb-shadow-popover);
+  animation: slash-in var(--lb-motion-fast);
+}
+
+.table-toolbar button {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lb-text-muted);
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.table-toolbar button:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.table-toolbar button.danger:hover {
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
+}
+
+.table-toolbar__divider {
+  width: 1px;
+  height: 20px;
+  background: var(--lb-border);
+}
+
+.text-strike {
+  text-decoration: line-through;
 }
 
 .empty-state {
@@ -1100,13 +1654,40 @@ defineExpose({ flushPendingSave })
 }
 
 :deep(.vditor-reset table) {
-  width: 100%;
-  margin: 20px 0;
+  width: max-content;
+  min-width: min(680px, 100%);
+  max-width: 100%;
+  position: relative;
+  margin: 22px 0;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 12px;
+  border-radius: 8px;
   border-collapse: separate;
   border-spacing: 0;
-  overflow: hidden;
+  display: table;
+  overflow: auto;
+}
+
+:deep(.vditor-reset table::before) {
+  content: "⋮⋮";
+  position: absolute;
+  left: -28px;
+  top: 8px;
+  width: 20px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: rgba(247, 247, 245, 0.86);
+  color: var(--lb-text-faint);
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    background-color 0.12s ease;
+}
+
+:deep(.vditor-reset table:hover::before) {
+  opacity: 1;
 }
 
 :deep(.vditor-reset th),
@@ -1114,7 +1695,23 @@ defineExpose({ flushPendingSave })
   border: 0;
   border-right: 1px solid rgba(15, 23, 42, 0.06);
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  padding: 8px 10px;
+  height: 46px;
+  min-width: 78px;
+  padding: 8px 12px;
+  vertical-align: middle;
+  white-space: normal;
+  transition: background-color 0.12s ease;
+}
+
+:deep(.vditor-reset th:hover),
+:deep(.vditor-reset td:hover),
+:deep(.vditor-reset th:focus),
+:deep(.vditor-reset td:focus) {
+  background: #f7f7f5;
+}
+
+:deep(.vditor-reset table:focus-within) {
+  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.12);
 }
 
 :deep(.vditor-reset th:last-child),
@@ -1130,6 +1727,12 @@ defineExpose({ flushPendingSave })
   background: #f7f7f5;
   color: var(--lb-text-muted);
   font-weight: 600;
+}
+
+:deep(.vditor-reset table td:first-child::after),
+:deep(.vditor-reset table th:first-child::after) {
+  content: none;
+  display: none;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]),
@@ -1170,7 +1773,7 @@ defineExpose({ flushPendingSave })
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset)::before) {
-  content: "����";
+  content: "代码";
 }
 
 :deep(.vditor-ir__node[data-type="code-block"] span[data-type="code-block-info"]) {
@@ -1199,7 +1802,7 @@ defineExpose({ flushPendingSave })
   overflow: auto;
 }
 
-/* �Ǳ༭ֻ̬��ʾԤ���㣬�༭ֻ̬��ʾԴ��㣬��������ͬʱ���� */
+
 :deep(.vditor-ir__node[data-type="code-block"]:not(.vditor-ir__node--expand) .vditor-ir__marker--pre) {
   display: none;
 }
@@ -1249,7 +1852,7 @@ defineExpose({ flushPendingSave })
 
 :deep(.vditor-ir__node[data-type="code-block"]::after),
 :deep(.vditor-reset pre:not(.vditor-reset)::after) {
-  content: "����";
+  content: "复制";
   position: absolute;
   top: 0;
   right: 0;

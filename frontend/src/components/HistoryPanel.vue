@@ -99,7 +99,6 @@ async function restore(revision: NoteRevision) {
     await restoreHistory(props.noteId, revision.id)
     emit('restored')
   } catch {
-    // The HTTP layer already shows the backend error message.
   }
 }
 

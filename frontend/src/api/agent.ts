@@ -12,31 +12,15 @@ function normalizeBaseUrl(raw: string | undefined): string {
 
 const AGENT_BASE = normalizeBaseUrl(API_BASE)
 
+export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'answer' | 'session_id' | 'error'
+
 export interface AgentEvent {
-  type: string  // "thinking" | "tool_call" | "tool_result" | "answer" | "session_id" | "error"
+  type: AgentEventType
   name: string | null
   data: string
 }
 
-export interface AgentMessage {
-  role: 'user' | 'assistant' | 'step'
-  content?: string
-  stepType?: string
-  stepName?: string
-  stepArgs?: string
-  stepResult?: string
-}
-
-/**
- * Stream agent chat with SSE.
- * @param userId - the current user ID
- * @param query - the user's message
- * @param sessionId - optional session ID for multi-turn
- * @param onEvent - callback for each SSE event
- * @returns the session ID once the stream completes
- */
 export async function streamAgentChat(
-  userId: number,
   query: string,
   sessionId: string | null,
   onEvent: (event: AgentEvent) => void,
@@ -48,7 +32,7 @@ export async function streamAgentChat(
       'Content-Type': 'application/json',
       Authorization: token ? `Bearer ${token}` : '',
     },
-    body: JSON.stringify({ userId, query, sessionId }),
+    body: JSON.stringify({ query, sessionId }),
   })
 
   if (!res.ok) {
@@ -73,7 +57,7 @@ export async function streamAgentChat(
 
     for (const line of lines) {
       if (line.startsWith('event:')) {
-        continue // event type line, next line is data
+        continue
       }
       if (line.startsWith('data:')) {
         try {
@@ -83,9 +67,7 @@ export async function streamAgentChat(
             finalSessionId = event.data
           }
           onEvent(event)
-        } catch {
-          // skip malformed JSON
-        }
+        } catch {}
       }
     }
   }
@@ -97,9 +79,6 @@ export interface AiOperateResponse {
   text: string
 }
 
-/**
- * AI text operation (rewrite, translate, expand, continue).
- */
 export async function operateAiText(
   operation: string,
   text: string,
@@ -141,9 +120,7 @@ export async function operateAiText(
           if (json.text) {
             return { text: json.text }
           }
-        } catch {
-          // skip
-        }
+        } catch {}
       }
     }
   }

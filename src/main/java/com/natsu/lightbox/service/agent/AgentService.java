@@ -20,16 +20,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-/**
- * Core agent execution engine using Function Calling.
- *
- * <p>Execution loop (max 5 rounds):
- * <ol>
- *   <li>Send user message + tools definition to LLM</li>
- *   <li>If LLM returns tool_calls, execute each tool and send results back</li>
- *   <li>Repeat until LLM returns plain text answer or round limit reached</li>
- * </ol>
- */
 @Service
 public class AgentService {
     private static final Logger log = LoggerFactory.getLogger(AgentService.class);
@@ -54,9 +44,6 @@ public class AgentService {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * Execute agent loop with SSE event streaming.
-     */
     public void execute(Long userId, String query, String sessionId, Consumer<AgentEvent> eventConsumer) {
         AgentSession session;
         if (StringUtils.hasText(sessionId)) {
@@ -220,7 +207,7 @@ public class AgentService {
                     Object noteIdObj = args.get("note_id");
                     Long noteId = noteIdObj instanceof Integer i
                             ? i.longValue() : (Long) noteIdObj;
-                    var noteContent = noteSearchService.getNoteContentById(noteId);
+                    var noteContent = noteSearchService.getNoteContentById(noteId, userId);
                     if (noteContent.isEmpty()) {
                         return "Note not found with ID: " + noteId;
                     }
@@ -298,7 +285,6 @@ public class AgentService {
                     return result;
                 }
             } catch (Exception ignored) {
-                // Not a tool call response, treat as plain text
             }
         }
         return null;

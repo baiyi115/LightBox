@@ -41,9 +41,7 @@ async function createNote() {
     await workspace.createNote()
     emit('close')
     ElMessage.success('已新建页面')
-  } catch {
-    // http.ts 已统一提示错误。
-  }
+  } catch {}
 }
 
 async function openNote(noteId: number) {

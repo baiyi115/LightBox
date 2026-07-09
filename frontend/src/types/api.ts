@@ -1,5 +1,3 @@
-// 对应后端契约的类型定义。字段与 vo/dto 一一对应。
-
 export interface ApiResponse<T> {
   code: number
   message: string
@@ -135,8 +133,6 @@ export interface ImageUploadResult {
   markdown: string
 }
 
-// 请求体
-
 export interface RegisterPayload {
   username: string
   password: string
@@ -185,10 +181,6 @@ export interface CreateTagPayload {
 
 export type UpdateTagPayload = CreateTagPayload
 
-export interface BindNoteTagsPayload {
-  tagIds: number[]
-}
-
 export interface BatchDeleteTagsPayload {
   tagIds: number[]
 }
@@ -197,7 +189,6 @@ export interface UpdateNoteSharePayload {
   expiresAt?: string | null
 }
 
-// 兼容别名：请求体统一用 *Request，响应用领域名
 export type LoginRequest = LoginPayload
 export type RegisterRequest = RegisterPayload
 export type LoginResponse = LoginResult
@@ -207,11 +198,8 @@ export type CreateFolderRequest = CreateFolderPayload
 export type UpdateFolderRequest = UpdateFolderPayload
 export type CreateTagRequest = CreateTagPayload
 export type UpdateTagRequest = UpdateTagPayload
-export type TagItem = TagResponse
 export type BatchDeleteTagsRequest = BatchDeleteTagsPayload
-export type NoteSearchResult = NoteSearchHit
 export type NoteSearchItem = NoteSearchHit
-export type NoteTreeNodeResponse = NoteTreeNode
 export type NoteShareResponse = NoteShare
 export type PublicNoteResponse = PublicNote
 export type UpdateNoteShareRequest = UpdateNoteSharePayload

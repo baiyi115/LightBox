@@ -12,9 +12,10 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.dto.AiSearchRequest;
-import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.dto.NoteSearchRequest;
+import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
@@ -42,6 +43,7 @@ import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHit;
 import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.data.elasticsearch.core.query.Query;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -184,13 +186,57 @@ class NoteSearchServiceTest {
     @Test
     void searchShouldUseFallbackWhenElasticsearchUnavailable() {
         when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
+        when(noteMapper.searchByLike(1L, "jwt", 10, 0)).thenReturn(List.of(noteEntity(100L, "JWT", "JWT token flow")));
+        when(noteMapper.countByLike(1L, "jwt")).thenReturn(12L);
         NoteSearchRequest request = new NoteSearchRequest();
         request.setKeyword("jwt");
         request.setPageNum(1);
         request.setPageSize(10);
-        // ES unavailable -> falls back to DB LIKE (returns empty list when no results)
+
         var response = noteSearchService.search(request);
-        assertThat(response.getRecords()).isEmpty();
+
+        assertThat(response.getTotal()).isEqualTo(12L);
+        assertThat(response.getRecords()).hasSize(1);
+        assertThat(response.getRecords().get(0).getNoteId()).isEqualTo(100L);
+        verify(noteMapper).searchByLike(1L, "jwt", 10, 0);
+        verify(noteMapper).countByLike(1L, "jwt");
+    }
+
+    @Test
+    void searchFallbackShouldApplyPageOffset() {
+        when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
+        when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of());
+        when(noteMapper.countByLike(1L, "jwt")).thenReturn(25L);
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("jwt");
+        request.setPageNum(3);
+        request.setPageSize(10);
+
+        var response = noteSearchService.search(request);
+
+        assertThat(response.getPageNum()).isEqualTo(3);
+        assertThat(response.getPageSize()).isEqualTo(10);
+        assertThat(response.getTotal()).isEqualTo(25L);
+        verify(noteMapper).searchByLike(1L, "jwt", 10, 20);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getNoteContentByIdShouldFilterByUser() {
+        SearchHit<NoteDocument> hit = mock(SearchHit.class);
+        when(hit.getContent()).thenReturn(document(100L, "Owned", "private content"));
+        SearchHits<NoteDocument> hits = mock(SearchHits.class);
+        when(hits.iterator()).thenReturn(List.of(hit).iterator());
+        when(elasticsearchOperations.search(any(Query.class), eq(NoteDocument.class), any()))
+            .thenReturn(hits);
+
+        var content = noteSearchService.getNoteContentById(100L, 1L);
+
+        assertThat(content).contains("private content");
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(elasticsearchOperations).search(queryCaptor.capture(), eq(NoteDocument.class), any());
+        NativeQuery query = (NativeQuery) queryCaptor.getValue();
+        assertThat(query.getQuery().toString()).contains("noteId", "100", "userId", "1");
     }
 
     @Test
@@ -273,5 +319,13 @@ class NoteSearchServiceTest {
             .contentPlain(contentPlain)
             .updatedAt(LocalDateTime.now())
             .build();
+    }
+
+    private NoteEntity noteEntity(Long noteId, String title, String contentPlain) {
+        NoteEntity entity = new NoteEntity();
+        entity.setId(noteId);
+        entity.setTitle(title);
+        entity.setContentPlain(contentPlain);
+        return entity;
     }
 }

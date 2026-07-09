@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service;
 
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.AiClient;
@@ -7,9 +8,6 @@ import com.natsu.lightbox.service.ai.AiProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/**
- * Generates AI-powered summaries for notes and persists them.
- */
 @Slf4j
 @Service
 public class AiSummaryService {
@@ -38,9 +36,18 @@ public class AiSummaryService {
             }
             String summary = aiClient.summarize(title, content);
             if (summary != null && !summary.isBlank()) {
-                noteEntity.setSummary(summary);
-                noteMapper.updateById(noteEntity);
-                log.info("Generated summary for noteId={}", noteEntity.getId());
+                int updated = noteMapper.update(null, new UpdateWrapper<NoteEntity>()
+                    .eq("id", noteEntity.getId())
+                    .eq("user_id", noteEntity.getUserId())
+                    .eq("title", title)
+                    .eq("content_plain", content)
+                    .isNull("deleted_at")
+                    .set("summary", summary));
+                if (updated > 0) {
+                    log.info("Generated summary for noteId={}", noteEntity.getId());
+                } else {
+                    log.debug("Skipped stale summary for noteId={}", noteEntity.getId());
+                }
             }
         } catch (Exception ex) {
             log.warn("Failed to generate summary for noteId={}", noteEntity.getId(), ex);

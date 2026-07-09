@@ -2,9 +2,6 @@ package com.natsu.lightbox.service.agent;
 
 import java.util.List;
 
-/**
- * A message in the agent conversation.
- */
 public class AgentMessage {
     private String role; // "user", "assistant", "tool"
     private String content;

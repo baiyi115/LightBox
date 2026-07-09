@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS `note` (
   `title` VARCHAR(255) NOT NULL,
   `content_md` LONGTEXT NOT NULL,
   `content_plain` LONGTEXT NOT NULL,
+  `summary` TEXT DEFAULT NULL,
   `folder_id` BIGINT DEFAULT NULL,
   `parent_id` BIGINT DEFAULT NULL,
   `sort_order` INT NOT NULL DEFAULT 0,

@@ -8,11 +8,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-/**
- * Provides the {@link CorsConfigurationSource} consumed by Spring Security's
- * {@code http.cors(...)} setup so the standalone frontend can call the API cross-origin.
- * Allowed origins are configurable via {@code lightbox.cors.allowed-origins}.
- */
 @Configuration
 public class CorsConfig {
 

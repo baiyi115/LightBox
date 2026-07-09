@@ -39,7 +39,6 @@ export const useAuthStore = defineStore('auth', () => {
     return Boolean(token.value)
   }
 
-  // `logout` is the name the views call; keep `clear` as an internal alias.
   const logout = clear
 
   return { token, user, setToken, clear, logout, login, register, fetchProfile, isAuthenticated }

@@ -64,22 +64,39 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const noteLoading = ref(false)
   const shareLoading = ref(false)
   const treeLoading = ref(false)
+  const loadError = ref<string | null>(null)
   let noteRequestSeq = 0
   let shareRequestSeq = 0
   let notesListSeq = 0
 
   async function loadFolders() {
-    folders.value = await getFolderTree()
+    try {
+      folders.value = await getFolderTree()
+      clearLoadError()
+    } catch (error) {
+      rememberLoadError(error, '文件夹加载失败')
+      folders.value = []
+    }
   }
 
   async function loadTags() {
-    tags.value = await listTags()
+    try {
+      tags.value = await listTags()
+      clearLoadError()
+    } catch (error) {
+      rememberLoadError(error, '标签加载失败')
+      tags.value = []
+    }
   }
 
   async function loadNoteTree() {
     treeLoading.value = true
     try {
       noteTree.value = await listNoteTree()
+      clearLoadError()
+    } catch (error) {
+      rememberLoadError(error, '页面树加载失败')
+      noteTree.value = []
     } finally {
       treeLoading.value = false
     }
@@ -105,6 +122,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (seq === notesListSeq) {
         notes.value = page.records
         noteTotal.value = page.total
+        clearLoadError()
+      }
+    } catch (error) {
+      if (seq === notesListSeq) {
+        rememberLoadError(error, '笔记列表加载失败')
+        notes.value = []
+        noteTotal.value = 0
       }
     } finally {
       if (seq === notesListSeq) {
@@ -129,17 +153,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       })
       trashNotes.value = page.records
       trashTotal.value = page.total
+      clearLoadError()
+    } catch (error) {
+      rememberLoadError(error, '回收站加载失败')
+      trashNotes.value = []
+      trashTotal.value = 0
     } finally {
       trashLoading.value = false
     }
   }
 
   async function init() {
-    await Promise.all([loadFolders(), loadTags(), loadNoteTree(), loadNotes(true)])
+    await Promise.allSettled([loadFolders(), loadTags(), loadNoteTree(), loadNotes(true)])
   }
 
   async function refreshAll() {
-    await Promise.all([loadFolders(), loadTags(), loadNoteTree(), loadNotes(false, { activate: false })])
+    await Promise.allSettled([loadFolders(), loadTags(), loadNoteTree(), loadNotes(false, { activate: false })])
   }
 
   async function openNote(noteId: number) {
@@ -156,7 +185,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const note = await getNoteDetail(noteId)
       if (requestSeq === noteRequestSeq && activeNoteId.value === noteId) {
         activeNote.value = note
+        clearLoadError()
         void loadActiveShare(noteId).catch(() => undefined)
+      }
+    } catch (error) {
+      if (requestSeq === noteRequestSeq && activeNoteId.value === noteId) {
+        rememberLoadError(error, '笔记详情加载失败')
+        activeNote.value = null
       }
     } finally {
       if (requestSeq === noteRequestSeq) {
@@ -195,6 +230,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         activeShare.value = share
       }
       return share
+    } catch (error) {
+      if (requestSeq === shareRequestSeq && activeNoteId.value === noteId) {
+        rememberLoadError(error, '分享状态加载失败')
+        activeShare.value = null
+      }
+      return null
     } finally {
       if (requestSeq === shareRequestSeq) {
         shareLoading.value = false
@@ -357,6 +398,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return loadNotes(true)
   }
 
+  function clearLoadError() {
+    loadError.value = null
+  }
+
+  function rememberLoadError(error: unknown, fallback: string) {
+    const message = getErrorMessage(error) || fallback
+    loadError.value = message
+  }
+
+  function getErrorMessage(error: unknown) {
+    if (!error || typeof error !== 'object') {
+      return ''
+    }
+    const response = (error as { response?: { data?: { message?: string } } }).response
+    return response?.data?.message ?? ''
+  }
+
   return {
     folders,
     tags,
@@ -381,6 +439,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     noteLoading,
     shareLoading,
     treeLoading,
+    loadError,
     loadFolders,
     loadTags,
     loadNoteTree,

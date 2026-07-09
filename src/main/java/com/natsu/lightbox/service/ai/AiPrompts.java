@@ -2,10 +2,6 @@ package com.natsu.lightbox.service.ai;
 
 import java.util.List;
 
-/**
- * Prompt templates for AI note features. Each method builds a user prompt from
- * the given parameters; keeping them together avoids one boilerplate class per prompt.
- */
 public final class AiPrompts {
 
     private AiPrompts() {

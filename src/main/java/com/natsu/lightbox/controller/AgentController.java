@@ -1,12 +1,13 @@
 package com.natsu.lightbox.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -14,6 +15,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,12 +44,15 @@ public class AgentController {
     }
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chat(@RequestBody AgentChatRequest request) {
+    public SseEmitter chat(@Valid @RequestBody AgentChatRequest request) {
         SseEmitter emitter = new SseEmitter(120_000L);
+        Long userId = SecurityUtils.getCurrentUserId();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         aiTaskExecutor.execute(() -> {
             try {
-                agentService.execute(request.userId, request.query, request.sessionId, event -> {
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+                agentService.execute(userId, request.query, request.sessionId, event -> {
                     try {
                         String json = objectMapper.writeValueAsString(event);
                         emitter.send(SseEmitter.event()
@@ -65,6 +71,8 @@ public class AgentController {
                         .data("{\"type\":\"error\",\"data\":\"" + ex.getMessage() + "\"}"));
                 } catch (IOException ignored) {}
                 emitter.completeWithError(ex);
+            } finally {
+                SecurityContextHolder.clearContext();
             }
         });
 
@@ -75,7 +83,7 @@ public class AgentController {
     }
 
     @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter operate(@RequestBody AiOperateRequest request) {
+    public SseEmitter operate(@Valid @RequestBody AiOperateRequest request) {
         SseEmitter emitter = new SseEmitter(60_000L);
 
         aiTaskExecutor.execute(() -> {
@@ -139,7 +147,6 @@ public class AgentController {
     }
 
     public record AgentChatRequest(
-        @NotNull Long userId,
         @NotBlank String query,
         String sessionId
     ) {}

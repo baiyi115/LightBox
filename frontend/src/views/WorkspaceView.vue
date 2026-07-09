@@ -13,7 +13,7 @@ import WorkspaceSidebar from '@/components/WorkspaceSidebar.vue'
 
 const auth = useAuthStore()
 const workspace = useWorkspaceStore()
-const { activeNoteId } = storeToRefs(workspace)
+const { activeNoteId, loadError } = storeToRefs(workspace)
 
 const HistoryPanel = defineAsyncComponent(() => import('@/components/HistoryPanel.vue'))
 const NoteInspector = defineAsyncComponent(() => import('@/components/NoteInspector.vue'))
@@ -34,10 +34,17 @@ const inspectorFocusRequest = ref(0)
 onMounted(async () => {
   window.addEventListener('keydown', handleWindowKeydown)
   window.addEventListener('pointerdown', handleWindowPointerDown)
-  if (auth.isAuthenticated() && !auth.user) {
-    void auth.fetchProfile().catch(() => undefined)
+  if (!auth.isAuthenticated()) {
+    return
   }
-  await workspace.init()
+  try {
+    if (!auth.user) {
+      await auth.fetchProfile()
+    }
+    await workspace.init()
+  } catch (error) {
+    handleRequestFailure(error)
+  }
 })
 
 onBeforeUnmount(() => {
@@ -48,7 +55,7 @@ onBeforeUnmount(() => {
 function openNoteFromSearch(noteId: number) {
   searchVisible.value = false
   closeActivePanel()
-  workspace.selectNote(noteId)
+  void workspace.selectNote(noteId).catch(handleRequestFailure)
 }
 
 async function openHistory() {
@@ -66,8 +73,12 @@ async function toggleNoteSwitcher() {
     closeActivePanel()
     return
   }
-  await workspace.showAllNotes()
-  activePanel.value = 'notes'
+  try {
+    await workspace.showAllNotes()
+    activePanel.value = 'notes'
+  } catch (error) {
+    handleRequestFailure(error)
+  }
 }
 
 function openListPanel() {
@@ -81,8 +92,12 @@ async function openTrashPanel() {
   }
   const flushed = await editorRef.value?.flushPendingSave(true)
   if (flushed === false) return
-  await workspace.loadTrash(true)
-  activePanel.value = 'trash'
+  try {
+    await workspace.loadTrash(true)
+    activePanel.value = 'trash'
+  } catch (error) {
+    handleRequestFailure(error)
+  }
 }
 
 function openSearch() {
@@ -119,8 +134,25 @@ function flushEditorBeforePanelChange() {
 
 async function onHistoryRestored() {
   closeActivePanel()
-  await workspace.reloadActiveNote()
-  ElMessage.success('已恢复到该版本')
+  try {
+    await workspace.reloadActiveNote()
+    ElMessage.success('已恢复到该版本')
+  } catch (error) {
+    handleRequestFailure(error)
+  }
+}
+
+function handleRequestFailure(error: unknown) {
+  if (getHttpStatus(error) === 401) {
+    auth.clear()
+  }
+}
+
+function getHttpStatus(error: unknown) {
+  if (!error || typeof error !== 'object') {
+    return undefined
+  }
+  return (error as { response?: { status?: number } }).response?.status
 }
 
 function closeActivePanel() {
@@ -158,6 +190,9 @@ function handleWindowPointerDown(event: PointerEvent) {
         @inspector="openInspector"
         @history="openHistory"
       />
+      <div v-if="loadError" class="workspace-error" role="status">
+        {{ loadError }}
+      </div>
       <Transition name="workspace-panel" mode="out-in">
         <div
           v-if="activePanel"
@@ -219,6 +254,16 @@ function handleWindowPointerDown(event: PointerEvent) {
   min-width: 0;
   min-height: 0;
   background: var(--lb-editor-bg);
+}
+
+.workspace-error {
+  margin: 8px 18px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--lb-danger-soft);
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
+  font-size: 12px;
 }
 
 .workspace-popover {

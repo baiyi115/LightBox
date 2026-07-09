@@ -50,9 +50,8 @@ public class NoteController {
 
     @PutMapping("/{id}")
     @OperationLog(module = "NOTE", operationType = "UPDATE", description = "Update note")
-    public ApiResponse<Void> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
-        noteService.updateNote(id, request);
-        return ApiResponse.success();
+    public ApiResponse<NoteDetailResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
+        return ApiResponse.success(noteService.updateNote(id, request));
     }
 
     @DeleteMapping("/{id}")

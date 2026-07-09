@@ -220,8 +220,6 @@ public class OpenAiCompatibleClient implements AiClient {
         }
     }
 
-    // ---- private helpers ----
-
     private List<Map<String, Object>> buildApiMessages(List<AgentMessage> messages) {
         List<Map<String, Object>> apiMessages = new ArrayList<>();
         for (AgentMessage msg : messages) {

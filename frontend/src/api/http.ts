@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import type { ApiResponse } from '@/types/api'
 
 const TOKEN_KEY = 'lightbox_token'
+let authExpiredNotified = false
 
 function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
   const fallback = '/api'
@@ -23,6 +24,7 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string): void {
+  authExpiredNotified = false
   localStorage.setItem(TOKEN_KEY, token)
 }
 
@@ -43,11 +45,9 @@ instance.interceptors.request.use((config) => {
   return config
 })
 
-// 后端统一返回 { code, message, data }，code === 0 为成功。
 instance.interceptors.response.use(
   (response) => {
     const body = response.data as ApiResponse<unknown>
-    // 二进制或非标准返回直接透传
     if (body == null || typeof body.code !== 'number') {
       return response
     }
@@ -62,7 +62,8 @@ instance.interceptors.response.use(
     const message = error.response?.data?.message
     if (status === 401) {
       clearToken()
-      if (!location.pathname.startsWith('/login')) {
+      if (!location.pathname.startsWith('/login') && !authExpiredNotified) {
+        authExpiredNotified = true
         ElMessage.error('登录已过期，请重新登录')
         import('@/router').then(m => void m.default.replace({ name: 'login' }))
       }
@@ -75,11 +76,9 @@ instance.interceptors.response.use(
   },
 )
 
-// 统一解包 data，调用方直接拿到业务数据。
 export async function request<T>(config: AxiosRequestConfig): Promise<T> {
   const response = await instance.request<ApiResponse<T>>(config)
   return (response.data as ApiResponse<T>).data
 }
 
 export default instance
-

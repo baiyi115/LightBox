@@ -146,7 +146,6 @@ async function selectFolder(folderId: number | null) {
     ])
     ElMessage.success(folderId == null ? '已移至未归档' : '已更新文件夹')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     folderSaving.value = false
   }
@@ -189,7 +188,6 @@ async function saveTagSelection(tagIds: number[]) {
     ])
     ElMessage.success('标签已更新')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     tagSaving.value = false
   }
@@ -201,7 +199,6 @@ async function enableShare() {
     await workspace.enableActiveShare()
     ElMessage.success('分享链接已开启')
   } catch {
-    // http.ts already reports API failures.
   }
 }
 
@@ -218,7 +215,6 @@ async function disableShare() {
     await workspace.disableActiveShare()
     ElMessage.success('分享链接已关闭')
   } catch {
-    // http.ts already reports API failures.
   }
 }
 

@@ -39,7 +39,6 @@ async function createRootPage() {
     await workspace.createNote({ parentId: null })
     ElMessage.success('已新建页面')
   } catch {
-    // HTTP layer shows the backend message.
   }
 }
 
@@ -49,7 +48,6 @@ async function createChildPage(parentId: number) {
     expandedIds.value = new Set(expandedIds.value).add(parentId)
     ElMessage.success('已新建子页面')
   } catch {
-    // HTTP layer shows the backend message.
   }
 }
 

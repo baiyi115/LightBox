@@ -97,13 +97,12 @@ public class NoteService {
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
         afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
         afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
-            afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
         afterCommitExecutor.execute("cache-evict-note-list", () -> cacheService.evict(NoteCacheService.noteListKey(userId)));
         return noteEntity.getId();
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void updateNote(Long noteId, UpdateNoteRequest request) {
+    public NoteDetailResponse updateNote(Long noteId, UpdateNoteRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
         Long folderId = validateFolder(request.getFolderId(), userId);
@@ -119,7 +118,7 @@ public class NoteService {
         boolean tagChanged = !currentTagIds.equals(nextTagIds);
 
         if (!noteChanged && !tagChanged) {
-            return;
+            return toDetailResponse(noteEntity);
         }
 
         if (noteChanged) {
@@ -148,14 +147,14 @@ public class NoteService {
         }
         if (noteChanged) {
             afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-            afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
             afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
+            afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
         }
         if (noteChanged || tagChanged) {
             afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
                 NoteCacheService.noteDetailKey(noteId), NoteCacheService.noteListKey(userId)));
         }
+        return toDetailResponse(noteEntity);
     }
 
     @Transactional(rollbackFor = Exception.class)

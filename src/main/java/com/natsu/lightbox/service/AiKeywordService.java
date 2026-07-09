@@ -11,9 +11,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-/**
- * Extracts AI-powered keywords from notes and stores them for search enhancement.
- */
 @Slf4j
 @Service
 public class AiKeywordService {
@@ -46,7 +43,6 @@ public class AiKeywordService {
             if (keywords.isEmpty()) {
                 return;
             }
-            // Store keywords in Redis for search augmentation
             Set<String> allKeywords = loadExistingKeywords(noteEntity.getId());
             allKeywords.addAll(keywords);
             String key = KEYWORD_KEY_PREFIX + noteEntity.getId();

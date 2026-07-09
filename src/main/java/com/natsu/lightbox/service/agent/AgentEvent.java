@@ -1,8 +1,5 @@
 package com.natsu.lightbox.service.agent;
 
-/**
- * SSE event types for streaming agent interactions to the frontend.
- */
 public record AgentEvent(
     String type,    // "thinking", "tool_call", "tool_result", "answer", "session_id", "error"
     String name,    // tool name (for tool_call / tool_result)

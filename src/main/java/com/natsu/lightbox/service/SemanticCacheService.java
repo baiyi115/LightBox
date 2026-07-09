@@ -5,28 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
-/**
- * Semantic cache for AI Q&amp;A answers using question embeddings.
- *
- * &lt;p&gt;Before making a costly AI call, the service embeds the user's question
- * and checks Redis for previously cached questions whose cosine similarity
- * exceeds the configured threshold (default 0.95). If a match is found, the
- * cached answer is returned immediately, reducing both latency and token cost.
- *
- * &lt;p&gt;New answers are stored with their question embeddings for future reuse.
- * Each user can cache up to 50 question-answer pairs; older entries are evicted
- * when the limit is exceeded.
- */
 @Slf4j
 @Service
 public class SemanticCacheService {
@@ -51,13 +42,6 @@ public class SemanticCacheService {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * Try to find a semantically similar cached answer for the given question.
-     *
-     * @param userId   the user ID for cache scoping
-     * @param question the user's question
-     * @return cached answer, or null if no similar question found
-     */
     public AiSearchAnswerResponse get(Long userId, String question) {
         if (!aiProperties.isEnabled() || !StringUtils.hasText(question)) {
             return null;
@@ -86,8 +70,8 @@ public class SemanticCacheService {
             }
 
             if (best != null && bestScore >= SIMILARITY_THRESHOLD) {
-                log.info("Semantic cache hit, userId={}, similarity={:.4f}", userId, bestScore);
-                // Extend TTL on hit
+                log.info("Semantic cache hit, userId={}, similarity={}",
+                        userId, String.format(Locale.ROOT, "%.4f", bestScore));
                 redisTemplate.expire(cacheKey, CACHE_TTL);
                 return best.getAnswer();
             }
@@ -97,13 +81,6 @@ public class SemanticCacheService {
         return null;
     }
 
-    /**
-     * Store a question-answer pair with its embedding for future reuse.
-     *
-     * @param userId   the user ID
-     * @param question the user's question
-     * @param answer   the AI answer to cache
-     */
     public void put(Long userId, String question, AiSearchAnswerResponse answer) {
         if (!aiProperties.isEnabled() || !StringUtils.hasText(question) || answer == null) {
             return;
@@ -115,7 +92,7 @@ public class SemanticCacheService {
             }
 
             String cacheKey = buildCacheKey(userId);
-            String entryId = String.valueOf(Math.abs(question.hashCode()));
+            String entryId = DigestUtils.md5DigestAsHex(question.getBytes(StandardCharsets.UTF_8));
 
             CacheEntry entry = new CacheEntry();
             entry.setQuestion(question);
@@ -125,12 +102,8 @@ public class SemanticCacheService {
             redisTemplate.opsForHash().put(cacheKey, entryId,
                     objectMapper.writeValueAsString(entry));
 
-            // Evict oldest entries if exceeding limit
             Long size = redisTemplate.opsForHash().size(cacheKey);
             if (size != null && size > MAX_CACHED_ITEMS) {
-                // Remove oldest entries by deleting the excess
-                // Since Redis Hash doesn't track insertion order,
-                // we simply trim randomly; this is acceptable for a cache
                 List<Object> allKeys = new ArrayList<>(
                         redisTemplate.opsForHash().keys(cacheKey));
                 int toRemove = (int) (size - MAX_CACHED_ITEMS);
@@ -148,9 +121,6 @@ public class SemanticCacheService {
         }
     }
 
-    /**
-     * Compute cosine similarity between two float arrays.
-     */
     static double cosineSimilarity(float[] a, float[] b) {
         if (a.length != b.length || a.length == 0) {
             return 0;

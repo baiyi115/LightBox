@@ -5,11 +5,6 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/**
- * Splits Markdown content into semantically coherent chunks for embedding.
- * Chunk boundaries: level-1/2 headings, then paragraph breaks.
- * Max chunk size: ~2000 chars (~512 tokens).
- */
 @Component
 public class MarkdownChunkingService {
 
@@ -40,7 +35,6 @@ public class MarkdownChunkingService {
             }
         }
 
-        // merge tiny trailing chunks
         return mergeTinyChunks(chunks);
     }
 

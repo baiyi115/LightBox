@@ -9,16 +9,6 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 
-/**
- * Token-bucket rate limiter for outbound AI calls, shared across all pipeline
- * workers via Redis. Guards the AI provider from concurrent call bursts that
- * would exceed the account's token/QPS quota.
- *
- * <p>Token bucket is chosen over sliding window here because it permits short
- * bursts (up to {@code capacity}) while enforcing a steady average rate
- * ({@code refillRatePerSecond}) — the natural fit for smoothing bursty async
- * pipeline traffic against a provider quota.
- */
 @Slf4j
 @Component
 public class AiRateLimiter {
@@ -39,11 +29,6 @@ public class AiRateLimiter {
         this.tokenBucketScript.setResultType(List.class);
     }
 
-    /**
-     * Try to acquire one token without blocking.
-     *
-     * @return true if a token was granted, false if the bucket is empty.
-     */
     public boolean tryAcquire() {
         AiProperties.RateLimit config = aiProperties.getRateLimit();
         if (config == null || !config.isEnabled()) {
@@ -66,12 +51,6 @@ public class AiRateLimiter {
         }
     }
 
-    /**
-     * Block until a token becomes available or the timeout elapses.
-     *
-     * @param timeoutMillis maximum time to wait for a token.
-     * @return true if a token was acquired within the timeout.
-     */
     public boolean acquire(long timeoutMillis) {
         AiProperties.RateLimit config = aiProperties.getRateLimit();
         if (config == null || !config.isEnabled()) {

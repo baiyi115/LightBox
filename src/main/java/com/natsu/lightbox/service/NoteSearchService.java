@@ -61,6 +61,7 @@ public class NoteSearchService {
     private static final String AI_SEARCH_TIMEOUT_MESSAGE = "AI search request timed out";
     private static final long SEARCH_AVAILABLE_CACHE_MILLIS = 30_000L;
     private static final long SEARCH_UNAVAILABLE_CACHE_MILLIS = 10_000L;
+    private static final int DB_LIKE_FALLBACK_MAX_PAGE_SIZE = 50;
 
     private final ElasticsearchOperations elasticsearchOperations;
     private final AiClient aiClient;
@@ -167,14 +168,11 @@ public class NoteSearchService {
         }
     }
 
-    /**
-     * Fallback keyword search via database LIKE when Elasticsearch is unavailable.
-     * Supports basic keyword filtering scoped to the current user.
-     */
     private PageResponse<NoteSearchResponse> searchByDbLike(NoteSearchRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        int limit = Math.min(request.getPageSize(), 50);
-        List<NoteEntity> entities = noteMapper.searchByLike(userId, request.getKeyword(), limit);
+        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+        int offset = (request.getPageNum() - 1) * pageSize;
+        List<NoteEntity> entities = noteMapper.searchByLike(userId, request.getKeyword(), pageSize, offset);
         List<NoteSearchResponse> records = entities.stream()
             .map(e -> NoteSearchResponse.builder()
                 .noteId(e.getId())
@@ -184,8 +182,8 @@ public class NoteSearchService {
             .toList();
         return PageResponse.<NoteSearchResponse>builder()
             .pageNum(request.getPageNum())
-            .pageSize(request.getPageSize())
-            .total(records.size())
+            .pageSize(pageSize)
+            .total(noteMapper.countByLike(userId, request.getKeyword()))
             .records(records)
             .build();
     }
@@ -205,7 +203,6 @@ public class NoteSearchService {
         if (cached != null) {
             return cached;
         }
-        // 1) semantic cache: embedding-based similarity lookup
         cached = semanticCacheService.get(userId, request.getQuestion());
         if (cached != null) {
             return cached;
@@ -248,7 +245,6 @@ public class NoteSearchService {
         if (cached != null) {
             return cached;
         }
-        // Re-check semantic cache under in-flight lock
         cached = semanticCacheService.get(userId, request.getQuestion());
         if (cached != null) {
             return cached;
@@ -346,10 +342,6 @@ public class NoteSearchService {
         return new ArrayList<>(merged.values());
     }
 
-    /**
-     * Adds references into {@code target} deduplicated by noteId (first occurrence wins),
-     * stopping once {@link #AI_REFERENCE_LIMIT} distinct notes have been collected.
-     */
     private void addReferences(Map<Long, AiSearchReference> target, List<AiSearchReference> references) {
         for (AiSearchReference reference : references) {
             if (target.size() >= AI_REFERENCE_LIMIT) {
@@ -556,9 +548,6 @@ public class NoteSearchService {
         nextSearchAvailabilityCheckAt = now + SEARCH_UNAVAILABLE_CACHE_MILLIS;
     }
 
-    /**
-     * Hybrid vector search: embeds the query and finds semantically similar chunks.
-     */
     private List<AiSearchReference> recallByVector(Long userId, String query, int limit) {
         if (!isAiEnabled()) {
             return List.of();
@@ -671,9 +660,11 @@ public class NoteSearchService {
         return new ArrayList<>(merged.values());
     }
 
-    public Optional<String> getNoteContentById(Long noteId) {
+    public Optional<String> getNoteContentById(Long noteId, Long userId) {
         NativeQuery q = new NativeQueryBuilder()
-            .withQuery(bq -> bq.term(t -> t.field("noteId").value(noteId)))
+            .withQuery(bq -> bq.bool(b -> b
+                .must(m -> m.term(t -> t.field("noteId").value(noteId)))
+                .filter(f -> f.term(t -> t.field("userId").value(userId)))))
             .withMaxResults(1)
             .build();
         var indexCoords = elasticsearchOperations.getIndexCoordinatesFor(NoteDocument.class);

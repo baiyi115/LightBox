@@ -12,17 +12,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/**
- * Cache-Aside helper backed by Redis.
- * <p>
- * Features:
- * <ul>
- *   <li>Read: cache hit → return; miss → load from DB → populate cache</li>
- *   <li>Write: invalidate cache (caller updates DB first)</li>
- *   <li>Stampede protection: JVM-local mutex per key</li>
- *   <li>TTL jitter: ±20% random offset to prevent thundering herd</li>
- * </ul>
- */
 @Slf4j
 @Component
 public class NoteCacheService {
@@ -43,9 +32,6 @@ public class NoteCacheService {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * Get-or-load pattern with stampede protection.
-     */
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, Duration ttl) {
         try {
             String cached = redisTemplate.opsForValue().get(key);
@@ -59,7 +45,6 @@ public class NoteCacheService {
         ReentrantLock lock = keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
         lock.lock();
         try {
-            // Double-check after acquiring lock
             try {
                 String cached = redisTemplate.opsForValue().get(key);
                 if (StringUtils.hasText(cached)) {
@@ -85,8 +70,7 @@ public class NoteCacheService {
     public void put(String key, Object value, Duration ttl) {
         try {
             String json = objectMapper.writeValueAsString(value);
-            Duration jitteredTtl = applyJitter(ttl);
-            redisTemplate.opsForValue().set(key, json, jitteredTtl);
+            redisTemplate.opsForValue().set(key, json, applyJitter(ttl));
         } catch (Exception ex) {
             log.warn("Cache write failed, key={}", key, ex);
         }
@@ -113,8 +97,6 @@ public class NoteCacheService {
         }
     }
 
-    // --- key builders ---
-
     public static String noteDetailKey(Long noteId) {
         return NOTE_DETAIL_KEY + noteId;
     }
@@ -126,8 +108,6 @@ public class NoteCacheService {
     public static String tagListKey(Long userId) {
         return TAG_LIST_KEY + userId;
     }
-
-    // --- internal ---
 
     private Duration applyJitter(Duration baseTtl) {
         long baseMillis = baseTtl.toMillis();

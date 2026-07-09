@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { Close } from '@element-plus/icons-vue'
 import {
   closeContextMenu,
   contextMenuState,
@@ -58,7 +57,7 @@ onBeforeUnmount(() => {
           @click="run(item)"
         >
           <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-          <el-icon v-else><Close /></el-icon>
+          <span v-else class="context-icon-placeholder" />
           <span>
             <strong>{{ item.label }}</strong>
             <small v-if="item.hint">{{ item.hint }}</small>
@@ -73,24 +72,39 @@ onBeforeUnmount(() => {
 .context-menu {
   position: fixed;
   z-index: var(--lb-z-popover);
-  width: 224px;
-  padding: 6px;
+  width: 252px;
+  max-height: min(520px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 8px 8px 0;
   border: 1px solid var(--lb-glass-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-glass-bg);
-  -webkit-backdrop-filter: var(--lb-glass-blur);
-  backdrop-filter: var(--lb-glass-blur);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: blur(18px) saturate(1.08);
   box-shadow: var(--lb-shadow-popover);
   animation: context-in var(--lb-motion-fast);
   contain: layout;
   will-change: opacity, transform;
 }
 
+.context-menu::after {
+  content: "";
+  position: sticky;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  display: block;
+  margin: 0 -8px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
+}
+
 .context-item {
   width: 100%;
   min-height: 36px;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
@@ -100,6 +114,11 @@ onBeforeUnmount(() => {
   color: var(--lb-text);
   text-align: left;
   cursor: pointer;
+}
+
+.context-icon-placeholder {
+  width: 18px;
+  height: 18px;
 }
 
 .context-item:hover {

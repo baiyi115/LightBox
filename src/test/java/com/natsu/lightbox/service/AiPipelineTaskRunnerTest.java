@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ class AiPipelineTaskRunnerTest {
         lenient().when(aiRateLimiter.acquire(anyLong())).thenReturn(true);
 
         AiProperties aiProperties = new AiProperties();
+        aiProperties.getPipeline().setRetryBackoff(Duration.ofMillis(1));
         runner = new AiPipelineTaskRunner(redisTemplate, aiRateLimiter, aiProperties);
     }
 
@@ -87,6 +89,19 @@ class AiPipelineTaskRunnerTest {
         });
 
         assertThat(attempts.get()).isEqualTo(3);
+        verify(listOps).leftPush(anyString(), anyString());
+        verify(listOps).trim(anyString(), anyLong(), anyLong());
+    }
+
+    @Test
+    void shouldNotRunWorkWhenRateLimitTokenUnavailable() {
+        when(redisTemplate.hasKey(anyString())).thenReturn(false);
+        when(aiRateLimiter.acquire(anyLong())).thenReturn(false);
+        AtomicInteger attempts = new AtomicInteger();
+
+        runner.run("summary", 1L, "fp", attempts::incrementAndGet);
+
+        assertThat(attempts.get()).isEqualTo(0);
         verify(listOps).leftPush(anyString(), anyString());
         verify(listOps).trim(anyString(), anyLong(), anyLong());
     }

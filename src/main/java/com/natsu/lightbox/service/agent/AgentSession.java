@@ -3,10 +3,6 @@ package com.natsu.lightbox.service.agent;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Conversation session stored in Redis as JSON.
- * TTL: 30 minutes.
- */
 public class AgentSession {
     private String sessionId;
     private List<AgentMessage> messages = new ArrayList<>();

@@ -12,10 +12,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.stereotype.Service;
 
-/**
- * Generates embeddings for note chunks and stores them in Elasticsearch
- * for dense (semantic) retrieval.
- */
 @Slf4j
 @Service
 public class EmbeddingService {
@@ -38,9 +34,6 @@ public class EmbeddingService {
         this.aiTaskExecutor = aiTaskExecutor;
     }
 
-    /**
-     * Generate embeddings for all chunks of a note and store them in ES.
-     */
     public void embedAndStore(NoteEntity noteEntity) {
         if (noteEntity == null || !aiProperties.isEnabled()) {
             return;
@@ -52,7 +45,6 @@ public class EmbeddingService {
                 return;
             }
 
-            // Delete existing chunks for this note
             deleteChunks(noteEntity.getId(), noteEntity.getUserId());
 
             List<NoteChunkDocument> documents = new ArrayList<>();
@@ -80,22 +72,8 @@ public class EmbeddingService {
         }
     }
 
-    /**
-     * Schedule async embedding after note save.
-     */
-    public void embedAndStoreAsync(NoteEntity noteEntity) {
-        if (noteEntity == null || !aiProperties.isEnabled()) {
-            return;
-        }
-        aiTaskExecutor.execute(() -> embedAndStore(noteEntity));
-    }
-
-    /**
-     * Delete all chunk documents for a note.
-     */
     public void deleteChunks(Long noteId, Long userId) {
         try {
-            // Search for matching chunks first, then delete by ID
             org.springframework.data.elasticsearch.client.elc.NativeQuery deleteQuery =
                 new org.springframework.data.elasticsearch.client.elc.NativeQueryBuilder()
                     .withQuery(q -> q.bool(b -> b
@@ -116,13 +94,6 @@ public class EmbeddingService {
         return userId + "_" + noteId + "_" + chunkIndex;
     }
 
-    private static String buildChunkIdPrefix(Long noteId, Long userId) {
-        return userId + "_" + noteId + "_";
-    }
-
-    /**
-     * Embed a query text and return the vector.
-     */
     public float[] embedQuery(String query) {
         if (!aiProperties.isEnabled()) {
             return new float[0];

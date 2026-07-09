@@ -19,7 +19,6 @@ async function restore(note: NoteSummary) {
     await workspace.openNote(note.id)
     ElMessage.success('已恢复笔记')
   } catch {
-    // http.ts 已统一提示错误，这里只阻止 Vue 事件处理器抛未处理异常。
   }
 }
 
@@ -35,7 +34,6 @@ async function purge(note: NoteSummary) {
     await workspace.purgeFromTrash(note.id)
     ElMessage.success('已彻底删除')
   } catch {
-    // http.ts 已统一提示错误，这里只阻止 Vue 事件处理器抛未处理异常。
   }
 }
 
@@ -230,4 +228,3 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
   color: var(--lb-danger);
 }
 </style>
-

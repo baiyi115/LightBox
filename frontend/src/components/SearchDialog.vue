@@ -22,7 +22,6 @@ const loading = ref(false)
 const searchResults = ref<NoteSearchItem[]>([])
 const searched = ref(false)
 
-// AI chat state
 interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -132,17 +131,6 @@ function escapeHtml(value: string) {
   })
 }
 
-function getUserId(): number | undefined {
-  try {
-    const token = localStorage.getItem('lightbox_token')
-    if (!token) return undefined
-    const payload = JSON.parse(atob(token.split('.')[1]))
-    return payload.userId
-  } catch {
-    return undefined
-  }
-}
-
 function scrollChatToBottom() {
   nextTick(() => {
     if (chatBodyRef.value) {
@@ -162,20 +150,16 @@ function stepLabel(step: StepEntry): string {
 
 function stepIcon(step: StepEntry): string {
   switch (step.type) {
-    case 'thinking': return '🤔'
-    case 'tool_call': return '🔧'
-    case 'tool_result': return '✅'
+    case 'thinking': return '思'
+    case 'tool_call': return '调'
+    case 'tool_result': return '返'
     default: return '•'
   }
 }
 
 async function runAgentChat(query: string) {
-  const userId = getUserId()
-  if (!userId) {
-    chatError.value = '未登录，无法使用 AI 助手'
-    return
-  }
-
+  loading.value = true
+  chatError.value = ''
   chatMessages.value.push({
     id: crypto.randomUUID(),
     role: 'user',
@@ -192,69 +176,76 @@ async function runAgentChat(query: string) {
 
   scrollChatToBottom()
 
-  const sid = await streamAgentChat(userId, query, sessionId.value, (event: AgentEvent) => {
-    switch (event.type) {
-      case 'thinking': {
-        const step: StepEntry = {
-          id: 'thinking_' + Date.now(),
-          type: 'thinking',
-          data: event.data,
+  try {
+    const sid = await streamAgentChat(query, sessionId.value, (event: AgentEvent) => {
+      switch (event.type) {
+        case 'thinking': {
+          const step: StepEntry = {
+            id: 'thinking_' + Date.now(),
+            type: 'thinking',
+            data: event.data,
+          }
+          chatSteps.value.push(step)
+          scrollChatToBottom()
+          break
         }
-        chatSteps.value.push(step)
-        scrollChatToBottom()
-        break
-      }
-      case 'tool_call': {
-        const stepId = 'tc_' + Date.now()
-        const step: StepEntry = {
-          id: stepId,
-          type: 'tool_call',
-          name: event.name || '',
-          data: event.data,
-        }
-        chatSteps.value.push(step)
-        chatStepMap.value[stepId] = step
-        scrollChatToBottom()
-        break
-      }
-      case 'tool_result': {
-        const tcStep = Object.values(chatStepMap.value).find(
-          (s) => s.type === 'tool_call' && s.name === event.name && !s.data.includes('result'),
-        )
-        if (tcStep) {
-          tcStep.data = event.data
-          tcStep.type = 'tool_result'
-        } else {
-          chatSteps.value.push({
-            id: 'tr_' + Date.now(),
-            type: 'tool_result',
+        case 'tool_call': {
+          const stepId = 'tc_' + Date.now()
+          const step: StepEntry = {
+            id: stepId,
+            type: 'tool_call',
             name: event.name || '',
             data: event.data,
-          })
+          }
+          chatSteps.value.push(step)
+          chatStepMap.value[stepId] = step
+          scrollChatToBottom()
+          break
         }
-        scrollChatToBottom()
-        break
+        case 'tool_result': {
+          const tcStep = Object.values(chatStepMap.value).find(
+            (s) => s.type === 'tool_call' && s.name === event.name && !s.data.includes('result'),
+          )
+          if (tcStep) {
+            tcStep.data = event.data
+            tcStep.type = 'tool_result'
+          } else {
+            chatSteps.value.push({
+              id: 'tr_' + Date.now(),
+              type: 'tool_result',
+              name: event.name || '',
+              data: event.data,
+            })
+          }
+          scrollChatToBottom()
+          break
+        }
+        case 'answer': {
+          assistantMsg.content = event.data
+          assistantMsg.streaming = false
+          scrollChatToBottom()
+          break
+        }
+        case 'session_id': {
+          sessionId.value = event.data
+          break
+        }
+        case 'error': {
+          assistantMsg.streaming = false
+          chatError.value = event.data
+          break
+        }
       }
-      case 'answer': {
-        assistantMsg.content = event.data
-        assistantMsg.streaming = false
-        scrollChatToBottom()
-        break
-      }
-      case 'session_id': {
-        sessionId.value = event.data
-        break
-      }
-      case 'error': {
-        assistantMsg.streaming = false
-        chatError.value = event.data
-        break
-      }
-    }
-  })
+    })
 
-  if (sessionId.value === null) {
-    sessionId.value = sid
+    if (sessionId.value === null) {
+      sessionId.value = sid
+    }
+  } catch {
+    assistantMsg.streaming = false
+    chatError.value = 'AI 助手暂时不可用'
+  } finally {
+    loading.value = false
   }
 }
 </script>
@@ -262,7 +253,7 @@ async function runAgentChat(query: string) {
 <template>
   <Teleport to="body">
     <div v-if="visible" class="mask" @click.self="close" @keydown="onDialogKeydown">
-      <section class="dialog" role="dialog" aria-modal="true" aria-label="搜索和 AI 问答">
+      <section class="dialog" :class="{ 'dialog--agent': mode === 'ai' }" role="dialog" aria-modal="true" aria-label="搜索和 AI 问答">
         <div class="tabs">
           <button type="button" :class="{ active: mode === 'search' }" @click="switchMode('search')">
             <el-icon><Search /></el-icon>
@@ -278,7 +269,7 @@ async function runAgentChat(query: string) {
           </button>
         </div>
 
-        <div class="search-bar">
+        <div v-if="mode === 'search'" class="search-bar">
           <input
             ref="inputRef"
             v-model="keyword"
@@ -303,9 +294,12 @@ async function runAgentChat(query: string) {
           </template>
 
           <template v-else>
-            <div class="chat-container">
-              <div ref="chatBodyRef" class="chat-body">
-                <!-- Steps display -->
+            <div class="agent-shell">
+              <aside class="agent-rail" aria-label="Agent 执行过程">
+                <div class="agent-rail__head">
+                  <strong>Agent</strong>
+                  <small>{{ chatSteps.length ? '正在处理笔记上下文' : '等待指令' }}</small>
+                </div>
                 <div v-if="chatSteps.length" class="chat-steps">
                   <div
                     v-for="step in chatSteps"
@@ -320,8 +314,11 @@ async function runAgentChat(query: string) {
                     </span>
                   </div>
                 </div>
+                <p v-else class="agent-rail__empty">它会按步骤检索、读取并回答。</p>
+              </aside>
 
-                <!-- Messages -->
+              <div class="chat-container">
+              <div ref="chatBodyRef" class="chat-body">
                 <div
                   v-for="msg in chatMessages"
                   :key="msg.id"
@@ -338,23 +335,22 @@ async function runAgentChat(query: string) {
                   </div>
                 </div>
 
-                <!-- Error / Empty -->
                 <p v-if="chatError" class="error">{{ chatError }}</p>
-                <p v-if="!chatMessages.length && !chatError" class="hint">👋 我是你的笔记助手。问我任何关于笔记的问题，或者让我帮你创建、编辑笔记。</p>
+                <p v-if="!chatMessages.length && !chatError" class="hint">我是你的笔记助手。可以询问笔记内容，也可以让我帮你整理、创建或改写页面。</p>
               </div>
-            </div>
 
-            <!-- Input bar -->
-            <div class="chat-input-bar">
-              <input
-                ref="inputRef"
-                v-model="keyword"
-                placeholder="输入问题，例如：帮我总结 Java 相关的笔记"
-                @keyup.enter="run"
-              />
-              <button type="button" class="run" :disabled="loading" @click="run">
-                {{ loading ? '…' : '发送' }}
-              </button>
+              <div class="chat-input-bar">
+                <input
+                  ref="inputRef"
+                  v-model="keyword"
+                  placeholder=""
+                  @keyup.enter="run"
+                />
+                <button type="button" class="run" :disabled="loading" @click="run">
+                  {{ loading ? '…' : '发送' }}
+                </button>
+              </div>
+              </div>
             </div>
           </template>
         </div>
@@ -392,6 +388,11 @@ async function runAgentChat(query: string) {
   animation: dialog-in var(--lb-motion-pop);
   contain: layout;
   will-change: opacity, transform;
+}
+
+.dialog--agent {
+  width: min(860px, 94vw);
+  max-height: 76vh;
 }
 .tabs {
   display: flex;
@@ -467,6 +468,12 @@ async function runAgentChat(query: string) {
   overflow-y: auto;
   padding: 0 14px 16px;
 }
+
+.dialog--agent .body {
+  min-height: 420px;
+  display: flex;
+  padding: 12px 14px 14px;
+}
 .results {
   list-style: none;
   margin: 0;
@@ -509,55 +516,6 @@ async function runAgentChat(query: string) {
 .error {
   color: var(--lb-danger);
 }
-.ai-answer {
-  padding: 8px 4px;
-}
-.answer-text {
-  font-size: 15px;
-  line-height: 1.7;
-  color: var(--lb-text-strong);
-  white-space: pre-wrap;
-  margin-bottom: 16px;
-}
-.refs-title {
-  font-size: 12px;
-  color: var(--lb-text-muted);
-  margin-bottom: 8px;
-}
-.ref-item {
-  display: flex;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--lb-radius-md);
-  cursor: pointer;
-}
-.ref-item:hover {
-  background: var(--lb-surface-hover);
-}
-.ref-index {
-  color: var(--lb-accent);
-  font-size: 13px;
-  flex-shrink: 0;
-}
-.ref-note {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ref-note-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--lb-text-strong);
-}
-.ref-note-excerpt {
-  font-size: 12px;
-  color: var(--lb-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -569,33 +527,72 @@ async function runAgentChat(query: string) {
   }
 }
 
-/* ---- Agent Chat UI ---- */
+.agent-shell {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.agent-rail {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.agent-rail__head strong,
+.agent-rail__head small {
+  display: block;
+}
+
+.agent-rail__head strong {
+  color: var(--lb-text-strong);
+  font-size: 14px;
+}
+
+.agent-rail__head small,
+.agent-rail__empty {
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-rail__empty {
+  margin: 14px 0 0;
+}
+
 .chat-container {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: rgba(255, 255, 255, 0.62);
 }
 .chat-body {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 14px 0;
+  padding: 14px;
   min-height: 100px;
-  max-height: 360px;
 }
 .chat-steps {
-  margin-bottom: 10px;
-  display: flex;
-  flex-wrap: wrap;
+  margin-top: 12px;
+  display: grid;
   gap: 6px;
 }
 .step-item {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 20px;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--lb-radius-sm);
   font-size: 12px;
   background: var(--lb-surface);
   color: var(--lb-text-muted);
@@ -617,9 +614,10 @@ async function runAgentChat(query: string) {
   border-color: transparent;
 }
 .step-icon { font-size: 14px; flex-shrink: 0; }
-.step-label { font-weight: 600; white-space: nowrap; }
+.step-label { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-detail {
-  max-width: 180px;
+  grid-column: 2;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -664,7 +662,7 @@ async function runAgentChat(query: string) {
 .chat-input-bar {
   display: flex;
   gap: 8px;
-  padding: 8px 14px 14px;
+  padding: 10px;
   border-top: 1px solid var(--lb-border);
   flex-shrink: 0;
 }
@@ -697,5 +695,15 @@ async function runAgentChat(query: string) {
 
 @keyframes blink {
   50% { opacity: 0; }
+}
+
+@media (max-width: 760px) {
+  .agent-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .agent-rail {
+    max-height: 150px;
+  }
 }
 </style>

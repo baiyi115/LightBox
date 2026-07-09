@@ -73,7 +73,6 @@ async function saveEdit(tag: TagResponse) {
     await workspace.loadNotes(false, { activate: false })
     ElMessage.success('标签已更新')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     busy.value = false
   }
@@ -89,7 +88,6 @@ async function createNewTag() {
     await workspace.loadTags()
     ElMessage.success('标签已创建')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     busy.value = false
   }
@@ -116,7 +114,6 @@ async function removeSelectedTags() {
     ])
     ElMessage.success('标签已删除')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     busy.value = false
   }
@@ -136,7 +133,6 @@ async function cleanUnusedTags() {
     await workspace.loadTags()
     ElMessage.success(count ? `已清理 ${count} 个标签` : '没有需要清理的标签')
   } catch {
-    // http.ts already reports API failures.
   } finally {
     busy.value = false
   }
@@ -465,4 +461,3 @@ async function cleanUnusedTags() {
   }
 }
 </style>
-
