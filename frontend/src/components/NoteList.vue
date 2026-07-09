@@ -2,10 +2,9 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
+import { Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
 import { pinNote } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
-import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
@@ -75,32 +74,6 @@ async function togglePin(note: NoteSummary) {
   await workspace.loadNotes(false, { activate: false })
 }
 
-function openContextMenu(note: NoteSummary, event: MouseEvent) {
-  showContextMenu(event, [
-    {
-      id: 'open',
-      label: '打开页面',
-      hint: note.title || '未命名笔记',
-      icon: Document,
-      action: () => workspace.openNote(note.id),
-    },
-    {
-      id: 'pin',
-      label: note.pinned ? '取消置顶' : '置顶',
-      icon: note.pinned ? Star : StarFilled,
-      action: () => togglePin(note),
-    },
-    { id: 'sep-delete', separator: true },
-    {
-      id: 'trash',
-      label: '移入回收站',
-      icon: Delete,
-      danger: true,
-      action: () => moveToTrash(note),
-    },
-  ])
-}
-
 function openNote(noteId: number) {
   runAsyncAction(() => workspace.openNote(noteId), '笔记打开失败')
 }
@@ -130,7 +103,6 @@ function openNote(noteId: number) {
         class="note-card"
         :class="{ 'note-card--active': note.id === activeNoteId }"
         @click="openNote(note.id)"
-        @contextmenu="openContextMenu(note, $event)"
       >
         <div class="note-card__head">
           <el-icon class="note-card__doc"><Document /></el-icon>

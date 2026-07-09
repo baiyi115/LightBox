@@ -3,7 +3,7 @@ package com.natsu.lightbox.service.agent;
 public record AgentEvent(
     String type,
     String name,
-    String data     // event payload
+    String data
 ) {
     public static AgentEvent thinking(String message) {
         return new AgentEvent("thinking", null, message);

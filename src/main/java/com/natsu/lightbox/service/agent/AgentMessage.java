@@ -3,7 +3,7 @@ package com.natsu.lightbox.service.agent;
 import java.util.List;
 
 public class AgentMessage {
-    private String role; // "user", "assistant", "tool"
+    private String role;
     private String content;
     private String toolCallId;
     private String toolCallName;

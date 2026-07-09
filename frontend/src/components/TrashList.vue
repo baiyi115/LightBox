@@ -3,7 +3,6 @@ import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Close, Delete, RefreshLeft } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
-import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
@@ -36,24 +35,6 @@ function purge(note: NoteSummary) {
   }, '彻底删除失败')
 }
 
-function openContextMenu(note: NoteSummary, event: MouseEvent) {
-  showContextMenu(event, [
-    {
-      id: 'restore',
-      label: '恢复页面',
-      icon: RefreshLeft,
-      action: () => restore(note),
-    },
-    {
-      id: 'purge',
-      label: '彻底删除',
-      icon: Delete,
-      danger: true,
-      action: () => purge(note),
-    },
-  ])
-}
-
 </script>
 
 <template>
@@ -73,7 +54,7 @@ function openContextMenu(note: NoteSummary, event: MouseEvent) {
         <strong>回收站为空</strong>
         <p>删除的页面会暂时保存在这里。</p>
       </div>
-      <article v-for="note in trashNotes" :key="note.id" class="trash-card" @contextmenu="openContextMenu(note, $event)">
+      <article v-for="note in trashNotes" :key="note.id" class="trash-card">
         <div class="trash-card__main">
           <h3>{{ note.title || '未命名笔记' }}</h3>
           <p>删除于 {{ formatDate(note.deletedAt) }}</p>

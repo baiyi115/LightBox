@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { UserProfile } from '@/types/api'
 import { authApi } from '@/api/auth'
-import { getToken as readToken, setToken as writeToken, clearToken } from '@/api/http'
+import { AUTH_EXPIRED_EVENT, getToken as readToken, setToken as writeToken, clearToken } from '@/api/http'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string>(readToken() ?? '')
@@ -13,11 +13,17 @@ export const useAuthStore = defineStore('auth', () => {
     writeToken(value)
   }
 
-  function clear() {
+  function resetState() {
     token.value = ''
     user.value = null
+  }
+
+  function clear() {
+    resetState()
     clearToken()
   }
+
+  window.addEventListener(AUTH_EXPIRED_EVENT, resetState)
 
   async function login(username: string, password: string) {
     const data = await authApi.login({ username, password })

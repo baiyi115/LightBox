@@ -5,7 +5,6 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
 import { pinNote } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
-import { showContextMenu } from '@/composables/useContextMenu'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
@@ -79,32 +78,6 @@ function moveToTrash(note: NoteSummary, event?: Event) {
   }, '移入回收站失败')
 }
 
-function openContextMenu(note: NoteSummary, event: MouseEvent) {
-  showContextMenu(event, [
-    {
-      id: 'open',
-      label: '打开页面',
-      hint: note.title || '未命名笔记',
-      icon: Document,
-      action: () => openNote(note.id),
-    },
-    {
-      id: 'pin',
-      label: note.pinned ? '取消置顶' : '置顶',
-      icon: note.pinned ? Star : StarFilled,
-      action: () => togglePin(note),
-    },
-    { id: 'sep-delete', separator: true },
-    {
-      id: 'trash',
-      label: '移入回收站',
-      icon: Delete,
-      danger: true,
-      action: () => moveToTrash(note),
-    },
-  ])
-}
-
 function formatDate(value: string) {
   return value ? value.replace('T', ' ').slice(0, 16) : ''
 }
@@ -133,7 +106,6 @@ function formatDate(value: string) {
         class="switcher-row"
         :class="{ 'switcher-row--active': note.id === activeNoteId }"
         @click="openNote(note.id)"
-        @contextmenu="openContextMenu(note, $event)"
       >
         <el-icon class="switcher-row__icon"><Document /></el-icon>
         <div class="switcher-row__main">

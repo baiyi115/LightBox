@@ -4,7 +4,9 @@ import type { ApiResponse } from '@/types/api'
 import { markHandledError } from '@/utils/handledError'
 
 const TOKEN_KEY = 'lightbox_token'
+export const AUTH_EXPIRED_EVENT = 'lightbox:auth-expired'
 let authExpiredNotified = false
+let authExpiredRedirect: (() => unknown) | null = null
 
 function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
   const fallback = '/api'
@@ -31,6 +33,20 @@ export function setToken(token: string): void {
 
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
+}
+
+export function setAuthExpiredRedirect(handler: () => unknown): void {
+  authExpiredRedirect = handler
+}
+
+export function expireAuthSession(): void {
+  clearToken()
+  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+  if (!location.pathname.startsWith('/login') && !authExpiredNotified) {
+    authExpiredNotified = true
+    ElMessage.error('登录已过期，请重新登录')
+    void Promise.resolve(authExpiredRedirect?.()).catch(() => undefined)
+  }
 }
 
 const instance: AxiosInstance = axios.create({
@@ -62,12 +78,7 @@ instance.interceptors.response.use(
     const status = error.response?.status
     const message = error.response?.data?.message
     if (status === 401) {
-      clearToken()
-      if (!location.pathname.startsWith('/login') && !authExpiredNotified) {
-        authExpiredNotified = true
-        ElMessage.error('登录已过期，请重新登录')
-        import('@/router').then((m) => void m.default.replace({ name: 'login' }).catch(() => undefined))
-      }
+      expireAuthSession()
     } else if (status === 503) {
       ElMessage.error(message || '搜索服务不可用，请确认 Elasticsearch 已启动')
     } else {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowDown, ArrowRight, Document, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
 import type { NoteTreeNode } from '@/types/api'
 
 defineOptions({ name: 'PageTreeItem' })
@@ -33,7 +33,6 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
       tabindex="0"
       @click="emit('select', node.id)"
       @keydown.enter="emit('select', node.id)"
-      @contextmenu="emit('context', node, $event)"
     >
       <button
         v-if="hasChildren"
@@ -59,6 +58,15 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
       >
         <el-icon><Plus /></el-icon>
       </button>
+      <button
+        class="page-row__menu"
+        type="button"
+        aria-label="页面选项"
+        title="页面选项"
+        @click.stop="emit('context', node, $event)"
+      >
+        <el-icon><MoreFilled /></el-icon>
+      </button>
     </div>
 
     <div v-if="expanded">
@@ -81,7 +89,7 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
 <style scoped>
 .page-row {
   display: grid;
-  grid-template-columns: 16px 18px minmax(0, 1fr) 26px;
+  grid-template-columns: 16px 18px minmax(0, 1fr) 26px 26px;
   align-items: center;
   gap: 5px;
   min-height: 31px;
@@ -105,7 +113,8 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
 }
 
 .page-row__toggle,
-.page-row__action {
+.page-row__action,
+.page-row__menu {
   width: 26px;
   height: 26px;
   display: inline-flex;
@@ -128,7 +137,8 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
   opacity: 0;
 }
 
-.page-row__action {
+.page-row__action,
+.page-row__menu {
   opacity: 0;
   transition:
     opacity 0.15s ease,
@@ -137,12 +147,16 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
 }
 
 .page-row:hover .page-row__action,
-.page-row__action:focus-visible {
+.page-row:hover .page-row__menu,
+.page-row__action:focus-visible,
+.page-row__menu:focus-visible,
+.page-row--active .page-row__menu {
   opacity: 1;
 }
 
 .page-row__toggle:hover,
-.page-row__action:hover {
+.page-row__action:hover,
+.page-row__menu:hover {
   background: var(--lb-surface-pressed);
   color: var(--lb-text);
 }

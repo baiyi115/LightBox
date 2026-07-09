@@ -1,4 +1,4 @@
-import { getToken, request } from './http'
+import { expireAuthSession, getToken, request } from './http'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -52,6 +52,9 @@ export async function streamAgentChat(
   })
 
   if (!res.ok) {
+    if (res.status === 401) {
+      expireAuthSession()
+    }
     const err = await res.text().catch(() => 'Unknown error')
     throw new Error(`Agent chat failed: ${res.status} ${err}`)
   }
@@ -111,6 +114,9 @@ export async function operateAiText(
   })
 
   if (!res.ok) {
+    if (res.status === 401) {
+      expireAuthSession()
+    }
     throw new Error(`AI operation failed: ${res.status}`)
   }
 
