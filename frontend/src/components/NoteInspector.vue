@@ -436,23 +436,20 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .note-inspector {
   width: 100%;
   height: 100%;
-  border: 1px solid var(--lb-border-light);
-  border-radius: 22px;
-  background: var(--lb-floating-panel-bg);
-  -webkit-backdrop-filter: var(--lb-floating-panel-blur);
-  backdrop-filter: var(--lb-floating-panel-blur);
-  box-shadow: var(--lb-floating-panel-shadow);
+  border: 0;
+  border-radius: 0;
+  background: var(--lb-surface);
   overflow: hidden;
   contain: layout;
 }
 
 .panel-header {
-  height: 64px;
+  height: var(--lb-panel-header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  padding: 0 14px;
+  border-bottom: 1px solid var(--lb-border-light);
 }
 
 .panel-header h2 {
@@ -469,19 +466,27 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .panel-body {
-  height: calc(100% - 64px);
+  height: calc(100% - var(--lb-panel-header-height));
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px 14px;
 }
 
 .icon-action {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
+  font-size: 15px;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .icon-action:hover {
@@ -489,8 +494,12 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   color: var(--lb-text-strong);
 }
 
+.icon-action:active {
+  transform: scale(0.94);
+}
+
 .property-section + .property-section {
-  margin-top: 24px;
+  margin-top: 20px;
 }
 
 .property-section h3 {
@@ -504,7 +513,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .property-section--share {
-  border-radius: 14px;
+  border-radius: 6px;
   transition:
     background-color 0.18s ease,
     box-shadow 0.18s ease;
@@ -517,14 +526,14 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 
 .property-row {
   width: 100%;
-  min-height: 38px;
+  min-height: 34px;
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   text-align: left;
 }
@@ -552,11 +561,17 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .property-label {
   color: var(--lb-text-muted);
+}
+
+.property-label .el-icon,
+.property-value .el-icon,
+.property-section h3 .el-icon {
+  font-size: 15px;
 }
 
 .property-value {
@@ -578,7 +593,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   margin: 4px 0 8px;
   padding: 6px;
   border: 1px solid rgba(15, 23, 42, 0.06);
-  border-radius: 12px;
+  border-radius: 10px;
   background: #fbfbfa;
 }
 
@@ -641,9 +656,9 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .tag-picker-actions button {
-  min-height: 30px;
+  min-height: 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--lb-text-muted);
   padding: 0 8px;
@@ -668,10 +683,10 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 
 .share-box {
   min-height: 64px;
-  padding: 12px;
-  border-radius: var(--lb-radius-lg);
-  background: #fbfbfa;
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  padding: 4px 0 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
 }
 
 .share-setting-row {
@@ -719,13 +734,13 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .share-toggle {
-  min-width: 56px;
-  height: 28px;
+  min-width: 48px;
+  height: 24px;
   border: 0;
   border-radius: 999px;
   background: var(--lb-surface-hover);
   color: var(--lb-text-muted);
-  padding: 0 10px;
+  padding: 0 8px;
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
@@ -745,11 +760,11 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 
 .share-url {
   max-width: 100%;
-  min-height: 30px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--lb-text-strong);
   padding: 0;
@@ -770,16 +785,30 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 
 .share-actions button,
 .history-entry {
-  min-height: 32px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 9px;
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.share-actions button .el-icon {
+  font-size: 14px;
+}
+
+.share-actions button:active,
+.share-danger .danger:active {
+  transform: scale(0.97);
 }
 
 .share-danger {
@@ -793,13 +822,17 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .share-danger .danger {
-  min-height: 30px;
+  min-height: 28px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 9px;
   background: transparent;
   color: var(--lb-danger);
-  padding: 0 8px;
+  padding: 0 9px;
   cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .share-danger .danger:hover {
@@ -809,8 +842,8 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .history-entry {
   width: 100%;
   justify-content: space-between;
-  min-height: 54px;
-  padding: 10px 12px;
+  min-height: 48px;
+  padding: 8px 10px;
   text-align: left;
   background: transparent;
 }
@@ -834,6 +867,10 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .history-entry small {
   color: var(--lb-text-muted);
   font-size: 12px;
+}
+
+.history-entry > .el-icon {
+  font-size: 14px;
 }
 
 .inspector-empty {

@@ -18,6 +18,7 @@ import {
   listTrash,
   purgeNote as purgeNoteApi,
   restoreNote as restoreNoteApi,
+  updateNote as updateNoteApi,
 } from '@/api/note'
 import { getFolderTree } from '@/api/folder'
 import {
@@ -173,26 +174,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function openNote(noteId: number) {
     const requestSeq = ++noteRequestSeq
-    const switchingNote = activeNoteId.value !== noteId || activeNote.value?.id !== noteId
-    activeSurface.value = 'notes'
-    activeNoteId.value = noteId
-    activeShare.value = null
-    if (switchingNote) {
-      activeNote.value = null
-    }
     noteLoading.value = true
     try {
       const note = await getNoteDetail(noteId)
-      if (requestSeq === noteRequestSeq && activeNoteId.value === noteId) {
+      if (requestSeq === noteRequestSeq) {
+        activeSurface.value = 'notes'
+        activeNoteId.value = noteId
         activeNote.value = note
+        activeShare.value = null
         clearLoadError()
         void loadActiveShare(noteId).catch(() => undefined)
       }
     } catch (error) {
-      if (requestSeq === noteRequestSeq && activeNoteId.value === noteId) {
+      if (requestSeq === noteRequestSeq) {
         rememberLoadError(error, '笔记详情加载失败')
-        activeNote.value = null
       }
+      throw error
     } finally {
       if (requestSeq === noteRequestSeq) {
         noteLoading.value = false
@@ -307,6 +304,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function createChildNote(parentId: number) {
     return createNote({ parentId })
+  }
+
+  async function renameNote(noteId: number, nextTitle: string) {
+    const title = nextTitle.trim()
+    if (!title) return
+    const source = activeNote.value?.id === noteId
+      ? activeNote.value
+      : await getNoteDetail(noteId)
+    const saved = await updateNoteApi(noteId, {
+      title,
+      contentMd: source.contentMd || '',
+      folderId: source.folderId ?? null,
+      parentId: source.parentId ?? null,
+      sortOrder: source.sortOrder ?? 0,
+      pinned: source.pinned ?? false,
+      tagIds: (source.tags || []).map((tag) => tag.id),
+    })
+    touchNoteSummary(noteId, saved.title, saved.updatedAt, saved)
   }
 
   async function moveNoteToTrash(noteId: number) {
@@ -456,6 +471,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     disableActiveShare,
     createNote,
     createChildNote,
+    renameNote,
     moveNoteToTrash,
     restoreFromTrash,
     purgeFromTrash,
@@ -463,5 +479,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     selectFolder,
     selectTag,
     showAllNotes,
+    clearLoadError,
   }
 })

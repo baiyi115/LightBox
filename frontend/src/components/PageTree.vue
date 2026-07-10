@@ -2,9 +2,9 @@
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Delete, Document, Plus } from '@element-plus/icons-vue'
-import { confirmAction } from '@/composables/useConfirm'
+import { Delete, Document, EditPen, Plus } from '@element-plus/icons-vue'
 import { showContextMenu } from '@/composables/useContextMenu'
+import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
@@ -13,17 +13,43 @@ import PageTreeItem from './PageTreeItem.vue'
 const workspace = useWorkspaceStore()
 const { noteTree, activeNoteId, treeLoading } = storeToRefs(workspace)
 
-const expandedIds = ref<Set<number>>(new Set())
+const EXPANDED_KEY = 'lightbox_page_tree_expanded'
+const expandedIds = ref<Set<number>>(readExpandedIds())
+const renamingId = ref<number | null>(null)
+const renameDraft = ref('')
 
 watch(
-  noteTree,
-  (nodes) => {
-    const next = new Set(expandedIds.value)
-    nodes.forEach((node) => next.add(node.id))
-    expandedIds.value = next
+  [noteTree, activeNoteId],
+  ([nodes, noteId]) => {
+    if (noteId == null) return
+    const ancestors = findAncestors(nodes, noteId)
+    if (!ancestors.length) return
+    expandedIds.value = new Set([...expandedIds.value, ...ancestors])
   },
-  { immediate: true },
+  { immediate: true, deep: true },
 )
+
+watch(expandedIds, (value) => {
+  localStorage.setItem(EXPANDED_KEY, JSON.stringify([...value]))
+})
+
+function readExpandedIds() {
+  try {
+    const value = JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]')
+    return new Set<number>(Array.isArray(value) ? value.filter(Number.isFinite) : [])
+  } catch {
+    return new Set<number>()
+  }
+}
+
+function findAncestors(nodes: NoteTreeNode[], noteId: number, parents: number[] = []): number[] {
+  for (const node of nodes) {
+    if (node.id === noteId) return parents
+    const found = findAncestors(node.children, noteId, [...parents, node.id])
+    if (found.length) return found
+  }
+  return []
+}
 
 function toggle(noteId: number) {
   const next = new Set(expandedIds.value)
@@ -51,15 +77,11 @@ function createChildPage(parentId: number) {
 }
 
 async function moveToTrash(node: NoteTreeNode) {
-  const confirmed = await confirmAction({
-    title: '移入回收站',
-    message: `确定将「${node.title || '未命名笔记'}」移入回收站吗？`,
-    confirmText: '移入回收站',
-    tone: 'danger',
-  })
-  if (!confirmed) return
   await workspace.moveNoteToTrash(node.id)
-  ElMessage.success('已移入回收站')
+  showUndoToast({
+    message: `“${node.title || '未命名笔记'}”已移入回收站`,
+    undo: () => workspace.restoreFromTrash(node.id),
+  })
 }
 
 function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
@@ -70,6 +92,12 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
       hint: node.title || '未命名笔记',
       icon: Document,
       action: () => workspace.selectNote(node.id),
+    },
+    {
+      id: 'rename',
+      label: '重命名',
+      icon: EditPen,
+      action: () => startRename(node),
     },
     {
       id: 'child',
@@ -88,6 +116,33 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
   ])
 }
 
+function startRename(node: NoteTreeNode) {
+  renamingId.value = node.id
+  renameDraft.value = node.title || '未命名笔记'
+}
+
+function updateRenameDraft(value: string) {
+  renameDraft.value = value
+}
+
+function cancelRename() {
+  renamingId.value = null
+  renameDraft.value = ''
+}
+
+function confirmRename(noteId: number) {
+  const title = renameDraft.value.trim()
+  if (!title) {
+    cancelRename()
+    return
+  }
+  runAsyncAction(async () => {
+    await workspace.renameNote(noteId, title)
+    cancelRename()
+    ElMessage.success('页面已重命名')
+  }, '页面重命名失败')
+}
+
 function selectPage(noteId: number) {
   runAsyncAction(() => workspace.selectNote(noteId), '页面打开失败')
 }
@@ -102,7 +157,7 @@ function selectPage(noteId: number) {
       </button>
     </div>
 
-    <div v-loading="treeLoading" class="page-tree__body">
+    <div v-loading="treeLoading" class="page-tree__body" role="tree">
       <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty">
         还没有页面
       </div>
@@ -113,10 +168,15 @@ function selectPage(noteId: number) {
         :depth="0"
         :active-note-id="activeNoteId"
         :expanded-ids="expandedIds"
+        :renaming-id="renamingId"
+        :rename-draft="renameDraft"
         @select="selectPage"
         @create="createChildPage"
         @toggle="toggle"
         @context="openContextMenu"
+        @rename-input="updateRenameDraft"
+        @rename-confirm="confirmRename"
+        @rename-cancel="cancelRename"
       />
     </div>
   </section>

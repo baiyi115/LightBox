@@ -76,11 +76,9 @@ onBeforeUnmount(() => {
   max-height: min(520px, calc(100vh - 24px));
   overflow-y: auto;
   padding: 8px 8px 0;
-  border: 1px solid var(--lb-glass-border);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.94);
-  -webkit-backdrop-filter: blur(18px) saturate(1.08);
-  backdrop-filter: blur(18px) saturate(1.08);
+  border: 1px solid var(--lb-border-strong);
+  border-radius: 12px;
+  background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: context-in var(--lb-motion-fast);
   contain: layout;

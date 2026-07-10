@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
+const WorkspaceView = () => import('@/views/WorkspaceView.vue')
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -19,7 +21,12 @@ const router = createRouter({
     {
       path: '/',
       name: 'workspace',
-      component: () => import('@/views/WorkspaceView.vue'),
+      component: WorkspaceView,
+    },
+    {
+      path: '/notes/:noteId(\\d+)',
+      name: 'workspace-note',
+      component: WorkspaceView,
     },
     {
       path: '/:pathMatch(.*)*',
@@ -34,7 +41,8 @@ router.beforeEach((to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.name === 'login' && auth.isAuthenticated()) {
-    return { name: 'workspace' }
+    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : null
+    return redirect || { name: 'workspace' }
   }
   return true
 })

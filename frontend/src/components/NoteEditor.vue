@@ -21,9 +21,15 @@ import { uploadImage } from '@/api/file'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
+import { confirmAction } from '@/composables/useConfirm'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
 const AUTO_SAVE_DELAY_MS = 1200
+const DRAFT_SAVE_DELAY_MS = 2500
+const DRAFT_MAX_CONTENT_LENGTH = 500_000
+const DRAFT_MAX_COUNT = 8
+const DRAFT_INDEX_KEY = 'lightbox_note_draft_index'
+const DRAFT_KEY_PREFIX = 'lightbox_note_draft_'
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
 const SELECTION_TOOLBAR_WIDTH = 520
@@ -47,22 +53,53 @@ interface SlashCommandGroup {
 
 const workspace = useWorkspaceStore()
 const { activeNote, noteLoading } = storeToRefs(workspace)
+const emit = defineEmits<{
+  (e: 'save-status', status: SaveStatus): void
+}>()
+
+type SaveStatus = 'saved' | 'saving' | 'dirty' | 'error'
+type SelectionFormatCommand = 'bold' | 'italic' | 'strike' | 'inline-code' | 'quote'
+type EditorSelectionMode = 'none' | 'text' | 'table' | 'code-block'
+
+const emptySelectionFormats = (): Record<SelectionFormatCommand, boolean> => ({
+  bold: false,
+  italic: false,
+  strike: false,
+  'inline-code': false,
+  quote: false,
+})
+
+interface NoteDraft {
+  noteId: number
+  title: string
+  contentMd: string
+  updatedAt: string
+}
 
 const editorEl = ref<HTMLElement>()
 const detail = ref<NoteDetail | null>(null)
 const title = ref('')
 const saving = ref(false)
+const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
 const slashQuery = ref('')
 const selectedSlashIndex = ref(0)
 const slashMenuPosition = ref({ left: 0, top: 12 })
+const slashMenuMaxHeight = ref(SLASH_MENU_MAX_HEIGHT)
 const slashMenuEl = ref<HTMLElement>()
 const selectionToolbarVisible = ref(false)
 const selectionToolbarPosition = ref({ left: 0, top: 0 })
 const selectedTextForToolbar = ref('')
+const selectionFormats = ref(emptySelectionFormats())
+const selectionCanFormat = ref(false)
+const selectionInsideTable = ref(false)
 const tableToolbarVisible = ref(false)
 const tableToolbarPosition = ref({ left: 0, top: 0 })
 const activeTableCell = ref<HTMLElement | null>(null)
+const selectionMode = ref<EditorSelectionMode>('none')
+const hoveredBlock = ref<HTMLElement | null>(null)
+const selectedBlock = ref<HTMLElement | null>(null)
+const blockHandlePosition = ref({ left: 0, top: 0 })
 const imageInputEl = ref<HTMLInputElement>()
 
 let vditor: Vditor | null = null
@@ -72,6 +109,8 @@ let syncingState = false
 let pendingContent = ''
 let lastSavedFingerprint = ''
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let draftTimer: ReturnType<typeof setTimeout> | null = null
+let draftIdleHandle: number | null = null
 let inFlightSave: Promise<boolean> | null = null
 let queuedSave = false
 let editorEventsBound = false
@@ -83,6 +122,9 @@ let slashSelectionFrame: number | null = null
 let slashClampFrame: number | null = null
 let textActionRange: Range | null = null
 let selectionToolbarTimer: number | null = null
+const checkedDraftIds = new Set<number>()
+
+watch(saveStatus, (status) => emit('save-status', status), { immediate: true })
 
 const slashCommands = computed<SlashCommand[]>(() => [
   {
@@ -234,6 +276,7 @@ const filteredSlashCommands = computed(() => {
 const slashMenuStyle = computed(() => ({
   left: `${slashMenuPosition.value.left}px`,
   top: `${slashMenuPosition.value.top}px`,
+  maxHeight: `${slashMenuMaxHeight.value}px`,
 }))
 
 const selectionToolbarStyle = computed(() => ({
@@ -245,6 +288,15 @@ const tableToolbarStyle = computed(() => ({
   left: `${tableToolbarPosition.value.left}px`,
   top: `${tableToolbarPosition.value.top}px`,
 }))
+const activeTableRowIsHeader = computed(() => Boolean(activeTableCell.value?.closest('thead')))
+const blockHandleStyle = computed(() => ({
+  left: `${blockHandlePosition.value.left}px`,
+  top: `${blockHandlePosition.value.top}px`,
+}))
+const activeBlock = computed(() => selectedBlock.value ?? hoveredBlock.value)
+const blockHandleVisible = computed(() => Boolean(activeBlock.value) && selectionMode.value !== 'text')
+const blockHandleLabel = computed(() =>
+  getSelectableBlockType(activeBlock.value) === 'table' ? '选择整个表格区块' : '选择整个代码区块')
 
 const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
   const groups = new Map<string, SlashCommand[]>()
@@ -287,7 +339,7 @@ function initEditor() {
         return
       }
       pendingContent = value
-      updateSlashStateFromValue(value)
+      updateSlashStateFromValue()
       scheduleSave()
     },
     after: () => {
@@ -315,17 +367,8 @@ function setEditorValue(value: string) {
   }
 }
 
-function updateSlashStateFromValue(value: string) {
-  if (slashRange && slashVisible.value) {
-    return
-  }
-  const match = value.match(/(?:^|\n)\/([^\n/]*)$/)
-  slashVisible.value = Boolean(match)
-  slashQuery.value = match?.[1] ?? ''
-  slashRange = null
-  if (match) {
-    scheduleSlashSelectionUpdate()
-  }
+function updateSlashStateFromValue() {
+  scheduleSlashSelectionUpdate()
 }
 
 function bindEditorEvents() {
@@ -333,9 +376,12 @@ function bindEditorEvents() {
   editorEventTarget = editorEl.value
   editorEventTarget.addEventListener('keydown', onEditorKeydown)
   editorEventTarget.addEventListener('keyup', onEditorKeyup)
+  editorEventTarget.addEventListener('input', scheduleSlashSelectionUpdate)
+  editorEventTarget.addEventListener('compositionend', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('click', onEditorClick)
   document.addEventListener('selectionchange', onSelectionChange)
+  window.addEventListener('keydown', onBlockSelectionKeydown, true)
   editorEventsBound = true
 }
 
@@ -343,9 +389,12 @@ function unbindEditorEvents() {
   if (!editorEventTarget || !editorEventsBound) return
   editorEventTarget.removeEventListener('keydown', onEditorKeydown)
   editorEventTarget.removeEventListener('keyup', onEditorKeyup)
+  editorEventTarget.removeEventListener('input', scheduleSlashSelectionUpdate)
+  editorEventTarget.removeEventListener('compositionend', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('click', onEditorClick)
   document.removeEventListener('selectionchange', onSelectionChange)
+  window.removeEventListener('keydown', onBlockSelectionKeydown, true)
   cancelSlashSelectionUpdate()
   editorEventsBound = false
   editorEventTarget = null
@@ -353,6 +402,10 @@ function unbindEditorEvents() {
 
 function destroyEditor() {
   unbindEditorEvents()
+  hideSelectionToolbar()
+  hideTableToolbar()
+  clearBlockSelection()
+  hoveredBlock.value = null
   vditor?.destroy()
   vditor = null
   editorReady = false
@@ -363,22 +416,206 @@ function destroyEditor() {
   cancelSlashMenuClamp()
 }
 
+function getSelectableBlockType(block: HTMLElement | null) {
+  if (!block) return null
+  return block.tagName === 'TABLE' ? 'table' : 'code-block'
+}
+
+function findSelectableBlock(target: Element | null) {
+  const block = target?.closest(
+    'table, .vditor-ir__node[data-type="code-block"], .vditor-reset pre:not(.vditor-reset)',
+  )
+  return block instanceof HTMLElement && editorEl.value?.contains(block) ? block : null
+}
+
+function positionBlockHandle(block: HTMLElement, shell: HTMLElement) {
+  const blockRect = block.getBoundingClientRect()
+  const shellRect = shell.getBoundingClientRect()
+  blockHandlePosition.value = {
+    left: Math.max(0, blockRect.left - shellRect.left - 28),
+    top: Math.max(0, blockRect.top - shellRect.top + 4),
+  }
+}
+
+function onEditorShellPointerMove(event: PointerEvent) {
+  const target = event.target as Element | null
+  if (target?.closest('.block-handle') || selectedBlock.value || selectionMode.value === 'text') return
+  const block = findSelectableBlock(target)
+  hoveredBlock.value = block
+  if (block) positionBlockHandle(block, event.currentTarget as HTMLElement)
+}
+
+function onEditorShellPointerLeave() {
+  if (!selectedBlock.value) hoveredBlock.value = null
+}
+
+function clearBlockSelection() {
+  selectedBlock.value?.classList.remove('lb-block-selected')
+  selectedBlock.value = null
+  if (selectionMode.value === 'code-block') selectionMode.value = 'none'
+}
+
+function toggleBlockSelection() {
+  const block = activeBlock.value
+  if (!block) return
+  if (selectedBlock.value === block) {
+    clearBlockSelection()
+    hideTableToolbar()
+    return
+  }
+
+  hideSelectionToolbar()
+  hideTableToolbar()
+  clearBlockSelection()
+  window.getSelection()?.removeAllRanges()
+  selectedBlock.value = block
+  hoveredBlock.value = block
+  block.classList.add('lb-block-selected')
+
+  if (getSelectableBlockType(block) === 'table') {
+    const firstCell = block.querySelector<HTMLElement>('th, td')
+    if (firstCell) showTableToolbar(firstCell)
+    selectionMode.value = 'table'
+  } else {
+    selectionMode.value = 'code-block'
+  }
+}
+
+function getBlockMarkdown(block: HTMLElement) {
+  if (!vditor) return ''
+  const clone = block.cloneNode(true) as HTMLElement
+  clone.classList.remove('lb-block-selected')
+  const container = document.createElement('div')
+  container.appendChild(clone)
+  return vditor.vditor.lute.VditorIRDOM2Md(container.innerHTML).trimEnd()
+}
+
+async function copySelectedBlock() {
+  const block = selectedBlock.value
+  if (!block) return
+  const markdown = getBlockMarkdown(block)
+  if (!markdown) return
+  await copyText(markdown)
+  ElMessage.success('已复制整个区块')
+}
+
+function deleteSelectedBlock() {
+  const block = selectedBlock.value
+  if (!block || !vditor) return
+  hideTableToolbar()
+  clearBlockSelection()
+  hoveredBlock.value = null
+  block.remove()
+  vditor.vditor.undo?.addToUndoStack(vditor.vditor)
+  pendingContent = vditor.getValue()
+  scheduleSave()
+}
+
+function onBlockSelectionKeydown(event: KeyboardEvent) {
+  if (!selectedBlock.value) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    hideTableToolbar()
+    clearBlockSelection()
+    hoveredBlock.value = null
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+    event.preventDefault()
+    event.stopPropagation()
+    void copySelectedBlock()
+    return
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault()
+    event.stopPropagation()
+    deleteSelectedBlock()
+  }
+}
+
 function onEditorClick(event: MouseEvent) {
   const target = event.target as Element | null
-  const tableCell = target?.closest('td, th')
-  if (tableCell instanceof HTMLElement && editorEl.value?.contains(tableCell)) {
-    showTableToolbar(tableCell)
-  } else if (!target?.closest('.table-toolbar')) {
+  if (!target?.closest('.table-toolbar')) {
     hideTableToolbar()
   }
   const block = target?.closest('.vditor-ir__node[data-type="code-block"], .vditor-reset pre:not(.vditor-reset)')
   if (!(block instanceof HTMLElement)) return
   const rect = block.getBoundingClientRect()
-  const inCopyZone = event.clientY - rect.top <= 36 && rect.right - event.clientX <= 64
+  const inCopyZone = event.clientY - rect.top <= 30 && rect.right - event.clientX <= 64
   if (!inCopyZone) return
   const code = block.querySelector('code')?.textContent || block.textContent || ''
   if (!code.trim()) return
   void copyText(code).then(() => ElMessage.success('已复制代码'))
+}
+
+function getRangeBoundaryElement(range: Range, edge: 'start' | 'end') {
+  const container = edge === 'start' ? range.startContainer : range.endContainer
+  const offset = edge === 'start' ? range.startOffset : range.endOffset
+  let node: Node = container
+  if (container.nodeType === Node.ELEMENT_NODE && container.childNodes.length > 0) {
+    const childIndex = edge === 'end'
+      ? Math.min(Math.max(offset - 1, 0), container.childNodes.length - 1)
+      : Math.min(offset, container.childNodes.length - 1)
+    node = container.childNodes[childIndex] || container
+    while (node.childNodes.length > 0) {
+      node = edge === 'end' ? node.lastChild! : node.firstChild!
+    }
+  }
+  return node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
+}
+
+function closestInEditor(element: Element | null, selector: string) {
+  const match = element?.closest(selector) ?? null
+  return match && editorEl.value?.contains(match) ? match : null
+}
+
+function getSelectionFormatElement(range: Range, command: SelectionFormatCommand, edge: 'start' | 'end') {
+  const typeByCommand: Record<Exclude<SelectionFormatCommand, 'quote'>, string> = {
+    bold: 'strong',
+    italic: 'em',
+    strike: 's',
+    'inline-code': 'code',
+  }
+  const selector = command === 'quote' ? 'blockquote' : `[data-type="${typeByCommand[command]}"]`
+  return closestInEditor(getRangeBoundaryElement(range, edge), selector)
+}
+
+function selectionHasFormat(range: Range, command: SelectionFormatCommand) {
+  const startFormat = getSelectionFormatElement(range, command, 'start')
+  const endFormat = getSelectionFormatElement(range, command, 'end')
+  return Boolean(startFormat && startFormat === endFormat)
+}
+
+function getClosestAtRangeEdge(range: Range, edge: 'start' | 'end', selector: string) {
+  return closestInEditor(getRangeBoundaryElement(range, edge), selector)
+}
+
+function canFormatRange(range: Range) {
+  const startBlock = getClosestAtRangeEdge(range, 'start', '[data-block="0"]')
+  const endBlock = getClosestAtRangeEdge(range, 'end', '[data-block="0"]')
+  if (!startBlock || startBlock !== endBlock) return false
+  if (getClosestAtRangeEdge(range, 'start', '[data-type="code-block"]')) return false
+
+  const startCell = getClosestAtRangeEdge(range, 'start', 'td, th')
+  const endCell = getClosestAtRangeEdge(range, 'end', 'td, th')
+  return (!startCell && !endCell) || startCell === endCell
+}
+
+function updateSelectionFormatState(range: Range) {
+  selectionFormats.value = {
+    bold: selectionHasFormat(range, 'bold'),
+    italic: selectionHasFormat(range, 'italic'),
+    strike: selectionHasFormat(range, 'strike'),
+    'inline-code': selectionHasFormat(range, 'inline-code'),
+    quote: selectionHasFormat(range, 'quote'),
+  }
+  selectionCanFormat.value = canFormatRange(range)
+  selectionInsideTable.value = Boolean(getClosestAtRangeEdge(range, 'start', 'table'))
+}
+
+function isSelectionFormatDisabled(command: SelectionFormatCommand) {
+  return !selectionCanFormat.value || (command === 'quote' && selectionInsideTable.value)
 }
 
 function onSelectionChange() {
@@ -387,10 +624,13 @@ function onSelectionChange() {
   const range = selection?.rangeCount ? selection.getRangeAt(0) : null
   if (!selection || !range || selection.isCollapsed || !editorEl.value.contains(range.commonAncestorContainer)) {
     hideSelectionToolbar()
+    if (selection?.isCollapsed && range && editorEl.value.contains(range.startContainer)) {
+      scheduleSlashSelectionUpdate()
+    }
     return
   }
-  const selectedText = selection.toString().trim()
-  if (!selectedText) {
+  const selectedText = selection.toString()
+  if (!selectedText.trim()) {
     hideSelectionToolbar()
     return
   }
@@ -399,8 +639,16 @@ function onSelectionChange() {
     hideSelectionToolbar()
     return
   }
+  slashVisible.value = false
+  slashRange = null
+  slashQuery.value = ''
+  hideTableToolbar()
+  clearBlockSelection()
+  hoveredBlock.value = null
+  selectionMode.value = 'text'
   textActionRange = range.cloneRange()
   selectedTextForToolbar.value = selectedText
+  updateSelectionFormatState(range)
   selectionToolbarPosition.value = clampFloatingToolbar(rect)
   scheduleSelectionToolbar()
 }
@@ -409,6 +657,11 @@ function hideSelectionToolbar() {
   clearSelectionToolbarTimer()
   selectionToolbarVisible.value = false
   selectedTextForToolbar.value = ''
+  selectionFormats.value = emptySelectionFormats()
+  selectionCanFormat.value = false
+  selectionInsideTable.value = false
+  textActionRange = null
+  if (selectionMode.value === 'text') selectionMode.value = 'none'
 }
 
 function scheduleSelectionToolbar() {
@@ -443,20 +696,52 @@ function clampFloatingToolbar(rect: DOMRect) {
   }
 }
 
-function applySelectionAction(action: () => void | Promise<void>) {
+function applySelectionAction(action: (range: Range | null) => void | Promise<void>) {
+  const actionRange = textActionRange?.cloneRange() ?? null
   const selection = window.getSelection()
-  if (textActionRange) {
+  if (actionRange) {
     selection?.removeAllRanges()
-    selection?.addRange(textActionRange)
+    selection?.addRange(actionRange)
   }
-  void Promise.resolve(action()).finally(() => {
+  try {
+    const result = action(actionRange)
     hideSelectionToolbar()
-  })
+    void Promise.resolve(result).catch(() => {
+      ElMessage.error('操作失败，请重新选择后重试')
+    })
+  } catch {
+    hideSelectionToolbar()
+    ElMessage.error('操作失败，请重新选择后重试')
+  }
+}
+
+function toggleSelectionFormat(command: SelectionFormatCommand, range: Range | null) {
+  if (!vditor || !range || !editorEl.value?.contains(range.commonAncestorContainer)) return
+  if (!canFormatRange(range) || (command === 'quote' && getClosestAtRangeEdge(range, 'start', 'table'))) {
+    ElMessage.warning('当前选区不支持此格式')
+    return
+  }
+
+  const actionButton = editorEl.value.querySelector<HTMLElement>(`.vditor-toolbar [data-type="${command}"]`)
+  if (!actionButton) {
+    ElMessage.error('格式工具暂不可用')
+    return
+  }
+
+  actionButton.classList.toggle('vditor-menu--current', selectionHasFormat(range, command))
+  actionButton.classList.remove('vditor-menu--disabled')
+  const eventName = navigator.userAgent.includes('iPhone') ? 'touchstart' : 'click'
+  actionButton.dispatchEvent(new Event(eventName, { bubbles: true, cancelable: true }))
 }
 
 function showTableToolbar(cell: HTMLElement) {
   const table = cell.closest('table') as HTMLTableElement | null
   if (!table) return
+  slashVisible.value = false
+  slashRange = null
+  slashQuery.value = ''
+  hideSelectionToolbar()
+  selectionMode.value = 'table'
   activeTableCell.value = cell
   const rect = table.getBoundingClientRect()
   tableToolbarVisible.value = true
@@ -469,6 +754,7 @@ function showTableToolbar(cell: HTMLElement) {
 function hideTableToolbar() {
   tableToolbarVisible.value = false
   activeTableCell.value = null
+  if (selectionMode.value === 'table') selectionMode.value = 'none'
 }
 
 function runTableAction(action: (cell: HTMLElement) => void) {
@@ -482,43 +768,23 @@ async function copySelectedText(text: string) {
   ElMessage.success('已复制')
 }
 
-function replaceSelectionWithMarkdown(selectedText: string, markdown: string) {
-  if (!vditor || !selectedText) return
-  if (textActionRange && editorEl.value?.contains(textActionRange.commonAncestorContainer)) {
-    const selection = window.getSelection()
-    textActionRange.deleteContents()
-    const node = document.createTextNode(markdown)
-    textActionRange.insertNode(node)
-    textActionRange.setStartAfter(node)
-    textActionRange.collapse(true)
-    selection?.removeAllRanges()
-    selection?.addRange(textActionRange)
-    const nextValue = vditor.getValue()
-    setEditorValue(nextValue)
-    pendingContent = nextValue
-    textActionRange = null
-    scheduleSave()
-    return
-  }
-  const value = vditor.getValue()
-  const idx = value.indexOf(selectedText)
-  if (idx === -1) {
-    vditor.insertMD(markdown)
-    pendingContent = vditor.getValue()
-    scheduleSave()
-    return
-  }
-  const nextValue = value.slice(0, idx) + markdown + value.slice(idx + selectedText.length)
+function replaceRangeText(range: Range | null, expectedText: string, replacement: string) {
+  if (!vditor || !range || !editorEl.value?.contains(range.commonAncestorContainer)) return false
+  if (range.toString() !== expectedText) return false
+
+  range.deleteContents()
+  const node = document.createTextNode(replacement)
+  range.insertNode(node)
+  range.setStartAfter(node)
+  range.collapse(true)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+  const nextValue = vditor.getValue()
   setEditorValue(nextValue)
   pendingContent = nextValue
   scheduleSave()
-}
-
-function quoteMarkdown(text: string) {
-  return text
-    .split('\n')
-    .map((line) => `> ${line}`)
-    .join('\n')
+  return true
 }
 
 function getTableRows(table: HTMLTableElement) {
@@ -553,6 +819,10 @@ function insertTableRow(cell: HTMLElement, position: 'above' | 'below') {
   const row = cell.closest('tr') as HTMLTableRowElement | null
   const table = cell.closest('table') as HTMLTableElement | null
   if (!row || !table) return
+  if (row.parentElement?.tagName === 'THEAD' && position === 'above') {
+    ElMessage.warning('不能在表头上方插入数据行')
+    return
+  }
   const nextRow = createEmptyTableRow(getMaxColumnCount(table))
   if (row.parentElement?.tagName === 'THEAD') {
     const body = table.tBodies[0] ?? table.createTBody()
@@ -580,6 +850,10 @@ function deleteTableRow(cell: HTMLElement) {
   const row = cell.closest('tr') as HTMLTableRowElement | null
   const table = cell.closest('table') as HTMLTableElement | null
   if (!row || !table || getTableRows(table).length <= 1) return
+  if (row.parentElement?.tagName === 'THEAD') {
+    ElMessage.warning('表头行不能删除')
+    return
+  }
   const fallbackRow = row.nextElementSibling || row.previousElementSibling
   row.remove()
   syncTableMutation((fallbackRow as HTMLTableRowElement | null)?.cells[0])
@@ -605,28 +879,34 @@ function syncTableMutation(focusCell?: Element | null) {
     selection?.removeAllRanges()
     selection?.addRange(range)
   }
+  vditor.vditor.undo?.addToUndoStack(vditor.vditor)
   pendingContent = vditor.getValue()
   scheduleSave()
 }
 
-async function aiOperate(operation: string, selectedText: string) {
-  if (!vditor || !selectedText) return
+async function aiOperate(operation: string, selectedText: string, range: Range | null) {
+  if (!vditor || !selectedText.trim()) return
+
+  const leadingWhitespace = selectedText.match(/^\s*/)?.[0] ?? ''
+  const trailingWhitespace = selectedText.match(/\s*$/)?.[0] ?? ''
+  const selectedContent = selectedText.slice(
+    leadingWhitespace.length,
+    selectedText.length - trailingWhitespace.length,
+  )
+  if (!selectedContent) return
 
   ElMessage.info('AI 处理中...')
   try {
-    const result = await operateAiText(operation, selectedText)
+    const result = await operateAiText(operation, selectedContent)
     if (result?.text) {
-      const value = vditor.getValue()
-      const idx = value.indexOf(selectedText)
-      if (idx !== -1) {
-        const newValue = value.substring(0, idx) + result.text + value.substring(idx + selectedText.length)
-        vditor.setValue(newValue)
-        pendingContent = newValue
-        scheduleSave()
-      } else {
-        vditor.insertValue(result.text)
-        pendingContent = vditor.getValue()
-        scheduleSave()
+      const replaced = replaceRangeText(
+        range,
+        selectedText,
+        `${leadingWhitespace}${result.text}${trailingWhitespace}`,
+      )
+      if (!replaced) {
+        ElMessage.warning('原选区已发生变化，请重新选择后重试')
+        return
       }
       ElMessage.success('AI 处理完成')
     }
@@ -661,7 +941,7 @@ function onEditorKeydown(event: KeyboardEvent) {
   if (!slashVisible.value) return
   if (event.key === 'Escape') {
     event.preventDefault()
-    slashVisible.value = false
+    closeSlashMenu()
     return
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -714,6 +994,13 @@ function cancelSlashMenuClamp() {
   slashClampFrame = null
 }
 
+function closeSlashMenu() {
+  cancelSlashMenuClamp()
+  slashVisible.value = false
+  slashQuery.value = ''
+  slashRange = null
+}
+
 function clampSlashMenuToViewport() {
   const menu = slashMenuEl.value
   if (!menu) return
@@ -728,9 +1015,6 @@ function clampSlashMenuToViewport() {
   if (rect.left < margin) {
     nextLeft += margin - rect.left
   }
-  if (rect.bottom > window.innerHeight - margin) {
-    nextTop -= rect.bottom - window.innerHeight + margin
-  }
   if (rect.top < margin) {
     nextTop += margin - rect.top
   }
@@ -742,34 +1026,90 @@ function clampSlashMenuToViewport() {
   }
 }
 
+function getRangeTextWithLineBreaks(range: Range) {
+  const container = document.createElement('div')
+  container.append(range.cloneContents())
+  container.querySelectorAll('br').forEach((breakElement) => {
+    breakElement.replaceWith(document.createTextNode('\n'))
+  })
+  return container.textContent || ''
+}
+
+function createTextSuffixRange(block: Element, caretRange: Range, suffix: string) {
+  const prefixRange = document.createRange()
+  prefixRange.selectNodeContents(block)
+  prefixRange.setEnd(caretRange.startContainer, caretRange.startOffset)
+  const linearPrefix = prefixRange.cloneContents().textContent || ''
+  if (!linearPrefix.endsWith(suffix)) return null
+
+  const suffixStart = linearPrefix.length - suffix.length
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  let textOffset = 0
+  let textNode = walker.nextNode()
+  while (textNode) {
+    const nextOffset = textOffset + (textNode.textContent?.length || 0)
+    if (suffixStart >= textOffset && suffixStart <= nextOffset) {
+      const range = document.createRange()
+      range.setStart(textNode, suffixStart - textOffset)
+      range.setEnd(caretRange.startContainer, caretRange.startOffset)
+      return range
+    }
+    textOffset = nextOffset
+    textNode = walker.nextNode()
+  }
+  return null
+}
+
 function updateSlashFromSelection(): boolean {
   if (!editorEl.value || !detail.value) return false
   const selection = window.getSelection()
-  const node = selection?.anchorNode
-  if (!selection || !node || !selection.isCollapsed || !editorEl.value.contains(node)) {
-    return false
-  }
-  if (node.nodeType !== Node.TEXT_NODE) {
+  const caretRange = selection?.rangeCount ? selection.getRangeAt(0) : null
+  if (!selection || !caretRange || !selection.isCollapsed || !editorEl.value.contains(caretRange.startContainer)) {
+    closeSlashMenu()
     return false
   }
 
-  const text = node.textContent || ''
-  const offset = selection.anchorOffset
-  const lineStart = text.lastIndexOf('\n', Math.max(0, offset - 1)) + 1
-  const beforeCaret = text.slice(lineStart, offset)
-  const match = beforeCaret.match(/\/([^\s/]*)$/)
+  const contextElement = getRangeBoundaryElement(caretRange, 'start')
+  // The IR editor root is itself a <pre>, so a generic `pre` check would
+  // incorrectly classify every paragraph as code. Only exclude real Vditor
+  // code blocks/inline code and table cells.
+  if (contextElement?.closest('code, td, th, [data-type="code-block"]')) {
+    closeSlashMenu()
+    return false
+  }
+
+  const block = closestInEditor(contextElement, '[data-block="0"]')
+  if (!block) {
+    closeSlashMenu()
+    return false
+  }
+  const prefixRange = document.createRange()
+  prefixRange.selectNodeContents(block)
+  prefixRange.setEnd(caretRange.startContainer, caretRange.startOffset)
+  const blockPrefix = getRangeTextWithLineBreaks(prefixRange)
+  const lineStart = blockPrefix.lastIndexOf('\n') + 1
+  // Vditor keeps zero-width placeholders in otherwise empty paragraphs.
+  // They are editor internals and must not make a visually empty line non-empty.
+  const beforeCaret = blockPrefix.slice(lineStart).replace(/[\u200B\uFEFF]/g, '')
+  const match = beforeCaret.match(/^(\s*)\/([^\s/]*)$/)
   if (!match) {
-    slashRange = null
-    slashVisible.value = false
-    slashQuery.value = ''
+    closeSlashMenu()
     return false
   }
 
-  const range = document.createRange()
-  range.setStart(node, offset - match[0].length)
-  range.setEnd(node, offset)
+
+  const commandText = `/${match[2]}`
+  const range = createTextSuffixRange(block, caretRange, commandText)
+  if (!range) {
+    closeSlashMenu()
+    return false
+  }
+
+  hideSelectionToolbar()
+  hideTableToolbar()
+  clearBlockSelection()
   slashRange = range
-  slashQuery.value = match[1] || ''
+  slashQuery.value = match[2] || ''
   slashVisible.value = true
   positionSlashMenu(range)
   return true
@@ -780,19 +1120,22 @@ function positionSlashMenu(range: Range | null) {
   const hostRect = editorEl.value.getBoundingClientRect()
   const rect = range?.getBoundingClientRect()
   const menuWidth = Math.min(SLASH_MENU_WIDTH, Math.max(window.innerWidth - 24, 220))
-  const menuHeight = Math.min(SLASH_MENU_MAX_HEIGHT, Math.max(window.innerHeight - 24, 220))
   const anchorLeft = rect && rect.left > 0 ? rect.left : hostRect.left
   const anchorTop = rect && rect.top > 0 ? rect.top : hostRect.top + 12
   const anchorBottom = rect && rect.bottom > 0 ? rect.bottom : hostRect.top + 12
   const maxLeft = Math.max(window.innerWidth - menuWidth - 12, 12)
-  const bottomTop = anchorBottom + 8
-  const topTop = anchorTop - menuHeight - 8
-  const shouldOpenUp = bottomTop + menuHeight > window.innerHeight - 12 && topTop >= 12
+  const gap = 8
+  const spaceBelow = Math.max(0, window.innerHeight - anchorBottom - gap - 12)
+  const spaceAbove = Math.max(0, anchorTop - gap - 12)
+  const shouldOpenUp = spaceBelow < 220 && spaceAbove > spaceBelow
+  const availableHeight = shouldOpenUp ? spaceAbove : spaceBelow
+  const menuHeight = Math.max(96, Math.min(SLASH_MENU_MAX_HEIGHT, availableHeight))
+  slashMenuMaxHeight.value = menuHeight
   slashMenuPosition.value = {
     left: Math.min(Math.max(anchorLeft, 12), maxLeft),
     top: shouldOpenUp
-      ? topTop
-      : Math.min(Math.max(bottomTop, 12), Math.max(window.innerHeight - menuHeight - 12, 12)),
+      ? Math.max(12, anchorTop - menuHeight - gap)
+      : anchorBottom + gap,
   }
   scheduleSlashMenuClamp()
 }
@@ -824,12 +1167,128 @@ function scheduleSave() {
   if (syncingState || !detail.value) {
     return
   }
+  saveStatus.value = 'dirty'
+  scheduleDraftSave()
   if (saveTimer) {
     clearTimeout(saveTimer)
   }
   saveTimer = setTimeout(() => {
     void save({ silentValidation: true })
   }, AUTO_SAVE_DELAY_MS)
+}
+
+function scheduleDraftSave() {
+  if (!detail.value) return
+  if (draftTimer) clearTimeout(draftTimer)
+  draftTimer = setTimeout(() => {
+    draftTimer = null
+    scheduleDraftIdleWrite()
+  }, DRAFT_SAVE_DELAY_MS)
+}
+
+function scheduleDraftIdleWrite() {
+  if (draftIdleHandle != null && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(draftIdleHandle)
+  }
+  if ('requestIdleCallback' in window) {
+    draftIdleHandle = window.requestIdleCallback(() => {
+      draftIdleHandle = null
+      persistCurrentDraft()
+    }, { timeout: 1000 })
+  } else {
+    persistCurrentDraft()
+  }
+}
+
+function persistCurrentDraft() {
+  if (!detail.value || !hasPendingChanges()) return
+  if (pendingContent.length > DRAFT_MAX_CONTENT_LENGTH) return
+  const draft: NoteDraft = {
+    noteId: detail.value.id,
+    title: title.value,
+    contentMd: pendingContent,
+    updatedAt: new Date().toISOString(),
+  }
+  try {
+    localStorage.setItem(draftKey(draft.noteId), JSON.stringify(draft))
+    const index = readDraftIndex().filter((item) => item.noteId !== draft.noteId)
+    index.unshift({ noteId: draft.noteId, updatedAt: draft.updatedAt })
+    for (const expired of index.slice(DRAFT_MAX_COUNT)) {
+      localStorage.removeItem(draftKey(expired.noteId))
+    }
+    localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(index.slice(0, DRAFT_MAX_COUNT)))
+  } catch {
+    // The server save remains primary when browser storage is unavailable or full.
+  }
+}
+
+function readDraftIndex(): Array<{ noteId: number; updatedAt: string }> {
+  try {
+    const value = JSON.parse(localStorage.getItem(DRAFT_INDEX_KEY) || '[]')
+    return Array.isArray(value) ? value.filter((item) => Number.isFinite(item?.noteId)) : []
+  } catch {
+    return []
+  }
+}
+
+function loadDraft(noteId: number): NoteDraft | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(draftKey(noteId)) || 'null') as NoteDraft | null
+    return value?.noteId === noteId ? value : null
+  } catch {
+    return null
+  }
+}
+
+function clearDraft(noteId: number) {
+  try {
+    localStorage.removeItem(draftKey(noteId))
+    const index = readDraftIndex().filter((item) => item.noteId !== noteId)
+    localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(index))
+  } catch {
+    // Draft cleanup failure must not turn a successful server save into an error.
+  }
+}
+
+function draftKey(noteId: number) {
+  return `${DRAFT_KEY_PREFIX}${noteId}`
+}
+
+async function offerDraftRestore(note: NoteDetail) {
+  if (checkedDraftIds.has(note.id)) return
+  checkedDraftIds.add(note.id)
+  const draft = loadDraft(note.id)
+  if (!draft) return
+  if (draft.title === note.title && draft.contentMd === (note.contentMd || '')) {
+    clearDraft(note.id)
+    return
+  }
+  const restore = await confirmAction({
+    title: '恢复本地草稿',
+    message: '检测到这篇笔记存在尚未同步的本地内容，是否恢复并继续编辑？',
+    confirmText: '恢复草稿',
+    cancelText: '放弃草稿',
+  })
+  if (detail.value?.id !== note.id) return
+  if (!restore) {
+    clearDraft(note.id)
+    return
+  }
+  syncingState = true
+  title.value = draft.title
+  pendingContent = draft.contentMd
+  if (detail.value) {
+    detail.value = { ...detail.value, title: draft.title, contentMd: draft.contentMd }
+  }
+  setEditorValue(draft.contentMd)
+  syncingState = false
+  saveStatus.value = 'dirty'
+  scheduleSave()
+  ElMessage.info('已恢复本地草稿')
+}
+
+function handleBeforeUnload() {
+  persistCurrentDraft()
 }
 
 function clearSaveTimer() {
@@ -861,6 +1320,7 @@ function syncSameNoteFromActiveNote(note: NoteDetail) {
   }
   title.value = localTitle
   lastSavedFingerprint = buildFingerprint(note.title, incomingContent, note.tags || [])
+  saveStatus.value = dirty ? 'dirty' : 'saved'
   syncingState = false
 }
 
@@ -877,6 +1337,7 @@ function syncFromActiveNote(note: NoteDetail | null) {
   lastSavedFingerprint = note
     ? buildFingerprint(note.title, note.contentMd || '', note.tags || [])
     : ''
+  saveStatus.value = 'saved'
   slashVisible.value = false
   if (editorReady && vditor) {
     setEditorValue(note?.contentMd ?? '')
@@ -903,6 +1364,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
     return false
   }
   if (!hasPendingChanges()) {
+    saveStatus.value = 'saved'
     return true
   }
 
@@ -918,6 +1380,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   }
 
   saving.value = true
+  saveStatus.value = 'saving'
   const payloadFingerprint = buildFingerprint(payload.title, payload.contentMd, detail.value.tags || [])
   inFlightSave = (async () => {
     try {
@@ -937,6 +1400,8 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
         }
         lastSavedFingerprint = savedFingerprint
       }
+      clearDraft(noteId)
+      saveStatus.value = localChangedSinceRequest ? 'dirty' : 'saved'
       workspace.touchNoteSummary(noteId, savedNote.title, updatedAt, {
         contentMd: savedContent,
         folderId: savedNote.folderId,
@@ -947,13 +1412,15 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
       })
       return true
     } catch {
+      saveStatus.value = 'error'
+      persistCurrentDraft()
       return false
     } finally {
       saving.value = false
       inFlightSave = null
       if (queuedSave) {
         queuedSave = false
-        if (hasPendingChanges()) {
+        if (saveStatus.value !== 'error' && hasPendingChanges()) {
           void save({ silentValidation: true })
         }
       }
@@ -1018,7 +1485,7 @@ async function applySlashCommand(command: SlashCommand) {
     vditor.focus()
     vditor.insertMD(command.markdown)
     pendingContent = vditor.getValue()
-    updateSlashStateFromValue(pendingContent)
+    updateSlashStateFromValue()
     scheduleSave()
   }
 }
@@ -1033,13 +1500,15 @@ function clearSlashTrigger() {
     slashRange = null
     pendingContent = vditor.getValue()
     slashVisible.value = false
+    scheduleSave()
     return
   }
   const current = vditor.getValue()
-  const cleaned = current.replace(/(^|\n)\/[^\n/]*$/, '$1')
+  const cleaned = current.replace(/(^|\n)(\s*)\/[^\n/]*$/, '$1$2')
   if (cleaned !== current) {
     setEditorValue(cleaned)
     pendingContent = cleaned
+    scheduleSave()
   }
   slashVisible.value = false
 }
@@ -1050,8 +1519,15 @@ async function createSubPage() {
   await workspace.createChildNote(detail.value.id)
 }
 
+function createFirstPage() {
+  void workspace.createNote()
+}
+
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
+  if (!target?.closest('.block-handle, .table-toolbar')) {
+    clearBlockSelection()
+  }
   if (!target?.closest('.selection-toolbar') && !editorEl.value?.contains(target)) {
     hideSelectionToolbar()
   }
@@ -1061,7 +1537,7 @@ function onDocumentPointerDown(event: PointerEvent) {
   if (!slashVisible.value) return
   if (target?.closest('.slash-menu')) return
   if (target && editorEl.value?.contains(target)) return
-  slashVisible.value = false
+  closeSlashMenu()
 }
 
 watch(title, () => {
@@ -1084,38 +1560,70 @@ watch(
       return
     }
     syncFromActiveNote(note)
-    void nextTick(() => initEditor())
+    await nextTick()
+    initEditor()
+    if (note) void offerDraftRestore(note)
   },
   { immediate: true },
 )
 
 onMounted(() => {
   window.addEventListener('pointerdown', onDocumentPointerDown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDocumentPointerDown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  if (draftTimer) clearTimeout(draftTimer)
+  if (draftIdleHandle != null && 'cancelIdleCallback' in window) {
+    window.cancelIdleCallback(draftIdleHandle)
+  }
+  persistCurrentDraft()
   void flushPendingSave(false)
   destroyEditor()
 })
 
-defineExpose({ flushPendingSave })
+defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 </script>
 
 <template>
-  <section v-loading="noteLoading" class="editor-pane">
+  <section v-loading="noteLoading" class="editor-pane lb-scroll">
     <template v-if="detail">
       <article class="document-body">
         <header class="editor-head">
           <input
             v-model="title"
             class="title-input"
+            name="note-title"
+            aria-label="笔记标题"
+            autocomplete="off"
             placeholder="未命名笔记"
             @blur="flushPendingSave(true)"
           />
         </header>
 
-        <div class="editor-shell">
+        <div
+          class="editor-shell"
+          @pointermove="onEditorShellPointerMove"
+          @pointerleave="onEditorShellPointerLeave"
+        >
+          <button
+            v-if="blockHandleVisible"
+            type="button"
+            class="block-handle"
+            :class="{ 'block-handle--selected': Boolean(selectedBlock) }"
+            :style="blockHandleStyle"
+            :aria-label="blockHandleLabel"
+            :aria-pressed="Boolean(selectedBlock)"
+            @mousedown.prevent.stop
+            @pointerdown.stop
+            @click="toggleBlockSelection"
+          >
+            <span class="block-handle__dots" aria-hidden="true">
+              <i v-for="dot in 6" :key="dot" />
+            </span>
+          </button>
           <div class="editor-tools" aria-label="编辑工具">
             <button type="button" @click="openInsertMenu">
               <el-icon><MagicStick /></el-icon>
@@ -1155,7 +1663,7 @@ defineExpose({ flushPendingSave })
                   <kbd v-if="command.shortcut">{{ command.shortcut }}</kbd>
                 </button>
               </div>
-              <button type="button" class="slash-close" @mousedown.prevent @click="slashVisible = false">
+              <button type="button" class="slash-close" @mousedown.prevent @click="closeSlashMenu">
                 关闭菜单 <span>esc</span>
               </button>
             </div>
@@ -1167,28 +1675,63 @@ defineExpose({ flushPendingSave })
               @mousedown.prevent
               @pointerdown.stop
             >
-              <button type="button" title="AI 改写" @click="applySelectionAction(() => aiOperate('rewrite', selectedTextForToolbar))">
+              <button type="button" title="AI 改写" @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))">
                 <el-icon><ChatDotRound /></el-icon>
                 <span>AI 改写</span>
               </button>
               <span class="selection-toolbar__divider" />
-              <button type="button" title="加粗" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `**${selectedTextForToolbar}**`))">
+              <button
+                type="button"
+                :title="selectionFormats.bold ? '取消加粗' : '加粗'"
+                :class="{ active: selectionFormats.bold }"
+                :aria-pressed="selectionFormats.bold"
+                :disabled="isSelectionFormatDisabled('bold')"
+                @click="applySelectionAction((range) => toggleSelectionFormat('bold', range))"
+              >
                 <strong>B</strong>
                 <span>加粗</span>
               </button>
-              <button type="button" title="斜体" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `*${selectedTextForToolbar}*`))">
+              <button
+                type="button"
+                :title="selectionFormats.italic ? '取消斜体' : '斜体'"
+                :class="{ active: selectionFormats.italic }"
+                :aria-pressed="selectionFormats.italic"
+                :disabled="isSelectionFormatDisabled('italic')"
+                @click="applySelectionAction((range) => toggleSelectionFormat('italic', range))"
+              >
                 <em>I</em>
                 <span>斜体</span>
               </button>
-              <button type="button" title="删除线" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, `~~${selectedTextForToolbar}~~`))">
+              <button
+                type="button"
+                :title="selectionFormats.strike ? '取消删除线' : '删除线'"
+                :class="{ active: selectionFormats.strike }"
+                :aria-pressed="selectionFormats.strike"
+                :disabled="isSelectionFormatDisabled('strike')"
+                @click="applySelectionAction((range) => toggleSelectionFormat('strike', range))"
+              >
                 <span class="text-strike">S</span>
                 <span>删除线</span>
               </button>
-              <button type="button" title="行内代码" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, '`' + selectedTextForToolbar.replace(/`/g, '\\`') + '`'))">
+              <button
+                type="button"
+                :title="selectionFormats['inline-code'] ? '取消行内代码' : '行内代码'"
+                :class="{ active: selectionFormats['inline-code'] }"
+                :aria-pressed="selectionFormats['inline-code']"
+                :disabled="isSelectionFormatDisabled('inline-code')"
+                @click="applySelectionAction((range) => toggleSelectionFormat('inline-code', range))"
+              >
                 <el-icon><Memo /></el-icon>
                 <span>代码</span>
               </button>
-              <button type="button" title="引用" @click="applySelectionAction(() => replaceSelectionWithMarkdown(selectedTextForToolbar, quoteMarkdown(selectedTextForToolbar)))">
+              <button
+                type="button"
+                :title="selectionFormats.quote ? '取消引用' : '引用'"
+                :class="{ active: selectionFormats.quote }"
+                :aria-pressed="selectionFormats.quote"
+                :disabled="isSelectionFormatDisabled('quote')"
+                @click="applySelectionAction((range) => toggleSelectionFormat('quote', range))"
+              >
                 <el-icon><ArrowRight /></el-icon>
                 <span>引用</span>
               </button>
@@ -1206,7 +1749,12 @@ defineExpose({ flushPendingSave })
               @mousedown.prevent
               @pointerdown.stop
             >
-              <button type="button" title="上方插入行" @click="runTableAction((cell) => insertTableRow(cell, 'above'))">
+              <button
+                type="button"
+                :title="activeTableRowIsHeader ? '不能在表头上方插入数据行' : '上方插入行'"
+                :disabled="activeTableRowIsHeader"
+                @click="runTableAction((cell) => insertTableRow(cell, 'above'))"
+              >
                 <el-icon><ArrowUp /></el-icon>
                 <span>上方行</span>
               </button>
@@ -1224,7 +1772,13 @@ defineExpose({ flushPendingSave })
                 <span>右侧列</span>
               </button>
               <span class="table-toolbar__divider" />
-              <button type="button" class="danger" title="删除行" @click="runTableAction(deleteTableRow)">
+              <button
+                type="button"
+                class="danger"
+                :title="activeTableRowIsHeader ? '表头行不能删除' : '删除行'"
+                :disabled="activeTableRowIsHeader"
+                @click="runTableAction(deleteTableRow)"
+              >
                 <el-icon><Delete /></el-icon>
                 <span>删行</span>
               </button>
@@ -1239,7 +1793,10 @@ defineExpose({ flushPendingSave })
     </template>
 
     <div v-else class="empty-state">
-      <h2>选择或新建一个页面</h2>
+      <el-icon class="empty-state__icon"><MagicStick /></el-icon>
+      <h2>开始记录你的知识</h2>
+      <p>从左侧选择页面，或创建一篇新的笔记。</p>
+      <button type="button" @click="createFirstPage">新建页面</button>
     </div>
   </section>
 </template>
@@ -1255,14 +1812,51 @@ defineExpose({ flushPendingSave })
   overflow-y: auto;
 }
 
+.empty-state {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--lb-text-muted);
+  text-align: center;
+}
+
+.empty-state__icon {
+  color: var(--lb-accent-strong);
+  font-size: 24px;
+}
+
+.empty-state h2 {
+  margin: 14px 0 0;
+  color: var(--lb-text-strong);
+  font-family: Georgia, 'Songti SC', serif;
+  font-size: 22px;
+}
+
+.empty-state p {
+  margin: 7px 0 18px;
+  font-size: 13px;
+}
+
+.empty-state button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--lb-text-strong);
+  padding: 0 14px;
+  color: #fff;
+  cursor: pointer;
+}
+
 .document-body {
-  width: min(860px, 100%);
+  width: min(760px, 100%);
   margin: 0 auto;
-  padding: 96px 32px 160px;
+  padding: 52px 32px 120px;
 }
 
 .editor-head {
-  padding-bottom: 18px;
+  padding-bottom: 14px;
 }
 
 .title-input {
@@ -1271,44 +1865,59 @@ defineExpose({ flushPendingSave })
   outline: none;
   background: transparent;
   color: var(--lb-text-strong);
-  font-size: 48px;
-  font-weight: 700;
-  line-height: 1.08;
+  font-size: 36px;
+  font-weight: 650;
+  line-height: 1.12;
   letter-spacing: 0;
+  box-shadow: inset 0 -1px 0 transparent;
+  transition: box-shadow var(--lb-motion-fast);
 }
 
 .title-input::placeholder {
   color: var(--lb-text-faint);
 }
 
+.title-input:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 -1px 0 var(--lb-border-strong);
+}
+
 .editor-tools {
-  position: sticky;
-  top: 12px;
+  position: absolute;
+  top: -4px;
+  right: 0;
   z-index: 12;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  min-height: 34px;
-  margin: 0 0 10px;
-  opacity: 0.96;
+  min-height: 30px;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(-3px);
   pointer-events: none;
+  transition:
+    opacity var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.editor-shell:hover .editor-tools,
+.editor-shell:focus-within .editor-tools {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .editor-tools button {
-  min-height: 30px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: color-mix(in srgb, var(--lb-surface) 92%, transparent);
   color: var(--lb-text-muted);
   font-size: 12px;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
-  -webkit-backdrop-filter: blur(10px) saturate(1.05);
-  backdrop-filter: blur(10px) saturate(1.05);
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1325,6 +1934,61 @@ defineExpose({ flushPendingSave })
   contain: layout;
 }
 
+.block-handle {
+  position: absolute;
+  z-index: 14;
+  width: 24px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text-faint);
+  cursor: pointer;
+  opacity: 0.66;
+  transition:
+    opacity var(--lb-motion-fast),
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+  animation: block-handle-in var(--lb-motion-fast);
+}
+
+.block-handle:hover,
+.block-handle:focus-visible,
+.block-handle--selected {
+  outline: 0;
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+  opacity: 1;
+}
+
+.block-handle:active {
+  transform: scale(0.94);
+}
+
+.block-handle__dots {
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(3, 3px);
+  gap: 2px;
+}
+
+.block-handle__dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@keyframes block-handle-in {
+  from {
+    opacity: 0;
+    transform: translateX(3px);
+  }
+}
+
 .vditor-host {
   min-height: 520px;
   height: calc(100vh - 390px);
@@ -1338,11 +2002,9 @@ defineExpose({ flushPendingSave })
   max-height: min(420px, calc(100vh - 24px));
   overflow-y: auto;
   padding: 8px 8px 0;
-  border: 1px solid var(--lb-glass-border);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.94);
-  -webkit-backdrop-filter: blur(18px) saturate(1.08);
-  backdrop-filter: blur(18px) saturate(1.08);
+  border: 1px solid var(--lb-border);
+  border-radius: 12px;
+  background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: slash-in var(--lb-motion-fast);
   contain: layout;
@@ -1370,7 +2032,7 @@ defineExpose({ flushPendingSave })
   margin-bottom: 4px;
   padding: 0 8px;
   border: 1px solid var(--lb-border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.8);
   color: var(--lb-text-muted);
   font-size: 12px;
@@ -1489,11 +2151,9 @@ defineExpose({ flushPendingSave })
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 12px;
-  background: rgba(36, 36, 34, 0.94);
+  border-radius: 8px;
+  background: #2f2f2c;
   color: #f7f7f2;
-  -webkit-backdrop-filter: blur(14px) saturate(1.12);
-  backdrop-filter: blur(14px) saturate(1.12);
   box-shadow: 0 14px 34px rgba(15, 15, 15, 0.22);
   animation: slash-in var(--lb-motion-fast);
 }
@@ -1516,8 +2176,18 @@ defineExpose({ flushPendingSave })
   white-space: nowrap;
 }
 
-.selection-toolbar button:hover {
+.selection-toolbar button:hover:not(:disabled),
+.selection-toolbar button.active {
   background: rgba(255, 255, 255, 0.12);
+}
+
+.selection-toolbar button.active {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.selection-toolbar button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .selection-toolbar__divider {
@@ -1536,11 +2206,9 @@ defineExpose({ flushPendingSave })
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.94);
+  border-radius: 8px;
+  background: var(--lb-surface);
   color: var(--lb-text);
-  -webkit-backdrop-filter: blur(16px) saturate(1.08);
-  backdrop-filter: blur(16px) saturate(1.08);
   box-shadow: var(--lb-shadow-popover);
   animation: slash-in var(--lb-motion-fast);
 }
@@ -1562,14 +2230,19 @@ defineExpose({ flushPendingSave })
   white-space: nowrap;
 }
 
-.table-toolbar button:hover {
+.table-toolbar button:hover:not(:disabled) {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
 
-.table-toolbar button.danger:hover {
+.table-toolbar button.danger:hover:not(:disabled) {
   background: var(--lb-danger-soft);
   color: var(--lb-danger);
+}
+
+.table-toolbar button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .table-toolbar__divider {
@@ -1658,36 +2331,13 @@ defineExpose({ flushPendingSave })
   min-width: min(680px, 100%);
   max-width: 100%;
   position: relative;
-  margin: 22px 0;
+  margin: 18px 0;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 8px;
+  border-radius: 4px;
   border-collapse: separate;
   border-spacing: 0;
   display: table;
   overflow: auto;
-}
-
-:deep(.vditor-reset table::before) {
-  content: "⋮⋮";
-  position: absolute;
-  left: -28px;
-  top: 8px;
-  width: 20px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  background: rgba(247, 247, 245, 0.86);
-  color: var(--lb-text-faint);
-  opacity: 0;
-  transition:
-    opacity 0.12s ease,
-    background-color 0.12s ease;
-}
-
-:deep(.vditor-reset table:hover::before) {
-  opacity: 1;
 }
 
 :deep(.vditor-reset th),
@@ -1695,9 +2345,9 @@ defineExpose({ flushPendingSave })
   border: 0;
   border-right: 1px solid rgba(15, 23, 42, 0.06);
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  height: 46px;
+  height: 38px;
   min-width: 78px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   vertical-align: middle;
   white-space: normal;
   transition: background-color 0.12s ease;
@@ -1738,19 +2388,25 @@ defineExpose({ flushPendingSave })
 :deep(.vditor-ir__node[data-type="code-block"]),
 :deep(.vditor-reset pre:not(.vditor-reset)) {
   position: relative;
-  margin: 24px 0;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  border-radius: 12px;
+  margin: 18px 0;
+  border: 0;
+  border-radius: 6px;
   background: #f7f7f5;
   overflow: hidden;
 }
 
+:deep(.vditor-reset table.lb-block-selected),
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected),
+:deep(.vditor-reset pre:not(.vditor-reset).lb-block-selected) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-accent) 24%, transparent);
+}
+
 :deep(.vditor-ir__node[data-type="code-block"]) {
-  padding-top: 36px;
+  padding-top: 30px;
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset)) {
-  padding: 36px 0 0;
+  padding: 30px 0 0;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]::before),
@@ -1759,11 +2415,11 @@ defineExpose({ flushPendingSave })
   top: 0;
   left: 0;
   right: 0;
-  height: 36px;
+  height: 30px;
   display: flex;
   align-items: center;
   padding: 0 12px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.045);
   color: var(--lb-text-muted);
   font-size: 12px;
 }
@@ -1782,13 +2438,13 @@ defineExpose({ flushPendingSave })
   left: 12px;
   z-index: 1;
   width: auto !important;
-  height: 36px !important;
+  height: 30px !important;
   display: inline-flex !important;
   align-items: center;
   overflow: visible !important;
   color: var(--lb-text-muted);
   font-size: 12px;
-  line-height: 36px;
+  line-height: 30px;
   text-transform: capitalize;
 }
 
@@ -1856,19 +2512,28 @@ defineExpose({ flushPendingSave })
   position: absolute;
   top: 0;
   right: 0;
-  height: 36px;
+  height: 30px;
   display: flex;
   align-items: center;
   padding: 0 12px;
   color: var(--lb-text-muted);
   font-size: 12px;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--lb-motion-fast);
+}
+
+:deep(.vditor-ir__node[data-type="code-block"]:hover::after),
+:deep(.vditor-ir__node[data-type="code-block"]:focus-within::after),
+:deep(.vditor-reset pre:not(.vditor-reset):hover::after),
+:deep(.vditor-reset pre:not(.vditor-reset):focus-within::after) {
+  opacity: 1;
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset) code),
 :deep(.vditor-ir__node[data-type="code-block"] code) {
   display: block;
-  padding: 14px 16px;
+  padding: 12px 14px 14px;
   background: transparent;
   font-size: 13px;
   line-height: 1.65;
@@ -1888,11 +2553,11 @@ defineExpose({ flushPendingSave })
 @media (max-width: 760px) {
   .document-body {
     width: 100%;
-    padding: 56px 20px 120px;
+    padding: 40px 20px 104px;
   }
 
   .title-input {
-    font-size: 36px;
+    font-size: 32px;
   }
 }
 </style>

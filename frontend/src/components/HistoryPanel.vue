@@ -5,6 +5,7 @@ import { Clock, Close, Refresh, RefreshLeft } from '@element-plus/icons-vue'
 import { getHistory, listHistories, restoreHistory } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { reportAsyncActionError } from '@/utils/asyncAction'
 import { formatTime } from '@/utils/formatTime'
 import type { NoteRevision } from '@/types/api'
 
@@ -78,10 +79,11 @@ async function viewDetail(revision: NoteRevision) {
   detailLoading.value = true
   try {
     selected.value = await getHistory(props.noteId, revision.id)
-  } catch {
+  } catch (error) {
     if (selected.value?.id === revision.id) {
       selected.value = null
     }
+    reportAsyncActionError(error, '历史版本详情加载失败')
   } finally {
     detailLoading.value = false
   }
@@ -98,7 +100,8 @@ async function restore(revision: NoteRevision) {
   try {
     await restoreHistory(props.noteId, revision.id)
     emit('restored')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '历史版本恢复失败')
   }
 }
 
@@ -257,23 +260,20 @@ function summarizeCodeBlock(code: string) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--lb-border-light);
-  border-radius: 14px;
-  background: var(--lb-floating-panel-bg);
-  -webkit-backdrop-filter: var(--lb-floating-panel-blur);
-  backdrop-filter: var(--lb-floating-panel-blur);
-  box-shadow: var(--lb-floating-panel-shadow-strong);
+  border: 0;
+  border-radius: 0;
+  background: var(--lb-surface);
   overflow: hidden;
   contain: layout;
 }
 
 .panel-header {
-  height: 48px;
+  height: var(--lb-panel-header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 0 16px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--lb-border-light);
 }
 
@@ -305,25 +305,30 @@ function summarizeCodeBlock(code: string) {
 
 .text-action,
 .icon-action {
-  height: 32px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .text-action {
-  padding: 0 9px;
-  font-size: 13px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .icon-action {
-  width: 32px;
+  width: 28px;
+  font-size: 15px;
 }
 
 .text-action:hover,
@@ -332,10 +337,15 @@ function summarizeCodeBlock(code: string) {
   color: var(--lb-text-strong);
 }
 
+.text-action:active,
+.icon-action:active {
+  transform: scale(0.95);
+}
+
 .panel-body {
-  height: calc(100% - 48px);
+  height: calc(100% - var(--lb-panel-header-height));
   overflow-y: auto;
-  padding: 14px;
+  padding: 12px;
 }
 
 .history-hint {
@@ -356,26 +366,31 @@ function summarizeCodeBlock(code: string) {
 
 .history-empty button,
 .revision-actions button {
-  min-height: 30px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 8px;
   background: var(--lb-surface-hover);
   color: var(--lb-text);
-  padding: 0 10px;
+  padding: 0 9px;
   cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .revision-list {
   display: grid;
-  gap: 10px;
+  gap: 0;
 }
 
 .revision-item {
-  border: 1px solid transparent;
-  border-radius: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--lb-border-light);
+  border-radius: 0;
   background: transparent;
   overflow: hidden;
   transition:
@@ -385,13 +400,13 @@ function summarizeCodeBlock(code: string) {
 }
 
 .revision-item.active {
-  border-color: var(--lb-border-light);
   background: var(--lb-surface-hover);
+  border-color: transparent;
+  border-radius: 12px;
   box-shadow: none;
 }
 
 .revision-item:hover {
-  border-color: var(--lb-border-light);
   background: var(--lb-surface-hover);
 }
 
@@ -400,7 +415,7 @@ function summarizeCodeBlock(code: string) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
-  padding: 10px;
+  padding: 10px 8px;
 }
 
 .revision-main {
@@ -423,11 +438,11 @@ function summarizeCodeBlock(code: string) {
 
 .current-tag {
   flex-shrink: 0;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--lb-surface-hover);
   color: var(--lb-text-muted);
-  font-size: 12px;
+  font-size: 11px;
   font-style: normal;
 }
 
@@ -460,11 +475,23 @@ function summarizeCodeBlock(code: string) {
   font-size: 11px;
 }
 
+.revision-card small .el-icon {
+  font-size: 13px;
+}
+
 .revision-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  opacity: 0;
+  transition: opacity var(--lb-motion-fast);
+}
+
+.revision-item:hover .revision-actions,
+.revision-item:focus-within .revision-actions,
+.revision-item.active .revision-actions {
+  opacity: 1;
 }
 
 .history-pager {
@@ -503,10 +530,10 @@ function summarizeCodeBlock(code: string) {
 }
 
 .revision-preview {
-  margin: 0 10px 10px;
-  padding: 12px;
+  margin: 0 6px 10px;
+  padding: 10px;
   border: 1px solid var(--lb-border-light);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--lb-surface);
 }
 
@@ -534,15 +561,28 @@ function summarizeCodeBlock(code: string) {
 }
 
 .restore-action {
-  min-height: 32px;
+  min-height: 30px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 9px;
   background: var(--lb-danger-soft);
   color: var(--lb-danger);
-  padding: 0 10px;
+  padding: 0 9px;
   cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.restore-action .el-icon {
+  font-size: 14px;
+}
+
+.restore-action:active,
+.revision-actions button:active {
+  transform: scale(0.97);
 }
 </style>

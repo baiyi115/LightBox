@@ -10,6 +10,8 @@ const props = defineProps<{
   depth: number
   activeNoteId: number | null
   expandedIds: Set<number>
+  renamingId: number | null
+  renameDraft: string
 }>()
 
 const emit = defineEmits<{
@@ -17,10 +19,33 @@ const emit = defineEmits<{
   create: [parentId: number]
   toggle: [noteId: number]
   context: [node: NoteTreeNode, event: MouseEvent]
+  renameInput: [value: string]
+  renameConfirm: [noteId: number]
+  renameCancel: []
 }>()
 
 const hasChildren = computed(() => props.node.children.length > 0)
 const expanded = computed(() => props.expandedIds.has(props.node.id))
+const editing = computed(() => props.renamingId === props.node.id)
+const vFocus = {
+  mounted(element: HTMLInputElement) {
+    element.focus()
+    element.select()
+  },
+}
+
+function onRowKeydown(event: KeyboardEvent) {
+  if (editing.value) return
+  if (event.key === 'Enter') {
+    emit('select', props.node.id)
+  } else if (event.key === 'ArrowRight' && hasChildren.value && !expanded.value) {
+    event.preventDefault()
+    emit('toggle', props.node.id)
+  } else if (event.key === 'ArrowLeft' && hasChildren.value && expanded.value) {
+    event.preventDefault()
+    emit('toggle', props.node.id)
+  }
+}
 </script>
 
 <template>
@@ -30,9 +55,10 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
       :class="{ 'page-row--active': activeNoteId === node.id }"
       :style="{ paddingLeft: `${8 + depth * 14}px` }"
       role="treeitem"
+      :aria-expanded="hasChildren ? expanded : undefined"
       tabindex="0"
       @click="emit('select', node.id)"
-      @keydown.enter="emit('select', node.id)"
+      @keydown="onRowKeydown"
     >
       <button
         v-if="hasChildren"
@@ -48,7 +74,19 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
       </button>
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
       <el-icon class="page-row__icon"><Document /></el-icon>
-      <span class="page-row__title">{{ node.title || '未命名笔记' }}</span>
+      <input
+        v-if="editing"
+        v-focus
+        class="page-row__rename"
+        :value="renameDraft"
+        aria-label="页面标题"
+        @click.stop
+        @input="emit('renameInput', ($event.target as HTMLInputElement).value)"
+        @keydown.enter.stop="emit('renameConfirm', node.id)"
+        @keydown.esc.stop="emit('renameCancel')"
+        @blur="emit('renameConfirm', node.id)"
+      />
+      <span v-else class="page-row__title">{{ node.title || '未命名笔记' }}</span>
       <button
         class="page-row__action"
         type="button"
@@ -77,10 +115,15 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
         :depth="depth + 1"
         :active-note-id="activeNoteId"
         :expanded-ids="expandedIds"
+        :renaming-id="renamingId"
+        :rename-draft="renameDraft"
         @select="(id) => emit('select', id)"
         @create="(id) => emit('create', id)"
         @toggle="(id) => emit('toggle', id)"
         @context="(child, event) => emit('context', child, event)"
+        @rename-input="(value) => emit('renameInput', value)"
+        @rename-confirm="(id) => emit('renameConfirm', id)"
+        @rename-cancel="emit('renameCancel')"
       />
     </div>
   </div>
@@ -170,6 +213,20 @@ const expanded = computed(() => props.expandedIds.has(props.node.id))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+}
+
+.page-row__rename {
+  min-width: 0;
+  width: 100%;
+  height: 24px;
+  border: 1px solid var(--lb-accent);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--lb-surface);
+  padding: 0 5px;
+  color: var(--lb-text-strong);
+  font: inherit;
   font-size: 13px;
 }
 </style>

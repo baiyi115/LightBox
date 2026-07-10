@@ -1,4 +1,5 @@
 import { expireAuthSession, getToken, request } from './http'
+import type { PageResponse } from '@/types/api'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -12,7 +13,7 @@ function normalizeBaseUrl(raw: string | undefined): string {
 
 const AGENT_BASE = normalizeBaseUrl(API_BASE)
 
-export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'action_request' | 'answer' | 'session_id' | 'error'
+export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'references' | 'action_request' | 'answer' | 'conversation_id' | 'session_id' | 'error'
 
 export interface AgentEvent {
   type: AgentEventType
@@ -23,6 +24,7 @@ export interface AgentEvent {
 export interface AgentActionRequest {
   actionId: string
   type: 'create_note' | 'update_note'
+  status?: 'pending' | 'approved' | 'rejected'
   noteId?: number | null
   folderId?: number | null
   title?: string | null
@@ -35,7 +37,67 @@ export interface AgentActionApproveResponse {
   noteId: number
 }
 
-async function postSse(path: string, body: unknown, operation: string): Promise<Response> {
+export interface AgentConversation {
+  id: number
+  title: string
+  status: 'active' | 'archived'
+  createdAt: string
+  updatedAt: string
+  archivedAt?: string | null
+}
+
+export interface AgentMessageRecord {
+  id: number
+  conversationId: number
+  role: 'user' | 'assistant' | 'tool'
+  content: string
+  status: 'completed' | 'generating' | 'failed' | 'cancelled'
+  toolName?: string | null
+  metadataJson?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export function createAgentConversation(title?: string) {
+  return request<AgentConversation>({
+    url: '/agent/conversations',
+    method: 'post',
+    data: title ? { title } : {},
+  })
+}
+
+export function listAgentConversations(pageNum = 1, pageSize = 20) {
+  return request<PageResponse<AgentConversation>>({
+    url: '/agent/conversations',
+    method: 'get',
+    params: { pageNum, pageSize },
+  })
+}
+
+export function listAgentMessages(conversationId: number, pageNum = 1, pageSize = 50) {
+  return request<PageResponse<AgentMessageRecord>>({
+    url: `/agent/conversations/${conversationId}/messages`,
+    method: 'get',
+    params: { pageNum, pageSize },
+  })
+}
+
+export function updateAgentConversation(
+  conversationId: number,
+  data: { title?: string; archived?: boolean },
+) {
+  return request<AgentConversation>({
+    url: `/agent/conversations/${conversationId}`,
+    method: 'patch',
+    data,
+  })
+}
+
+export function deleteAgentConversation(conversationId: number) {
+  return request<void>({ url: `/agent/conversations/${conversationId}`, method: 'delete' })
+}
+
+async function postSse(path: string, body: unknown, operation: string, signal?: AbortSignal): Promise<Response> {
   const token = getToken()
   if (!token) {
     expireAuthSession()
@@ -49,6 +111,7 @@ async function postSse(path: string, body: unknown, operation: string): Promise<
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(body),
+    signal,
   })
 
   if (!response.ok) {
@@ -96,21 +159,23 @@ async function readSse<T>(response: Response, onData: (data: T) => void): Promis
 
 export async function streamAgentChat(
   query: string,
-  sessionId: string | null,
+  conversationId: number | null,
   currentNoteId: number | null,
   onEvent: (event: AgentEvent) => void,
-): Promise<string> {
-  const response = await postSse('/agent/chat', { query, sessionId, currentNoteId }, 'Agent chat')
-  let finalSessionId = sessionId || ''
+  signal?: AbortSignal,
+): Promise<number | null> {
+  const response = await postSse('/agent/chat', { query, conversationId, currentNoteId }, 'Agent chat', signal)
+  let finalConversationId = conversationId
 
   await readSse<AgentEvent>(response, (event) => {
-    if (event.type === 'session_id') {
-      finalSessionId = event.data
+    if (event.type === 'conversation_id' || event.type === 'session_id') {
+      const parsed = Number(event.data)
+      if (Number.isFinite(parsed)) finalConversationId = parsed
     }
     onEvent(event)
   })
 
-  return finalSessionId
+  return finalConversationId
 }
 
 export interface AiOperateResponse {

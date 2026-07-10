@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
 import { pinNote } from '@/api/note'
-import { confirmAction } from '@/composables/useConfirm'
+import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
@@ -44,15 +44,11 @@ function handleCreate() {
 }
 
 async function moveToTrash(note: NoteSummary) {
-  const confirmed = await confirmAction({
-    title: '移入回收站',
-    message: `确定将「${note.title || '未命名笔记'}」移入回收站吗？`,
-    confirmText: '移入回收站',
-    tone: 'danger',
-  })
-  if (!confirmed) return
   await workspace.moveNoteToTrash(note.id)
-  ElMessage.success('已移入回收站')
+  showUndoToast({
+    message: `“${note.title || '未命名笔记'}”已移入回收站`,
+    undo: () => workspace.restoreFromTrash(note.id),
+  })
 }
 
 function handleDelete(note: NoteSummary, event: Event) {

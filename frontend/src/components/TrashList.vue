@@ -79,23 +79,20 @@ function purge(note: NoteSummary) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  border: 1px solid var(--lb-border-light);
-  border-radius: 14px;
-  background: var(--lb-floating-panel-bg);
-  -webkit-backdrop-filter: var(--lb-floating-panel-blur);
-  backdrop-filter: var(--lb-floating-panel-blur);
-  box-shadow: var(--lb-floating-panel-shadow);
+  border: 0;
+  border-radius: 0;
+  background: var(--lb-surface);
   overflow: hidden;
   contain: layout;
 }
 
 .trash-list__header {
-  min-height: 66px;
+  min-height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 20px;
+  padding: 0 16px;
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
 }
 
@@ -112,13 +109,21 @@ function purge(note: NoteSummary) {
 }
 
 .icon-action {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
+  font-size: 15px;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .icon-action:hover {
@@ -126,10 +131,14 @@ function purge(note: NoteSummary) {
   color: var(--lb-text-strong);
 }
 
+.icon-action:active {
+  transform: scale(0.94);
+}
+
 .trash-list__body {
   flex: 1;
   min-height: 0;
-  padding: 12px;
+  padding: 10px;
 }
 
 .trash-empty {
@@ -137,7 +146,7 @@ function purge(note: NoteSummary) {
   place-items: center;
   align-content: center;
   min-height: 180px;
-  border-radius: 14px;
+  border-radius: 12px;
   color: var(--lb-text-muted);
   text-align: center;
 }
@@ -155,10 +164,11 @@ function purge(note: NoteSummary) {
 }
 
 .trash-card {
-  padding: 12px;
+  padding: 10px;
   border: 1px solid transparent;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 10px;
   background: transparent;
+  transition: background-color var(--lb-motion-fast);
 }
 
 .trash-card:hover {
@@ -166,7 +176,7 @@ function purge(note: NoteSummary) {
 }
 
 .trash-card + .trash-card {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .trash-card__main h3 {
@@ -183,28 +193,47 @@ function purge(note: NoteSummary) {
 
 .trash-card__actions {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 9px;
 }
 
 .plain-action {
-  min-height: 30px;
+  min-height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 8px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 9px;
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.plain-action .el-icon {
+  font-size: 15px;
 }
 
 .plain-action:hover {
   background: var(--lb-surface-pressed);
 }
 
+.plain-action:active {
+  transform: scale(0.97);
+}
+
 .plain-action--danger {
+  background: transparent;
   color: var(--lb-danger);
+}
+
+.plain-action--danger:hover {
+  background: var(--lb-danger-soft);
 }
 </style>

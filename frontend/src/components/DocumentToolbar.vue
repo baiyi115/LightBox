@@ -1,10 +1,13 @@
 ﻿<script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
   Clock,
   CopyDocument,
+  Expand,
   List,
+  Menu,
+  MoreFilled,
   Operation,
   Share,
   Star,
@@ -17,18 +20,39 @@ import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { buildPublicShareUrl } from '@/utils/shareUrl'
 
+const props = withDefaults(defineProps<{
+  saveStatus?: 'saved' | 'saving' | 'dirty' | 'error'
+  sidebarCollapsed?: boolean
+}>(), {
+  saveStatus: 'saved',
+  sidebarCollapsed: false,
+})
+
 const emit = defineEmits<{
   notes: []
   share: []
   inspector: []
   history: []
+  retrySave: []
+  menu: []
+  toggleSidebar: []
 }>()
 
 const workspace = useWorkspaceStore()
 const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
+const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 
 const title = computed(() => activeNote.value?.title || '未命名笔记')
 const updatedAt = computed(() => formatTime(activeNote.value?.updatedAt))
+const saveLabel = computed(() => {
+  if (!activeNote.value) return ''
+  switch (props.saveStatus) {
+    case 'saving': return '正在保存…'
+    case 'dirty': return '等待保存'
+    case 'error': return '保存失败 · 重试'
+    default: return `已保存 · ${updatedAt.value}`
+  }
+})
 const publicShareUrl = computed(() => {
   if (!activeShare.value?.enabled) return ''
   return buildPublicShareUrl(activeShare.value.token)
@@ -55,14 +79,32 @@ function copyShareLink() {
 function formatTime(value?: string | null) {
   return value ? value.replace('T', ' ').slice(5, 16) : '尚未编辑'
 }
+
+function closeMoreMenu() {
+  if (moreMenuRef.value) moreMenuRef.value.open = false
+}
 </script>
 
 <template>
   <header class="document-toolbar">
     <div class="toolbar-left">
+      <button type="button" class="toolbar-icon toolbar-mobile-menu" aria-label="打开工作区导航" @click="emit('menu')">
+        <el-icon><Menu /></el-icon>
+      </button>
+      <button
+        v-if="sidebarCollapsed"
+        type="button"
+        class="toolbar-icon toolbar-sidebar-toggle"
+        aria-label="展开侧栏"
+        title="展开侧栏"
+        @click="emit('toggleSidebar')"
+      >
+        <el-icon><Expand /></el-icon>
+      </button>
       <button type="button" class="toolbar-icon toolbar-list-button" aria-label="打开笔记列表" @click="emit('notes')">
         <el-icon><List /></el-icon>
       </button>
+      <span class="toolbar-breadcrumb">LightBox <span>/</span></span>
       <div class="toolbar-title" :title="title">{{ title }}</div>
       <button
         v-if="publicShareUrl"
@@ -76,7 +118,13 @@ function formatTime(value?: string | null) {
     </div>
 
     <div class="toolbar-right">
-      <span class="edited-time">已保存 · {{ updatedAt }}</span>
+      <button
+        type="button"
+        class="edited-time"
+        :class="{ 'edited-time--error': saveStatus === 'error' }"
+        :disabled="saveStatus !== 'error'"
+        @click="emit('retrySave')"
+      >{{ saveLabel }}</button>
       <button
         type="button"
         class="toolbar-button toolbar-share-button"
@@ -86,61 +134,41 @@ function formatTime(value?: string | null) {
         <el-icon><Share /></el-icon>
         分享
       </button>
-      <button
-        type="button"
-        class="toolbar-icon"
-        :disabled="!publicShareUrl"
-        aria-label="复制分享链接"
-        @click="copyShareLink"
-      >
-        <el-icon><CopyDocument /></el-icon>
-      </button>
-      <button
-        type="button"
-        class="toolbar-icon"
-        :disabled="!activeNote"
-        :aria-label="activeNote?.pinned ? '取消收藏' : '收藏'"
-        @click="togglePin"
-      >
-        <el-icon>
-          <StarFilled v-if="activeNote?.pinned" />
-          <Star v-else />
-        </el-icon>
-      </button>
-
-      <button
-        type="button"
-        class="toolbar-button toolbar-button--subtle toolbar-inspector-button"
-        :disabled="!activeNote"
-        @click="emit('inspector')"
-      >
-        <el-icon><Operation /></el-icon>
-        <span>属性</span>
-      </button>
-      <button
-        type="button"
-        class="toolbar-button toolbar-button--subtle toolbar-history-button"
-        :disabled="!activeNote"
-        @click="emit('history')"
-      >
-        <el-icon><Clock /></el-icon>
-        <span>历史</span>
-      </button>
+      <details ref="moreMenuRef" class="toolbar-more">
+        <summary class="toolbar-icon" aria-label="更多页面操作" title="更多页面操作">
+          <el-icon><MoreFilled /></el-icon>
+        </summary>
+        <div class="toolbar-more__menu">
+          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); togglePin()">
+            <el-icon><StarFilled v-if="activeNote?.pinned" /><Star v-else /></el-icon>
+            {{ activeNote?.pinned ? '取消收藏' : '收藏页面' }}
+          </button>
+          <button type="button" :disabled="!publicShareUrl" @click="closeMoreMenu(); copyShareLink()">
+            <el-icon><CopyDocument /></el-icon>复制分享链接
+          </button>
+          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); emit('inspector')">
+            <el-icon><Operation /></el-icon>页面属性
+          </button>
+          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); emit('history')">
+            <el-icon><Clock /></el-icon>历史版本
+          </button>
+        </div>
+      </details>
     </div>
   </header>
 </template>
 
 <style scoped>
 .document-toolbar {
-  height: 56px;
+  height: var(--lb-toolbar-height);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--lb-border);
-  background: color-mix(in srgb, var(--lb-editor-bg) 96%, transparent);
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--lb-border-light);
+  background: var(--lb-editor-bg);
   color: var(--lb-text);
 }
 
@@ -149,7 +177,7 @@ function formatTime(value?: string | null) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .toolbar-left {
@@ -160,8 +188,8 @@ function formatTime(value?: string | null) {
   max-width: min(42vw, 460px);
   overflow: hidden;
   color: var(--lb-text-strong);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -174,6 +202,32 @@ function formatTime(value?: string | null) {
   color: var(--lb-text-muted);
   font-size: 12px;
   white-space: nowrap;
+}
+
+.toolbar-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lb-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.toolbar-breadcrumb span {
+  color: var(--lb-text-faint);
+}
+
+.edited-time {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+}
+
+.edited-time--error {
+  border-radius: 4px;
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
+  cursor: pointer;
 }
 
 .share-status {
@@ -191,8 +245,9 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-icon,
-.toolbar-button {
-  height: 28px;
+.toolbar-button,
+.toolbar-more summary {
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -209,11 +264,15 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-icon {
-  width: 28px;
+  width: 32px;
+}
+
+.toolbar-mobile-menu {
+  display: none;
 }
 
 .toolbar-button {
-  padding: 0 8px;
+  padding: 0 7px;
   color: var(--lb-text);
 }
 
@@ -226,17 +285,14 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-icon:hover,
-.toolbar-button:hover {
+.toolbar-button:hover,
+.toolbar-more summary:hover {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
 
 .toolbar-button {
-  border: 1px solid transparent;
-}
-
-.toolbar-button:hover {
-  border-color: var(--lb-border);
+  border: 0;
 }
 
 .toolbar-icon:disabled,
@@ -245,9 +301,73 @@ function formatTime(value?: string | null) {
   cursor: not-allowed;
 }
 
+.toolbar-more {
+  position: relative;
+}
+
+.toolbar-more summary {
+  list-style: none;
+}
+
+.toolbar-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolbar-more__menu {
+  position: absolute;
+  z-index: var(--lb-z-popover);
+  top: 34px;
+  right: 0;
+  width: 176px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--lb-border);
+  border-radius: 8px;
+  background: var(--lb-surface);
+  padding: 5px;
+  box-shadow: var(--lb-shadow-popover);
+  transform-origin: top right;
+  animation: lb-menu-in var(--lb-motion-fast);
+}
+
+.toolbar-more__menu button {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 9px;
+  color: var(--lb-text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar-more__menu button:hover,
+.toolbar-more__menu button:focus-visible {
+  outline: 0;
+  background: var(--lb-surface-hover);
+}
+
+.toolbar-more__menu button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 @media (max-width: 760px) {
+  .toolbar-mobile-menu {
+    display: inline-flex;
+  }
+
+  .toolbar-sidebar-toggle {
+    display: none;
+  }
+
   .edited-time,
-  .share-status {
+  .share-status,
+  .toolbar-breadcrumb {
     display: none;
   }
 

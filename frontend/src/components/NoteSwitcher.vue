@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
 import { pinNote } from '@/api/note'
-import { confirmAction } from '@/composables/useConfirm'
+import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
@@ -66,15 +66,11 @@ function togglePin(note: NoteSummary, event?: Event) {
 function moveToTrash(note: NoteSummary, event?: Event) {
   event?.stopPropagation()
   runAsyncAction(async () => {
-    const confirmed = await confirmAction({
-      title: '移入回收站',
-      message: `确定将「${note.title || '未命名笔记'}」移入回收站吗？`,
-      confirmText: '移入回收站',
-      tone: 'danger',
-    })
-    if (!confirmed) return
     await workspace.moveNoteToTrash(note.id)
-    ElMessage.success('已移入回收站')
+    showUndoToast({
+      message: `“${note.title || '未命名笔记'}”已移入回收站`,
+      undo: () => workspace.restoreFromTrash(note.id),
+    })
   }, '移入回收站失败')
 }
 
@@ -138,10 +134,8 @@ function formatDate(value: string) {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-glass-bg);
-  -webkit-backdrop-filter: var(--lb-glass-blur);
-  backdrop-filter: var(--lb-glass-blur);
+  border-radius: 12px;
+  background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   overflow: hidden;
   contain: layout;
@@ -177,8 +171,8 @@ function formatDate(value: string) {
 }
 
 .switcher-create {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

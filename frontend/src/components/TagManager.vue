@@ -5,7 +5,9 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import { Check, Close, CollectionTag, Delete, EditPen, MagicStick } from '@element-plus/icons-vue'
 import { createTag, deleteTags, deleteUnusedTags, updateTag } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { reportAsyncActionError } from '@/utils/asyncAction'
 import type { TagResponse } from '@/types/api'
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -20,6 +22,9 @@ const draftName = ref('')
 const draftColor = ref('#8f959e')
 const newTagName = ref('')
 const busy = ref(false)
+const panelRef = ref<HTMLElement | null>(null)
+
+useFocusTrap(panelRef, () => props.modelValue)
 
 const selectedCount = computed(() => selectedIds.value.size)
 const allSelected = computed(() => tags.value.length > 0 && selectedIds.value.size === tags.value.length)
@@ -72,7 +77,8 @@ async function saveEdit(tag: TagResponse) {
     await workspace.loadTags()
     await workspace.loadNotes(false, { activate: false })
     ElMessage.success('标签已更新')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '标签更新失败')
   } finally {
     busy.value = false
   }
@@ -87,7 +93,8 @@ async function createNewTag() {
     newTagName.value = ''
     await workspace.loadTags()
     ElMessage.success('标签已创建')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '标签创建失败')
   } finally {
     busy.value = false
   }
@@ -113,7 +120,8 @@ async function removeSelectedTags() {
       workspace.reloadActiveNote(),
     ])
     ElMessage.success('标签已删除')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '标签删除失败')
   } finally {
     busy.value = false
   }
@@ -132,7 +140,8 @@ async function cleanUnusedTags() {
     const count = await deleteUnusedTags()
     await workspace.loadTags()
     ElMessage.success(count ? `已清理 ${count} 个标签` : '没有需要清理的标签')
-  } catch {
+  } catch (error) {
+    reportAsyncActionError(error, '未使用标签清理失败')
   } finally {
     busy.value = false
   }
@@ -142,7 +151,7 @@ async function cleanUnusedTags() {
 <template>
   <Teleport to="body">
     <div v-if="modelValue" class="tag-mask" @click.self="close">
-      <aside class="tag-panel" aria-label="标签管理">
+      <aside ref="panelRef" class="tag-panel" role="dialog" aria-modal="true" aria-label="标签管理" tabindex="-1">
         <header class="tag-head">
           <div>
             <h2>标签管理</h2>
@@ -230,9 +239,7 @@ async function cleanUnusedTags() {
   position: fixed;
   inset: 0;
   z-index: var(--lb-z-panel);
-  background: rgba(30, 32, 34, 0.08);
-  -webkit-backdrop-filter: blur(1px);
-  backdrop-filter: blur(1px);
+  background: rgba(30, 32, 34, 0.18);
 }
 
 .tag-panel {
@@ -243,12 +250,10 @@ async function cleanUnusedTags() {
   width: 420px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--lb-border-light);
-  border-radius: 22px;
-  background: var(--lb-floating-panel-bg);
-  -webkit-backdrop-filter: var(--lb-floating-panel-blur);
-  backdrop-filter: var(--lb-floating-panel-blur);
-  box-shadow: var(--lb-floating-panel-shadow);
+  border: 1px solid var(--lb-border-strong);
+  border-radius: 12px;
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow-popover);
   overflow: hidden;
   animation: tag-panel-in var(--lb-motion-pop);
   contain: layout;
@@ -273,8 +278,8 @@ async function cleanUnusedTags() {
 }
 
 .icon-action {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -317,7 +322,7 @@ async function cleanUnusedTags() {
 
 .tag-create button,
 .plain {
-  min-height: 34px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   gap: 5px;

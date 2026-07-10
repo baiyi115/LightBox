@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -11,11 +12,15 @@ import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import NoteEditor from '@/components/NoteEditor.vue'
 import NoteSwitcher from '@/components/NoteSwitcher.vue'
 import WorkspaceSidebar from '@/components/WorkspaceSidebar.vue'
+import UndoToastHost from '@/components/UndoToastHost.vue'
 
 const auth = useAuthStore()
 const workspace = useWorkspaceStore()
-const { activeNoteId, loadError } = storeToRefs(workspace)
+const route = useRoute()
+const router = useRouter()
+const { activeNote, activeNoteId, folders, loadError, notes } = storeToRefs(workspace)
 
+const AgentPanel = defineAsyncComponent(() => import('@/components/AgentPanel.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('@/components/HistoryPanel.vue'))
 const NoteInspector = defineAsyncComponent(() => import('@/components/NoteInspector.vue'))
 const SearchDialog = defineAsyncComponent(() => import('@/components/SearchDialog.vue'))
@@ -25,12 +30,34 @@ const TrashList = defineAsyncComponent(() => import('@/components/TrashList.vue'
 type WorkspacePanel = 'notes' | 'inspector' | 'history' | 'trash'
 
 const searchVisible = ref(false)
-const searchMode = ref<'search' | 'ai'>('search')
+const mobileSidebarOpen = ref(false)
+const sidebarCollapsed = ref(readSidebarCollapsed())
+const restoreAgentAfterInit = readAgentVisible()
+const agentVisible = ref(false)
+const agentFullscreen = ref(readAgentFullscreen())
+const agentWidth = ref(readAgentWidth())
+const unavailableAgentNoteIds = ref<Set<number>>(new Set())
 const activePanel = ref<WorkspacePanel | null>(null)
 const tagManagerVisible = ref(false)
 const editorRef = ref<InstanceType<typeof NoteEditor> | null>(null)
+const editorSaveStatus = ref<'saved' | 'saving' | 'dirty' | 'error'>('saved')
 const inspectorFocusSection = ref<'share' | null>(null)
 const inspectorFocusRequest = ref(0)
+const contextPanel = computed<Exclude<WorkspacePanel, 'notes'> | null>(() =>
+  activePanel.value && activePanel.value !== 'notes' ? activePanel.value : null)
+const sidePanelVisible = computed(() => agentVisible.value || contextPanel.value != null)
+const sidePanelWidth = computed(() => {
+  if (agentVisible.value) return agentWidth.value
+  return contextPanel.value === 'history' ? 480 : 380
+})
+const workspaceStyle = computed(() => ({
+  '--side-panel-width': `${sidePanelWidth.value}px`,
+  '--workspace-sidebar-width': sidebarCollapsed.value ? '0px' : 'var(--lb-sidebar-width)',
+}))
+const workspaceInitialized = ref(false)
+let resizeFrame = 0
+let pendingAgentWidth = agentWidth.value
+let agentRestoreHandle: number | ReturnType<typeof setTimeout> | null = null
 
 onMounted(async () => {
   window.addEventListener('keydown', handleWindowKeydown)
@@ -42,15 +69,68 @@ onMounted(async () => {
     if (!auth.user) {
       await auth.fetchProfile()
     }
-    await workspace.init()
+    const routeNoteId = parseRouteNoteId()
+    await Promise.allSettled([
+      workspace.init(),
+      routeNoteId == null ? Promise.resolve() : workspace.openNote(routeNoteId),
+    ])
+    workspaceInitialized.value = true
+    if (restoreAgentAfterInit) scheduleAgentRestore()
   } catch (error) {
     handleRequestFailure(error)
+  }
+})
+
+watch(
+  () => route.params.noteId,
+  () => {
+    if (!workspaceInitialized.value) return
+    const noteId = parseRouteNoteId()
+    if (noteId == null) {
+      if (activeNoteId.value != null) workspace.closeNote()
+      return
+    }
+    if (noteId !== activeNoteId.value) {
+      void workspace.openNote(noteId).catch(handleRequestFailure)
+    }
+  },
+)
+
+watch(activeNoteId, (noteId) => {
+  if (!workspaceInitialized.value) return
+  const routeNoteId = parseRouteNoteId()
+  if (noteId == null) {
+    if (routeNoteId != null) void router.push({ name: 'workspace' })
+    return
+  }
+  if (routeNoteId !== noteId) {
+    void router.push({ name: 'workspace-note', params: { noteId } })
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleWindowKeydown)
   window.removeEventListener('pointerdown', handleWindowPointerDown)
+  cancelAnimationFrame(resizeFrame)
+  if (agentRestoreHandle != null) {
+    if ('cancelIdleCallback' in window && typeof agentRestoreHandle === 'number') {
+      window.cancelIdleCallback(agentRestoreHandle)
+    } else {
+      clearTimeout(agentRestoreHandle)
+    }
+  }
+})
+
+watch(sidebarCollapsed, (value) => {
+  localStorage.setItem('lightbox_sidebar_collapsed', String(value))
+})
+
+watch(agentFullscreen, (value) => {
+  localStorage.setItem('lightbox_agent_fullscreen', String(value))
+})
+
+watch(agentVisible, (value) => {
+  localStorage.setItem('lightbox_agent_panel_open', String(value))
 })
 
 function openNoteFromSearch(noteId: number) {
@@ -65,6 +145,7 @@ async function openHistory() {
     return
   }
   if (!activeNoteId.value) return
+  agentVisible.value = false
   const flushed = await editorRef.value?.flushPendingSave(true).catch((error) => {
     reportAsyncActionError(error, '保存当前笔记失败')
     return false
@@ -100,6 +181,7 @@ async function openTrashPanel() {
     return false
   })
   if (flushed === false) return
+  agentVisible.value = false
   try {
     await workspace.loadTrash(true)
     activePanel.value = 'trash'
@@ -109,29 +191,148 @@ async function openTrashPanel() {
 }
 
 function openSearch() {
+  mobileSidebarOpen.value = false
   closeActivePanel()
-  searchMode.value = 'search'
   searchVisible.value = true
+}
+
+function createNoteFromCommand() {
+  runAsyncAction(() => workspace.createNote(), '新建页面失败')
 }
 
 function openAi() {
+  mobileSidebarOpen.value = false
   closeActivePanel()
-  searchMode.value = 'ai'
-  searchVisible.value = true
+  agentVisible.value = true
+}
+
+async function openNoteFromAgent(noteId: number) {
+  closeActivePanel()
+  try {
+    await workspace.selectNote(noteId)
+    if (unavailableAgentNoteIds.value.has(noteId)) {
+      const next = new Set(unavailableAgentNoteIds.value)
+      next.delete(noteId)
+      unavailableAgentNoteIds.value = next
+    }
+  } catch (error) {
+    const status = getHttpStatus(error)
+    if (status === 403 || status === 404) {
+      unavailableAgentNoteIds.value = new Set(unavailableAgentNoteIds.value).add(noteId)
+      ElMessage.warning('该引用笔记已删除或无权访问')
+    }
+    handleRequestFailure(error)
+  }
+}
+
+function openFolderFromSearch(folderId: number) {
+  searchVisible.value = false
+  closeActivePanel()
+  void workspace.selectFolder(folderId).catch(handleRequestFailure)
+}
+
+function toggleAgentFullscreen() {
+  agentFullscreen.value = !agentFullscreen.value
+}
+
+function startAgentResize(event: PointerEvent) {
+  if (agentFullscreen.value) return
+  event.preventDefault()
+  const startX = event.clientX
+  const startWidth = agentWidth.value
+  const onMove = (moveEvent: PointerEvent) => {
+    pendingAgentWidth = Math.min(560, Math.max(380, startWidth + startX - moveEvent.clientX))
+    if (resizeFrame) return
+    resizeFrame = requestAnimationFrame(() => {
+      agentWidth.value = pendingAgentWidth
+      resizeFrame = 0
+    })
+  }
+  const finishResize = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', finishResize)
+    window.removeEventListener('pointercancel', finishResize)
+    if (resizeFrame) {
+      cancelAnimationFrame(resizeFrame)
+      resizeFrame = 0
+    }
+    agentWidth.value = pendingAgentWidth
+    localStorage.setItem('lightbox_agent_panel_width', String(pendingAgentWidth))
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', finishResize, { once: true })
+  window.addEventListener('pointercancel', finishResize, { once: true })
+}
+
+function handleAgentResizeKeydown(event: KeyboardEvent) {
+  let nextWidth = agentWidth.value
+  if (event.key === 'ArrowLeft') nextWidth += 16
+  else if (event.key === 'ArrowRight') nextWidth -= 16
+  else if (event.key === 'Home') nextWidth = 380
+  else if (event.key === 'End') nextWidth = 560
+  else return
+  event.preventDefault()
+  agentWidth.value = Math.min(560, Math.max(380, nextWidth))
+  pendingAgentWidth = agentWidth.value
+  localStorage.setItem('lightbox_agent_panel_width', String(agentWidth.value))
+}
+
+function readAgentWidth() {
+  const value = Number(localStorage.getItem('lightbox_agent_panel_width'))
+  return Number.isFinite(value) ? Math.min(560, Math.max(380, value)) : 440
+}
+
+function readSidebarCollapsed() {
+  return localStorage.getItem('lightbox_sidebar_collapsed') === 'true'
+}
+
+function readAgentFullscreen() {
+  return localStorage.getItem('lightbox_agent_fullscreen') === 'true'
+}
+
+function readAgentVisible() {
+  return localStorage.getItem('lightbox_agent_panel_open') === 'true'
+}
+
+function scheduleAgentRestore() {
+  const restore = () => {
+    agentRestoreHandle = null
+    agentVisible.value = true
+  }
+  if ('requestIdleCallback' in window) {
+    agentRestoreHandle = window.requestIdleCallback(restore, { timeout: 1500 })
+  } else {
+    agentRestoreHandle = globalThis.setTimeout(restore, 0)
+  }
+}
+
+function toggleSidebarCollapsed() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+function parseRouteNoteId() {
+  const raw = Array.isArray(route.params.noteId) ? route.params.noteId[0] : route.params.noteId
+  if (typeof raw !== 'string') return null
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
 function openInspector() {
+  mobileSidebarOpen.value = false
+  agentVisible.value = false
   inspectorFocusSection.value = null
   activePanel.value = activePanel.value === 'inspector' ? null : 'inspector'
 }
 
 function openShareSettings() {
+  agentVisible.value = false
   inspectorFocusSection.value = 'share'
   inspectorFocusRequest.value += 1
   activePanel.value = 'inspector'
 }
 
 function openTagManager() {
+  mobileSidebarOpen.value = false
   closeActivePanel()
   tagManagerVisible.value = true
 }
@@ -171,9 +372,45 @@ function closeActivePanel() {
 }
 
 function handleWindowKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    closeActivePanel()
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    openSearch()
+    return
   }
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'n') {
+    event.preventDefault()
+    createNoteFromCommand()
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
+    event.preventDefault()
+    openAi()
+    return
+  }
+  if (event.key === 'Escape') {
+    if (activePanel.value) closeActivePanel()
+    else if (agentFullscreen.value) agentFullscreen.value = false
+    else agentVisible.value = false
+  }
+}
+
+function toggleMobileSidebar() {
+  mobileSidebarOpen.value = !mobileSidebarOpen.value
+}
+
+function retryEditorSave() {
+  void editorRef.value?.retrySave().catch((error) => {
+    reportAsyncActionError(error, '保存当前笔记失败')
+  })
+}
+
+function retryWorkspaceLoad() {
+  runAsyncAction(async () => {
+    workspace.clearLoadError()
+    await workspace.init()
+    const noteId = parseRouteNoteId()
+    if (noteId != null) await workspace.openNote(noteId)
+  }, '工作区重新加载失败')
 }
 
 function openHistorySafely() {
@@ -185,7 +422,7 @@ function openTrashPanelSafely() {
 }
 
 function handleWindowPointerDown(event: PointerEvent) {
-  if (!activePanel.value) return
+  if (activePanel.value !== 'notes') return
   const target = event.target as Element | null
   if (target?.closest('.workspace-popover, .toolbar-list-button, .toolbar-share-button, .toolbar-share-status, .toolbar-inspector-button, .toolbar-history-button')) return
   closeActivePanel()
@@ -193,70 +430,133 @@ function handleWindowPointerDown(event: PointerEvent) {
 </script>
 
 <template>
-  <div class="workspace-shell">
-    <WorkspaceSidebar
-      @search="openSearch"
-      @ai="openAi"
-      @notes="openListPanel"
-      @trash="openTrashPanelSafely"
-      @manage-tags="openTagManager"
-    />
+  <div
+    class="workspace-shell"
+    :class="{
+      'workspace-shell--side-panel': sidePanelVisible && !agentFullscreen,
+      'workspace-shell--sidebar-collapsed': sidebarCollapsed,
+    }"
+    :style="workspaceStyle"
+  >
+    <Transition name="workspace-backdrop">
+      <button
+        v-if="mobileSidebarOpen"
+        type="button"
+        class="mobile-sidebar-backdrop"
+        aria-label="关闭工作区导航"
+        @click="mobileSidebarOpen = false"
+      />
+    </Transition>
+    <div class="workspace-sidebar-host" :class="{ 'workspace-sidebar-host--open': mobileSidebarOpen }">
+      <WorkspaceSidebar
+        @search="openSearch"
+        @ai="openAi"
+        @notes="openListPanel(); mobileSidebarOpen = false"
+        @trash="openTrashPanelSafely(); mobileSidebarOpen = false"
+        @manage-tags="openTagManager"
+        @collapse="toggleSidebarCollapsed"
+      />
+    </div>
 
     <main class="workspace-main">
       <DocumentToolbar
+        :save-status="editorSaveStatus"
+        :sidebar-collapsed="sidebarCollapsed"
         @notes="toggleNoteSwitcher"
         @share="openShareSettings"
         @inspector="openInspector"
         @history="openHistorySafely"
+        @retry-save="retryEditorSave"
+        @menu="toggleMobileSidebar"
+        @toggle-sidebar="toggleSidebarCollapsed"
       />
       <div v-if="loadError" class="workspace-error" role="status">
-        {{ loadError }}
+        <span>{{ loadError }}</span>
+        <button type="button" @click="retryWorkspaceLoad">重试</button>
       </div>
       <Transition name="workspace-panel" mode="out-in">
         <div
-          v-if="activePanel"
+          v-if="activePanel === 'notes'"
           :key="activePanel"
           class="workspace-popover"
-          :class="[
-            `workspace-popover--${activePanel}`,
-            { 'floating-side-panel': activePanel === 'inspector' || activePanel === 'history' || activePanel === 'trash' },
-          ]"
+          :class="`workspace-popover--${activePanel}`"
           @pointerdown.stop
         >
-          <NoteSwitcher v-if="activePanel === 'notes'" @close="closeActivePanel" />
-          <NoteInspector
-            v-else-if="activePanel === 'inspector'"
-            :flush-pending-save="flushEditorBeforePanelChange"
-            :focus-section="inspectorFocusSection"
-            :focus-request="inspectorFocusRequest"
-            @close="closeActivePanel"
-            @history="openHistorySafely"
-            @manage-tags="openTagManager"
-          />
-          <HistoryPanel
-            v-else-if="activePanel === 'history'"
-            :note-id="activeNoteId"
-            @close="closeActivePanel"
-            @restored="onHistoryRestored"
-          />
-          <TrashList
-            v-else-if="activePanel === 'trash'"
-            @close="closeActivePanel"
-            @restored="closeActivePanel"
-          />
+          <NoteSwitcher @close="closeActivePanel" />
         </div>
       </Transition>
-      <NoteEditor ref="editorRef" />
+      <NoteEditor ref="editorRef" @save-status="editorSaveStatus = $event" />
     </main>
+
+    <Transition name="side-panel">
+      <aside
+        v-if="sidePanelVisible"
+        class="workspace-agent"
+        :class="{ 'workspace-agent--fullscreen': agentFullscreen }"
+      >
+        <div
+          v-if="agentVisible && !agentFullscreen"
+          class="agent-resizer"
+          role="separator"
+          tabindex="0"
+          aria-label="调整 Agent 面板宽度"
+          aria-orientation="vertical"
+          :aria-valuemin="380"
+          :aria-valuemax="560"
+          :aria-valuenow="agentWidth"
+          @pointerdown="startAgentResize"
+          @keydown="handleAgentResizeKeydown"
+        />
+        <Transition name="panel-content" mode="out-in">
+          <AgentPanel
+            v-if="agentVisible"
+            key="agent"
+            v-model="agentVisible"
+            :current-note-id="activeNoteId"
+            :current-note-title="activeNote?.title"
+            :unavailable-note-ids="[...unavailableAgentNoteIds]"
+            @open-note="openNoteFromAgent"
+            @toggle-fullscreen="toggleAgentFullscreen"
+          />
+          <div v-else :key="contextPanel ?? 'context'" class="workspace-context-panel">
+            <NoteInspector
+              v-if="contextPanel === 'inspector'"
+              :flush-pending-save="flushEditorBeforePanelChange"
+              :focus-section="inspectorFocusSection"
+              :focus-request="inspectorFocusRequest"
+              @close="closeActivePanel"
+              @history="openHistorySafely"
+              @manage-tags="openTagManager"
+            />
+            <HistoryPanel
+              v-else-if="contextPanel === 'history'"
+              :note-id="activeNoteId"
+              @close="closeActivePanel"
+              @restored="onHistoryRestored"
+            />
+            <TrashList
+              v-else-if="contextPanel === 'trash'"
+              @close="closeActivePanel"
+              @restored="closeActivePanel"
+            />
+          </div>
+        </Transition>
+      </aside>
+    </Transition>
 
     <SearchDialog
       v-model="searchVisible"
-      :initial-mode="searchMode"
-      :current-note-id="activeNoteId"
+      :recent-notes="notes"
+      :folders="folders"
       @open-note="openNoteFromSearch"
+      @open-folder="openFolderFromSearch"
+      @new-note="createNoteFromCommand"
+      @open-ai="openAi"
+      @open-trash="openTrashPanelSafely"
     />
     <TagManager v-model="tagManagerVisible" />
     <ConfirmHost />
+    <UndoToastHost />
     <ContextMenuHost />
   </div>
 </template>
@@ -264,11 +564,16 @@ function handleWindowPointerDown(event: PointerEvent) {
 <style scoped>
 .workspace-shell {
   display: grid;
-  grid-template-columns: var(--lb-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) 0;
   height: 100vh;
   min-width: 0;
   overflow: hidden;
   background: var(--lb-app-bg);
+  transition: grid-template-columns var(--lb-motion-panel);
+}
+
+.workspace-shell--side-panel {
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) var(--side-panel-width);
 }
 
 .workspace-main {
@@ -280,9 +585,141 @@ function handleWindowPointerDown(event: PointerEvent) {
   background: var(--lb-editor-bg);
 }
 
+.workspace-sidebar-host {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    opacity var(--lb-motion-fast),
+    visibility 0s linear;
+}
+
+.workspace-sidebar-host > :deep(.workspace-sidebar) {
+  width: 100%;
+}
+
+.workspace-shell--sidebar-collapsed .workspace-sidebar-host {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity var(--lb-motion-fast),
+    visibility 0s linear var(--lb-motion-panel);
+}
+
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+.workspace-agent {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--lb-surface);
+}
+
+.side-panel-enter-active,
+.side-panel-leave-active {
+  transition:
+    opacity var(--lb-motion-panel),
+    transform var(--lb-motion-panel);
+}
+
+.side-panel-enter-from,
+.side-panel-leave-to {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+.panel-content-enter-active,
+.panel-content-leave-active {
+  transition:
+    opacity var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.panel-content-enter-from {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+.panel-content-leave-to {
+  opacity: 0;
+  transform: translateX(-5px);
+}
+
+.workspace-context-panel {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-left: 1px solid var(--lb-border);
+  background: var(--lb-surface);
+}
+
+.workspace-shell--side-panel .workspace-main :deep(.editor-pane) {
+  scrollbar-color: transparent transparent;
+}
+
+.workspace-shell--side-panel .workspace-main :deep(.editor-pane::-webkit-scrollbar-thumb) {
+  background: transparent;
+}
+
+.workspace-shell--side-panel .workspace-main :deep(.editor-pane::-webkit-scrollbar-thumb:hover),
+.workspace-shell--side-panel .workspace-main :deep(.editor-pane::-webkit-scrollbar-thumb:active) {
+  background: var(--lb-scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+
+.workspace-agent--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--lb-z-modal);
+}
+
+.agent-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 5;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.agent-resizer::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+  content: '';
+  transition: background-color var(--lb-motion-fast);
+}
+
+.agent-resizer:hover::after {
+  background: var(--lb-accent);
+}
+
+.agent-resizer:focus-visible {
+  outline: 0;
+}
+
+.agent-resizer:focus-visible::after {
+  width: 2px;
+  background: var(--lb-accent);
+}
+
 .workspace-error {
-  margin: 8px 18px 0;
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lb-space-3);
+  margin: var(--lb-space-2) var(--lb-space-4) 0;
+  padding: var(--lb-space-2) var(--lb-space-3);
   border: 1px solid var(--lb-danger-soft);
   border-radius: var(--lb-radius-sm);
   background: var(--lb-danger-soft);
@@ -290,9 +727,20 @@ function handleWindowPointerDown(event: PointerEvent) {
   font-size: 12px;
 }
 
+.workspace-error button {
+  min-height: 30px;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--lb-danger) 28%, transparent);
+  border-radius: 6px;
+  background: var(--lb-surface);
+  padding: 0 10px;
+  color: var(--lb-danger);
+  cursor: pointer;
+}
+
 .workspace-popover {
   position: absolute;
-  top: 56px;
+  top: var(--lb-toolbar-height);
   z-index: var(--lb-z-panel);
   contain: layout;
   overflow: visible;
@@ -300,29 +748,6 @@ function handleWindowPointerDown(event: PointerEvent) {
 
 .workspace-popover--notes {
   left: 14px;
-}
-
-.floating-side-panel {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
-  z-index: var(--lb-z-panel);
-  border-radius: 22px;
-  contain: layout;
-  overflow: visible;
-}
-
-.workspace-popover--inspector {
-  width: 420px;
-}
-
-.workspace-popover--history {
-  width: 640px;
-}
-
-.workspace-popover--trash {
-  width: 420px;
 }
 
 .workspace-panel-enter-active,
@@ -338,25 +763,71 @@ function handleWindowPointerDown(event: PointerEvent) {
   transform: translateY(-6px) scale(0.985);
 }
 
+.workspace-backdrop-enter-active,
+.workspace-backdrop-leave-active {
+  transition: opacity var(--lb-motion-fast);
+}
+
+.workspace-backdrop-enter-from,
+.workspace-backdrop-leave-to {
+  opacity: 0;
+}
+
 @media (max-width: 860px) {
   .workspace-shell {
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) 0;
+  }
+
+  .workspace-shell--side-panel {
+    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) minmax(340px, 42vw);
   }
 }
 
 @media (max-width: 768px) {
   .workspace-shell {
     grid-template-columns: 1fr;
+    transition: none;
   }
 
-  .workspace-shell > :deep(.workspace-sidebar) {
-    display: none;
+  .workspace-shell--side-panel {
+    grid-template-columns: 1fr;
   }
 
-  .floating-side-panel {
-    left: 12px;
-    right: 12px;
-    width: auto;
+  .workspace-sidebar-host {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: calc(var(--lb-z-modal) + 1);
+    width: min(280px, calc(100vw - 48px));
+    transform: translateX(-100%);
+    transition: transform var(--lb-motion-fast);
+  }
+
+  .workspace-shell--sidebar-collapsed .workspace-sidebar-host {
+    visibility: visible;
+    pointer-events: auto;
+    opacity: 1;
+    transition: transform var(--lb-motion-fast);
+  }
+
+  .workspace-sidebar-host--open {
+    transform: translateX(0);
+  }
+
+  .mobile-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--lb-z-modal);
+    display: block;
+    border: 0;
+    background: rgba(30, 31, 33, 0.28);
+  }
+
+  .workspace-context-panel {
+    position: fixed;
+    inset: 0;
+    z-index: var(--lb-z-modal);
   }
 }
 </style>

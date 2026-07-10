@@ -11,11 +11,12 @@ export interface SearchNotesParams {
   pageSize?: number
 }
 
-export function searchNotes(params: SearchNotesParams) {
+export function searchNotes(params: SearchNotesParams, signal?: AbortSignal) {
   return request<PageResponse<NoteSearchHit>>({
     url: '/search/notes',
     method: 'get',
     params: { pageNum: 1, pageSize: 20, ...params },
+    signal,
   })
 }
 

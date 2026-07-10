@@ -4,17 +4,23 @@ import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import {
   ArrowDown,
+  Check,
+  Close,
   CollectionTag,
   Delete,
+  EditPen,
+  Fold,
   Folder,
   MagicStick,
+  Plus,
   Search,
   SwitchButton,
 } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
+import { createFolder, deleteFolder, updateFolder } from '@/api/folder'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { runAsyncAction } from '@/utils/asyncAction'
+import { runAsyncAction, withAsyncAction } from '@/utils/asyncAction'
 import type { FolderTreeNode } from '@/types/api'
 import PageTree from './PageTree.vue'
 
@@ -24,6 +30,7 @@ const emit = defineEmits<{
   notes: []
   trash: []
   manageTags: []
+  collapse: []
 }>()
 
 const router = useRouter()
@@ -32,6 +39,11 @@ const workspace = useWorkspaceStore()
 const { folders, tags, activeFolderId, activeTagId, activeSurface } = storeToRefs(workspace)
 const sidebarEl = ref<HTMLElement>()
 const accountMenuOpen = ref(false)
+const creatingFolder = ref(false)
+const newFolderName = ref('')
+const editingFolderId = ref<number | null>(null)
+const editingFolderName = ref('')
+const folderBusy = ref(false)
 
 interface FolderRow {
   id: number
@@ -55,6 +67,69 @@ function selectFolder(folderId: number) {
     await workspace.selectFolder(folderId)
     emit('notes')
   }, '文件夹加载失败')
+}
+
+function beginCreateFolder() {
+  creatingFolder.value = true
+  newFolderName.value = ''
+}
+
+function cancelCreateFolder() {
+  creatingFolder.value = false
+  newFolderName.value = ''
+}
+
+async function submitCreateFolder() {
+  const name = newFolderName.value.trim()
+  if (!name || folderBusy.value) return
+  folderBusy.value = true
+  try {
+    await withAsyncAction(async () => {
+      await createFolder({ name, parentId: null })
+      await workspace.loadFolders()
+      cancelCreateFolder()
+    }, '文件夹创建失败')
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+function beginRenameFolder(folder: FolderRow) {
+  editingFolderId.value = folder.id
+  editingFolderName.value = folder.name
+}
+
+function cancelRenameFolder() {
+  editingFolderId.value = null
+  editingFolderName.value = ''
+}
+
+async function submitRenameFolder(folderId: number) {
+  const name = editingFolderName.value.trim()
+  if (!name || folderBusy.value) return
+  folderBusy.value = true
+  try {
+    await withAsyncAction(async () => {
+      await updateFolder(folderId, { name })
+      await workspace.loadFolders()
+      cancelRenameFolder()
+    }, '文件夹重命名失败')
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+async function removeFolder(folder: FolderRow) {
+  const confirmed = await confirmAction({
+    title: '删除文件夹',
+    message: `仅空文件夹可以删除。确定删除“${folder.name}”吗？`,
+    confirmText: '删除',
+    tone: 'danger',
+  })
+  if (!confirmed) return
+  await deleteFolder(folder.id)
+  if (activeFolderId.value === folder.id) await workspace.selectFolder(null)
+  await workspace.loadFolders()
 }
 
 function selectTag(tagId: number) {
@@ -108,14 +183,25 @@ onBeforeUnmount(() => {
 <template>
   <aside ref="sidebarEl" class="workspace-sidebar">
     <div class="sidebar-top">
-      <button type="button" class="brand-mark" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
-        <span class="brand-mark__logo">{{ userInitial }}</span>
-        <span>
-          <strong>LightBox</strong>
-          <small>{{ auth.user?.username ?? '个人知识库' }}</small>
-        </span>
-        <el-icon class="brand-mark__chevron"><ArrowDown /></el-icon>
-      </button>
+      <div class="sidebar-identity-row">
+        <button type="button" class="brand-mark" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
+          <span class="brand-mark__logo">{{ userInitial }}</span>
+          <span>
+            <strong>LightBox</strong>
+            <small>{{ auth.user?.username ?? '个人知识库' }}</small>
+          </span>
+          <el-icon class="brand-mark__chevron"><ArrowDown /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="sidebar-collapse-control"
+          aria-label="收起侧栏"
+          title="收起侧栏"
+          @click.stop="$emit('collapse')"
+        >
+          <el-icon><Fold /></el-icon>
+        </button>
+      </div>
 
       <div v-if="accountMenuOpen" class="account-menu" @pointerdown.stop>
         <div class="account-menu__identity">
@@ -147,19 +233,64 @@ onBeforeUnmount(() => {
       <PageTree />
 
       <section class="sidebar-section">
-        <div class="sidebar-section__title">文件夹</div>
-        <button
+        <div class="sidebar-section__title sidebar-section__title--action">
+          <span>文件夹</span>
+          <button type="button" aria-label="新建文件夹" title="新建文件夹" @click="beginCreateFolder">
+            <el-icon><Plus /></el-icon>
+          </button>
+        </div>
+        <div v-if="creatingFolder" class="folder-editor">
+          <el-icon><Folder /></el-icon>
+          <input
+            v-model="newFolderName"
+            autofocus
+            aria-label="新文件夹名称"
+            placeholder="文件夹名称"
+            @keydown.enter="submitCreateFolder"
+            @keydown.esc="cancelCreateFolder"
+          />
+          <button type="button" aria-label="确认创建" @click="submitCreateFolder"><el-icon><Check /></el-icon></button>
+          <button type="button" aria-label="取消创建" @click="cancelCreateFolder"><el-icon><Close /></el-icon></button>
+        </div>
+        <div
           v-for="folder in folderRows"
           :key="folder.id"
-          type="button"
-          class="nav-row nav-row--dense"
+          class="folder-row"
           :class="{ 'nav-row--active': activeFolderId === folder.id }"
           :style="{ paddingLeft: `${10 + folder.depth * 14}px` }"
-          @click="selectFolder(folder.id)"
         >
           <el-icon><Folder /></el-icon>
-          <span>{{ folder.name }}</span>
-        </button>
+          <input
+            v-if="editingFolderId === folder.id"
+            v-model="editingFolderName"
+            autofocus
+            aria-label="文件夹名称"
+            @click.stop
+            @keydown.enter="submitRenameFolder(folder.id)"
+            @keydown.esc="cancelRenameFolder"
+          />
+          <button v-else type="button" class="folder-row__main" @click="selectFolder(folder.id)">
+            {{ folder.name }}
+          </button>
+          <div class="folder-row__actions">
+            <button
+              v-if="editingFolderId === folder.id"
+              type="button"
+              aria-label="确认重命名"
+              @click="submitRenameFolder(folder.id)"
+            ><el-icon><Check /></el-icon></button>
+            <button
+              v-if="editingFolderId === folder.id"
+              type="button"
+              aria-label="取消重命名"
+              @click="cancelRenameFolder"
+            ><el-icon><Close /></el-icon></button>
+            <template v-else>
+              <button type="button" aria-label="重命名文件夹" @click="beginRenameFolder(folder)"><el-icon><EditPen /></el-icon></button>
+              <button type="button" aria-label="删除文件夹" @click="removeFolder(folder)"><el-icon><Delete /></el-icon></button>
+            </template>
+          </div>
+        </div>
         <p v-if="folderRows.length === 0" class="sidebar-empty">还没有文件夹</p>
       </section>
 
@@ -208,25 +339,31 @@ onBeforeUnmount(() => {
   height: 100%;
   background: var(--lb-sidebar-bg);
   border-right: 1px solid var(--lb-border);
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.5);
 }
 
 .sidebar-top {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 12px 12px;
+  gap: 4px;
+  padding: 8px 8px 6px;
+}
+
+.sidebar-identity-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .brand-mark {
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
+  min-height: 36px;
   border: 0;
-  padding: 2px 4px;
+  padding: 2px 6px;
   border-radius: var(--lb-radius-md);
   background: transparent;
   color: var(--lb-text);
@@ -240,8 +377,8 @@ onBeforeUnmount(() => {
 }
 
 .brand-mark__logo {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -259,13 +396,13 @@ onBeforeUnmount(() => {
 
 .brand-mark strong {
   color: var(--lb-text-strong);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .brand-mark small {
   margin-top: 2px;
   color: var(--lb-text-muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .brand-mark > span:not(.brand-mark__logo) {
@@ -282,19 +419,49 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
+.sidebar-collapse-control {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  color: var(--lb-text-faint);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.sidebar-identity-row:hover .sidebar-collapse-control,
+.sidebar-collapse-control:focus-visible {
+  opacity: 1;
+}
+
+.sidebar-collapse-control:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+@media (hover: none) {
+  .sidebar-collapse-control {
+    opacity: 1;
+  }
+}
+
 .account-menu {
   position: absolute;
-  top: 58px;
-  left: 12px;
-  right: 12px;
+  top: 48px;
+  left: 8px;
+  right: 8px;
   z-index: var(--lb-z-popover);
   padding: 6px;
-  border: 1px solid var(--lb-glass-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-glass-bg);
-  -webkit-backdrop-filter: var(--lb-glass-blur);
-  backdrop-filter: var(--lb-glass-blur);
+  border: 1px solid var(--lb-border);
+  border-radius: 8px;
+  background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
+  transform-origin: top center;
+  animation: lb-menu-in var(--lb-motion-fast);
 }
 
 .account-menu__identity {
@@ -356,42 +523,46 @@ onBeforeUnmount(() => {
 
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 2px;
 }
 
 .quick-action {
-  height: 38px;
+  width: 100%;
+  height: 32px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 7px;
   border: 0;
   border-radius: var(--lb-radius-md);
-  background: rgba(255, 255, 255, 0.56);
+  background: transparent;
   color: var(--lb-text-muted);
+  padding: 0 8px;
   cursor: pointer;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   transition:
     background-color 0.15s ease,
     color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color 0.15s ease;
 }
 
 .quick-action:hover {
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
-  box-shadow: var(--lb-shadow-soft);
 }
 
 .quick-action--ai {
-  background: color-mix(in srgb, var(--lb-accent-soft) 72%, white);
-  color: var(--lb-accent-strong);
+  color: var(--lb-text-muted);
 }
 
 .quick-action--ai:hover {
-  background: color-mix(in srgb, var(--lb-accent-soft) 88%, white);
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.quick-action--ai :deep(.el-icon) {
+  color: var(--lb-accent-strong);
 }
 
 .nav-row {
@@ -415,19 +586,19 @@ onBeforeUnmount(() => {
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
-  padding: 2px 10px 10px;
+  padding: 0 8px 8px;
 }
 
 .sidebar-section {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .sidebar-section__title {
-  height: 28px;
-  padding: 6px 8px 0;
+  height: 24px;
+  padding: 4px 8px 0;
   color: var(--lb-text-muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .sidebar-section__title--action {
@@ -438,7 +609,7 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-section__title--action button {
-  height: 24px;
+  height: 22px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
@@ -480,17 +651,104 @@ onBeforeUnmount(() => {
 
 .sidebar-empty {
   margin: 0;
-  padding: 6px 10px;
+  padding: 4px 10px;
   color: var(--lb-text-faint);
   font-size: 12px;
 }
 
+.folder-row,
+.folder-editor {
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--lb-radius-sm);
+  padding-right: 4px;
+  color: var(--lb-text);
+  font-size: 13px;
+}
+
+.folder-row:hover {
+  background: var(--lb-surface-hover);
+}
+
+.folder-row__main {
+  min-width: 0;
+  height: 30px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.folder-row input,
+.folder-editor input {
+  min-width: 0;
+  height: 25px;
+  border: 1px solid var(--lb-accent);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--lb-surface);
+  padding: 0 5px;
+  color: var(--lb-text-strong);
+  font: inherit;
+  font-size: 11px;
+}
+
+.folder-editor {
+  grid-template-columns: 18px minmax(0, 1fr) 26px 26px;
+  padding: 2px 4px 2px 10px;
+}
+
+.folder-row__actions {
+  display: flex;
+  opacity: 0;
+}
+
+.folder-row:hover .folder-row__actions,
+.folder-row__actions:focus-within,
+.folder-row:has(input) .folder-row__actions {
+  opacity: 1;
+}
+
+.folder-row__actions button,
+.folder-editor button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+}
+
+.folder-row__actions button:hover,
+.folder-editor button:hover {
+  background: var(--lb-surface-pressed);
+  color: var(--lb-text-strong);
+}
+
 .sidebar-bottom {
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--lb-border);
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--lb-border-light);
 }
 
 .sidebar-trash {
   color: var(--lb-text-muted);
+}
+
+@media (max-width: 768px) {
+  .sidebar-collapse-control {
+    display: none;
+  }
 }
 </style>

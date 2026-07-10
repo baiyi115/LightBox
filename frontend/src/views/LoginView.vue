@@ -1,15 +1,17 @@
 ﻿<script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { useAuthStore } from '@/stores/auth'
 import { register as registerApi } from '@/api/auth'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const mode = ref<'login' | 'register'>('login')
 const loading = ref(false)
+const passwordVisible = ref(false)
 
 const form = reactive({
   username: '',
@@ -44,7 +46,10 @@ async function submit() {
     } else {
       await authStore.login(form.username, form.password)
       ElMessage.success('登录成功')
-      router.replace('/')
+      const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        ? route.query.redirect
+        : '/'
+      await router.replace(redirect)
     }
   } catch (err: any) {
     ElMessage.error(err?.message ?? '操作失败')
@@ -68,20 +73,33 @@ async function submit() {
       </div>
 
       <form class="login-form" @submit.prevent="submit">
-        <input v-model="form.username" placeholder="用户名" autocomplete="username" />
-        <input
-          v-model="form.password"
-          type="password"
-          placeholder="密码"
-          autocomplete="current-password"
-        />
-        <input
-          v-if="mode === 'register'"
-          v-model="form.email"
-          type="email"
-          placeholder="邮箱"
-          autocomplete="email"
-        />
+        <label>
+          <span>用户名</span>
+          <input v-model="form.username" placeholder="输入用户名" autocomplete="username" />
+        </label>
+        <label>
+          <span>密码</span>
+          <div class="password-field">
+            <input
+              v-model="form.password"
+              :type="passwordVisible ? 'text' : 'password'"
+              placeholder="输入密码"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+            />
+            <button type="button" :aria-label="passwordVisible ? '隐藏密码' : '显示密码'" @click="passwordVisible = !passwordVisible">
+              {{ passwordVisible ? '隐藏' : '显示' }}
+            </button>
+          </div>
+        </label>
+        <label v-if="mode === 'register'">
+          <span>邮箱</span>
+          <input
+            v-model="form.email"
+            type="email"
+            placeholder="输入邮箱"
+            autocomplete="email"
+          />
+        </label>
         <button class="submit-btn" type="submit" :disabled="loading">
           {{ loading ? '处理中…' : mode === 'login' ? '登录' : '注册' }}
         </button>
@@ -96,15 +114,16 @@ async function submit() {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, var(--lb-app-bg) 0%, var(--lb-surface-hover) 100%);
+  padding: 24px;
+  background: var(--lb-app-bg);
 }
 
 .login-card {
   width: 360px;
   padding: 40px 32px;
+  border: 1px solid var(--lb-border);
   background: var(--lb-surface);
   border-radius: var(--lb-radius-lg);
-  box-shadow: 0 8px 40px rgba(15, 15, 15, 0.08);
 }
 
 .login-brand {
@@ -153,13 +172,53 @@ async function submit() {
   gap: 12px;
 }
 
+.login-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.login-form label > span {
+  color: var(--lb-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
 .login-form input {
+  width: 100%;
+  min-height: 42px;
   padding: 10px 12px;
   border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-sm);
   font-size: 14px;
   outline: none;
   transition: border-color 0.15s;
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 56px;
+}
+
+.password-field button {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  bottom: 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 8px;
+  color: var(--lb-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.password-field button:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
 }
 
 .login-form input:focus {
@@ -178,9 +237,19 @@ async function submit() {
   transition: opacity 0.15s;
 }
 
+@media (max-width: 480px) {
+  .login-card {
+    width: 100%;
+    padding: 30px 22px;
+  }
+
+  .login-form input {
+    font-size: 16px;
+  }
+}
+
 .submit-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 </style>
-
