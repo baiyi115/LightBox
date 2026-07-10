@@ -1,6 +1,7 @@
 package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.AiPipelineTaskRunner;
 import com.natsu.lightbox.service.SystemHealthService;
 import com.natsu.lightbox.vo.AiPipelineDeadLetterResponse;
@@ -40,7 +41,8 @@ public class SystemController {
     @GetMapping("/ai-pipeline/dead-letters")
     public ApiResponse<List<AiPipelineDeadLetterResponse>> aiPipelineDeadLetters(
         @RequestParam(defaultValue = "20") int limit) {
-        return ApiResponse.success(aiPipelineTaskRunner.recentDeadLetters(limit));
+        return ApiResponse.success(aiPipelineTaskRunner.recentDeadLetters(
+            SecurityUtils.getCurrentUserId(), limit));
     }
 }
 

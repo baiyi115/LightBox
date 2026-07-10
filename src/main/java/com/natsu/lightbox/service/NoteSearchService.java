@@ -105,20 +105,15 @@ public class NoteSearchService {
         }
         try {
             elasticsearchOperations.save(document);
-            refreshSearchCacheVersion(document.getUserId());
         } catch (Exception ex) {
             log.warn("Skip note index sync because Elasticsearch is unavailable, noteId={}", document.getNoteId(), ex);
+        } finally {
+            invalidateAiAnswerCaches(document.getUserId());
         }
     }
 
     public void syncBatch(List<NoteDocument> documents) {
         if (documents == null || documents.isEmpty()) {
-            return;
-        }
-        try {
-            elasticsearchOperations.save(documents);
-        } catch (Exception ex) {
-            log.warn("Skip batch note index sync because Elasticsearch is unavailable, size={}", documents.size(), ex);
             return;
         }
         Set<Long> userIds = new LinkedHashSet<>();
@@ -127,17 +122,22 @@ public class NoteSearchService {
                 userIds.add(document.getUserId());
             }
         }
-        for (Long userId : userIds) {
-            refreshSearchCacheVersion(userId);
+        try {
+            elasticsearchOperations.save(documents);
+        } catch (Exception ex) {
+            log.warn("Skip batch note index sync because Elasticsearch is unavailable, size={}", documents.size(), ex);
+        } finally {
+            userIds.forEach(this::invalidateAiAnswerCaches);
         }
     }
 
     public void delete(Long noteId, Long userId) {
         try {
             elasticsearchOperations.delete(buildDocumentId(noteId, userId), NoteDocument.class);
-            refreshSearchCacheVersion(userId);
         } catch (Exception ex) {
             log.warn("Skip note index delete because Elasticsearch is unavailable, noteId={}", noteId, ex);
+        } finally {
+            invalidateAiAnswerCaches(userId);
         }
     }
 
@@ -554,6 +554,11 @@ public class NoteSearchService {
         } catch (Exception ex) {
             log.warn("Failed to refresh search cache version, userId={}", userId, ex);
         }
+    }
+
+    private void invalidateAiAnswerCaches(Long userId) {
+        refreshSearchCacheVersion(userId);
+        semanticCacheService.evict(userId);
     }
 
     private String buildSearchVersionKey(Long userId) {

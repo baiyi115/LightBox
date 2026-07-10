@@ -47,7 +47,6 @@ public class NoteService {
     private final NoteTagMapper noteTagMapper;
     private final TagService tagService;
     private final NoteSearchService noteSearchService;
-    private final AiTagService aiTagService;
     private final NoteRevisionService noteRevisionService;
     private final NoteShareService noteShareService;
     private final AfterCommitExecutor afterCommitExecutor;
@@ -60,7 +59,6 @@ public class NoteService {
                        NoteTagMapper noteTagMapper,
                        TagService tagService,
                        NoteSearchService noteSearchService,
-                       AiTagService aiTagService,
                        NoteRevisionService noteRevisionService,
                        NoteShareService noteShareService,
                        AfterCommitExecutor afterCommitExecutor,
@@ -72,7 +70,6 @@ public class NoteService {
         this.noteTagMapper = noteTagMapper;
         this.tagService = tagService;
         this.noteSearchService = noteSearchService;
-        this.aiTagService = aiTagService;
         this.noteRevisionService = noteRevisionService;
         this.noteShareService = noteShareService;
         this.afterCommitExecutor = afterCommitExecutor;
@@ -104,7 +101,6 @@ public class NoteService {
         tagService.replaceNoteTags(noteEntity.getId(), userId, request.getTagIds());
         afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
         afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
         afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
         return noteEntity.getId();
     }
@@ -156,7 +152,6 @@ public class NoteService {
         if (noteChanged) {
             afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
             afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-            afterCommitExecutor.execute("ai-tag-recommendation", () -> aiTagService.sendRecommendationTask(noteEntity));
         }
         if (noteChanged || tagChanged) {
             afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(

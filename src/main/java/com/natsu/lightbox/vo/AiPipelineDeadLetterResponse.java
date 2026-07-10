@@ -13,6 +13,7 @@ public class AiPipelineDeadLetterResponse {
 
     private String task;
     private Long noteId;
+    private Long userId;
     private String fingerprint;
     private Long timestamp;
     private String reason;

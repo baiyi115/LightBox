@@ -121,6 +121,17 @@ public class SemanticCacheService {
         }
     }
 
+    public void evict(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            redisTemplate.delete(buildCacheKey(userId));
+        } catch (Exception ex) {
+            log.warn("Semantic cache eviction failed, userId={}", userId, ex);
+        }
+    }
+
     static double cosineSimilarity(float[] a, float[] b) {
         if (a.length != b.length || a.length == 0) {
             return 0;

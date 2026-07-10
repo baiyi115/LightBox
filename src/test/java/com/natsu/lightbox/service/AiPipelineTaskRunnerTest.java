@@ -57,7 +57,7 @@ class AiPipelineTaskRunnerTest {
         when(redisTemplate.hasKey(anyString())).thenReturn(true);
         AtomicInteger counter = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+        runner.run("summary", 1L, 7L, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(0);
     }
@@ -67,7 +67,7 @@ class AiPipelineTaskRunnerTest {
         when(redisTemplate.hasKey(anyString())).thenReturn(false);
         AtomicInteger counter = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+        runner.run("summary", 1L, 7L, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(1);
         verify(valueOps).set(anyString(), org.mockito.ArgumentMatchers.eq("1"),
@@ -81,7 +81,7 @@ class AiPipelineTaskRunnerTest {
         when(valueOps.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(false);
         AtomicInteger counter = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+        runner.run("summary", 1L, 7L, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(0);
         verify(aiRateLimiter, never()).acquire(anyLong());
@@ -93,7 +93,7 @@ class AiPipelineTaskRunnerTest {
         when(redisTemplate.hasKey(anyString())).thenReturn(false, true);
         AtomicInteger counter = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", counter::incrementAndGet);
+        runner.run("summary", 1L, 7L, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(0);
         verify(aiRateLimiter, never()).acquire(anyLong());
@@ -105,7 +105,7 @@ class AiPipelineTaskRunnerTest {
         when(redisTemplate.hasKey(anyString())).thenReturn(false);
         AtomicInteger attempts = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", () -> {
+        runner.run("summary", 1L, 7L, "fp", () -> {
             if (attempts.incrementAndGet() < 2) {
                 throw new RuntimeException("boom");
             }
@@ -119,7 +119,7 @@ class AiPipelineTaskRunnerTest {
         when(redisTemplate.hasKey(anyString())).thenReturn(false);
         AtomicInteger attempts = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", () -> {
+        runner.run("summary", 1L, 7L, "fp", () -> {
             attempts.incrementAndGet();
             throw new RuntimeException("always fails");
         });
@@ -132,6 +132,7 @@ class AiPipelineTaskRunnerTest {
             entryCaptor.getValue(), AiPipelineDeadLetterResponse.class);
         assertThat(entry.getTask()).isEqualTo("summary");
         assertThat(entry.getNoteId()).isEqualTo(1L);
+        assertThat(entry.getUserId()).isEqualTo(7L);
         assertThat(entry.getFingerprint()).isEqualTo("fp");
         assertThat(entry.getReason()).isEqualTo("always fails");
     }
@@ -142,7 +143,7 @@ class AiPipelineTaskRunnerTest {
         when(aiRateLimiter.acquire(anyLong())).thenReturn(false);
         AtomicInteger attempts = new AtomicInteger();
 
-        runner.run("summary", 1L, "fp", attempts::incrementAndGet);
+        runner.run("summary", 1L, 7L, "fp", attempts::incrementAndGet);
 
         assertThat(attempts.get()).isEqualTo(0);
         verify(listOps).leftPush(anyString(), anyString());
@@ -153,7 +154,7 @@ class AiPipelineTaskRunnerTest {
     void shouldSkipWorkWhenNoteIdNull() {
         AtomicInteger counter = new AtomicInteger();
 
-        runner.run("summary", null, "fp", counter::incrementAndGet);
+        runner.run("summary", null, 7L, "fp", counter::incrementAndGet);
 
         assertThat(counter.get()).isEqualTo(0);
     }
@@ -163,14 +164,25 @@ class AiPipelineTaskRunnerTest {
         AiPipelineDeadLetterResponse entry = AiPipelineDeadLetterResponse.builder()
             .task("embedding")
             .noteId(10L)
+            .userId(7L)
             .fingerprint("fp")
             .timestamp(123L)
             .reason("failed")
             .build();
-        when(listOps.range(anyString(), anyLong(), anyLong()))
-            .thenReturn(List.of(objectMapper.writeValueAsString(entry), "not-json"));
+        AiPipelineDeadLetterResponse anotherUserEntry = AiPipelineDeadLetterResponse.builder()
+            .task("summary")
+            .noteId(20L)
+            .userId(8L)
+            .fingerprint("other")
+            .timestamp(124L)
+            .reason("other failure")
+            .build();
+        when(listOps.range(anyString(), anyLong(), anyLong())).thenReturn(List.of(
+            objectMapper.writeValueAsString(anotherUserEntry),
+            objectMapper.writeValueAsString(entry),
+            "not-json"));
 
-        List<AiPipelineDeadLetterResponse> result = runner.recentDeadLetters(2);
+        List<AiPipelineDeadLetterResponse> result = runner.recentDeadLetters(7L, 2);
 
         assertThat(result).singleElement().satisfies(item -> {
             assertThat(item.getTask()).isEqualTo("embedding");

@@ -40,15 +40,16 @@ public class AIPipelineService {
         }
         String fingerprint = fingerprint(noteEntity);
         Long noteId = noteEntity.getId();
+        Long userId = noteEntity.getUserId();
 
         aiTaskExecutor.execute(() ->
-            taskRunner.run("embedding", noteId, fingerprint, () -> embeddingService.embedAndStore(noteEntity)));
+            taskRunner.run("embedding", noteId, userId, fingerprint, () -> embeddingService.embedAndStore(noteEntity)));
         aiTaskExecutor.execute(() ->
-            taskRunner.run("tag", noteId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity)));
+            taskRunner.run("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity)));
         aiTaskExecutor.execute(() ->
-            taskRunner.run("summary", noteId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity)));
+            taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity)));
         aiTaskExecutor.execute(() ->
-            taskRunner.run("keyword", noteId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity)));
+            taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity)));
     }
 
     private String fingerprint(NoteEntity noteEntity) {

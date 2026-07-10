@@ -76,6 +76,7 @@ public class AgentService {
 
         try {
             eventConsumer.accept(AgentEvent.thinking("Thinking about your question..."));
+            boolean answered = false;
 
             for (int round = 0; round < MAX_ROUNDS; round++) {
                 String answer = aiClient.chatWithTools(turnMessages, tools);
@@ -112,8 +113,14 @@ public class AgentService {
                         session.addMessage(userMessage);
                     }
                     session.addMessage(AgentMessage.assistant(answer));
+                    answered = true;
                     break;
                 }
+            }
+
+            if (!answered) {
+                eventConsumer.accept(AgentEvent.error(
+                    "Agent reached the maximum tool-call rounds. Please narrow the request and try again."));
             }
 
             eventConsumer.accept(AgentEvent.sessionId(sessionId));

@@ -42,8 +42,8 @@ public class AiPipelineTaskRunner {
         this.objectMapper = objectMapper;
     }
 
-    public void run(String task, Long noteId, String fingerprint, Runnable work) {
-        if (noteId == null) {
+    public void run(String task, Long noteId, Long userId, String fingerprint, Runnable work) {
+        if (noteId == null || userId == null) {
             return;
         }
         String idempotencyKey = IDEMPOTENCY_KEY_PREFIX + task + ":" + noteId + ":" + fingerprint;
@@ -61,7 +61,7 @@ public class AiPipelineTaskRunner {
         }
 
         try {
-            runLocked(task, noteId, fingerprint, work, idempotencyKey);
+            runLocked(task, noteId, userId, fingerprint, work, idempotencyKey);
         } finally {
             if (Boolean.TRUE.equals(lockAcquired)) {
                 releaseInFlightLock(lockKey, lockToken);
@@ -69,18 +69,28 @@ public class AiPipelineTaskRunner {
         }
     }
 
-    public List<AiPipelineDeadLetterResponse> recentDeadLetters(int limit) {
+    public List<AiPipelineDeadLetterResponse> recentDeadLetters(Long userId, int limit) {
+        if (userId == null) {
+            return List.of();
+        }
         int normalizedLimit = Math.max(1, Math.min(limit, MAX_DLQ_READ_LIMIT));
         try {
             List<String> entries = redisTemplate.opsForList()
-                .range(DEAD_LETTER_KEY, 0, normalizedLimit - 1L);
+                .range(DEAD_LETTER_KEY, 0, MAX_DLQ_SIZE - 1);
             if (entries == null || entries.isEmpty()) {
                 return List.of();
             }
             List<AiPipelineDeadLetterResponse> result = new ArrayList<>(entries.size());
             for (String entry : entries) {
                 try {
-                    result.add(objectMapper.readValue(entry, AiPipelineDeadLetterResponse.class));
+                    AiPipelineDeadLetterResponse deadLetter = objectMapper.readValue(
+                        entry, AiPipelineDeadLetterResponse.class);
+                    if (userId.equals(deadLetter.getUserId())) {
+                        result.add(deadLetter);
+                        if (result.size() >= normalizedLimit) {
+                            break;
+                        }
+                    }
                 } catch (Exception ex) {
                     log.warn("Skip malformed AI pipeline dead-letter entry: {}", oneLine(ex.getMessage()));
                 }
@@ -92,7 +102,8 @@ public class AiPipelineTaskRunner {
         }
     }
 
-    private void runLocked(String task, Long noteId, String fingerprint, Runnable work, String idempotencyKey) {
+    private void runLocked(String task, Long noteId, Long userId, String fingerprint,
+                           Runnable work, String idempotencyKey) {
         if (isAlreadyProcessed(idempotencyKey)) {
             log.debug("AI pipeline task '{}' already processed after locking for noteId={}, skip", task, noteId);
             return;
@@ -124,7 +135,7 @@ public class AiPipelineTaskRunner {
             }
         }
 
-        deadLetter(task, noteId, fingerprint, lastError);
+        deadLetter(task, noteId, userId, fingerprint, lastError);
     }
 
     private Boolean acquireInFlightLock(String key, String token) {
@@ -178,7 +189,7 @@ public class AiPipelineTaskRunner {
         }
     }
 
-    private void deadLetter(String task, Long noteId, String fingerprint, Exception error) {
+    private void deadLetter(String task, Long noteId, Long userId, String fingerprint, Exception error) {
         String reason = error != null ? error.getMessage() : "unknown";
         log.error("AI pipeline task '{}' exhausted retries for noteId={}, dead-lettering. reason={}",
             task, noteId, reason);
@@ -186,6 +197,7 @@ public class AiPipelineTaskRunner {
             String entry = objectMapper.writeValueAsString(AiPipelineDeadLetterResponse.builder()
                 .task(task)
                 .noteId(noteId)
+                .userId(userId)
                 .fingerprint(fingerprint)
                 .timestamp(System.currentTimeMillis())
                 .reason(reason)

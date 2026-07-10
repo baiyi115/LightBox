@@ -51,8 +51,6 @@ class NoteServiceTest {
     @Mock
     private NoteSearchService noteSearchService;
     @Mock
-    private AiTagService aiTagService;
-    @Mock
     private NoteRevisionService noteRevisionService;
     @Mock
     private NoteShareService noteShareService;
@@ -68,7 +66,7 @@ class NoteServiceTest {
     @BeforeEach
     void setUp() {
         noteService = new NoteService(
-            noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService, aiTagService,
+            noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService,
             noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService, embeddingService);
         lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
             Supplier<?> loader = invocation.getArgument(2);
@@ -112,7 +110,7 @@ class NoteServiceTest {
 
         assertThat(noteId).isEqualTo(100L);
         verify(tagService).replaceNoteTags(100L, 1L, List.of(11L, 12L));
-        verify(aiTagService).sendRecommendationTask(any(NoteEntity.class));
+        verify(aiPipelineService).afterNoteSaved(any(NoteEntity.class));
 
         ArgumentCaptor<NoteDocument> documentCaptor = ArgumentCaptor.forClass(NoteDocument.class);
         verify(noteSearchService).sync(documentCaptor.capture());
@@ -176,7 +174,7 @@ class NoteServiceTest {
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
         verify(noteSearchService, never()).sync(any(NoteDocument.class));
-        verify(aiTagService, never()).sendRecommendationTask(any(NoteEntity.class));
+        verify(aiPipelineService, never()).afterNoteSaved(any(NoteEntity.class));
     }
 
     @Test
@@ -213,7 +211,7 @@ class NoteServiceTest {
         verify(tagService).replaceNoteTags(100L, 1L, java.util.Set.of(12L), java.util.Set.of(11L));
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteSearchService, never()).sync(any(NoteDocument.class));
-        verify(aiTagService, never()).sendRecommendationTask(any(NoteEntity.class));
+        verify(aiPipelineService, never()).afterNoteSaved(any(NoteEntity.class));
         verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
         verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
     }

@@ -120,6 +120,20 @@ class AgentServiceTest {
     }
 
     @Test
+    void executeShouldEmitErrorAfterMaximumToolCallRounds() throws Exception {
+        when(aiClient.chatWithTools(any(), any()))
+            .thenReturn(toolCall("search_notes", "{\"query\":\"roadmap\"}"));
+        when(noteSearchService.aiSemanticSearch("roadmap", 1L)).thenReturn(List.of());
+        List<AgentEvent> events = new ArrayList<>();
+
+        agentService.execute(1L, "keep searching", null, events::add);
+
+        assertThat(events).anyMatch(event -> "error".equals(event.type())
+            && event.data().contains("maximum tool-call rounds"));
+        verify(aiClient, org.mockito.Mockito.times(5)).chatWithTools(any(), any());
+    }
+
+    @Test
     void approveActionShouldPreserveFieldsNotProvidedByTool() throws Exception {
         String actionId = "action-1";
         AgentPendingAction action = AgentPendingAction.builder()

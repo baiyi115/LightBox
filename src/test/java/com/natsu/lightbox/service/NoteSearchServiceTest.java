@@ -254,6 +254,28 @@ class NoteSearchServiceTest {
     }
 
     @Test
+    void syncShouldInvalidateAiCachesWhenElasticsearchIsUnavailable() {
+        NoteDocument document = document(100L, "Updated", "new content");
+        when(elasticsearchOperations.save(document)).thenThrow(new RuntimeException("Connection refused"));
+
+        noteSearchService.sync(document);
+
+        verify(valueOperations).increment("lightbox:ai-search:version:1");
+        verify(semanticCacheService).evict(1L);
+    }
+
+    @Test
+    void deleteShouldInvalidateAiCachesWhenElasticsearchIsUnavailable() {
+        when(elasticsearchOperations.delete(NoteSearchService.buildDocumentId(100L, 1L), NoteDocument.class))
+            .thenThrow(new RuntimeException("Connection refused"));
+
+        noteSearchService.delete(100L, 1L);
+
+        verify(valueOperations).increment("lightbox:ai-search:version:1");
+        verify(semanticCacheService).evict(1L);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void getNoteContentByIdShouldFilterByUser() {
         SearchHit<NoteDocument> hit = mock(SearchHit.class);

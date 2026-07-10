@@ -40,7 +40,9 @@ services:
       start_period: 10s
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    build:
+      context: ./docker/elasticsearch
+    image: lightbox-elasticsearch:8.14.3-ik
     container_name: lightbox-es
     restart: unless-stopped
     environment:
