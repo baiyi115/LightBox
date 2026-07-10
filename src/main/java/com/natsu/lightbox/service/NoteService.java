@@ -52,7 +52,6 @@ public class NoteService {
     private final AfterCommitExecutor afterCommitExecutor;
     private final NoteCacheService cacheService;
     private final AIPipelineService aiPipelineService;
-    private final EmbeddingService embeddingService;
 
     public NoteService(NoteMapper noteMapper,
                        FolderMapper folderMapper,
@@ -63,8 +62,7 @@ public class NoteService {
                        NoteShareService noteShareService,
                        AfterCommitExecutor afterCommitExecutor,
                        NoteCacheService cacheService,
-                       AIPipelineService aiPipelineService,
-                       EmbeddingService embeddingService) {
+                       AIPipelineService aiPipelineService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.noteTagMapper = noteTagMapper;
@@ -75,7 +73,6 @@ public class NoteService {
         this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
         this.aiPipelineService = aiPipelineService;
-        this.embeddingService = embeddingService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -171,7 +168,6 @@ public class NoteService {
         noteMapper.updateById(noteEntity);
         noteShareService.disableShare(noteId, userId);
         afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
-        afterCommitExecutor.execute("note-chunk-delete", () -> embeddingService.deleteChunks(noteId, userId));
         afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
             NoteCacheService.noteDetailKey(userId, noteId)));
         afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
@@ -216,7 +212,6 @@ public class NoteService {
         noteRevisionService.deleteByNoteId(noteId);
         noteMapper.deleteById(noteId);
         afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
-        afterCommitExecutor.execute("note-chunk-delete", () -> embeddingService.deleteChunks(noteId, userId));
         afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
             NoteCacheService.noteDetailKey(userId, noteId)));
         afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));

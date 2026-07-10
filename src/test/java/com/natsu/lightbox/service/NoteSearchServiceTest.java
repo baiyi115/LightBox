@@ -63,10 +63,6 @@ class NoteSearchServiceTest {
     @Mock
     private IndexOperations indexOperations;
     @Mock
-    private EmbeddingService embeddingService;
-    @Mock
-    private SemanticCacheService semanticCacheService;
-    @Mock
     private NoteMapper noteMapper;
 
     private NoteSearchService noteSearchService;
@@ -80,10 +76,9 @@ class NoteSearchServiceTest {
         lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(elasticsearchOperations.indexOps(NoteDocument.class)).thenReturn(indexOperations);
         lenient().when(indexOperations.exists()).thenReturn(true);
-        lenient().when(semanticCacheService.get(any(Long.class), any(String.class))).thenReturn(null);
         noteSearchService = new NoteSearchService(
             elasticsearchOperations, aiClient, directExecutor,
-            stringRedisTemplate, objectMapper, aiProperties, embeddingService, semanticCacheService, noteMapper);
+            stringRedisTemplate, objectMapper, aiProperties, noteMapper);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -102,7 +97,6 @@ class NoteSearchServiceTest {
     @Test
     void askShouldBuildAnswerWithReferences() {
         when(valueOperations.get("lightbox:ai-search:version:1")).thenReturn("0");
-        when(semanticCacheService.get(1L, "How is JWT used in this project?")).thenReturn(null);
         when(aiClient.expandSearchKeywords("How is JWT used in this project?"))
             .thenReturn(List.of("JWT", "Spring Security"));
         when(aiClient.extractSearchTopics("How is JWT used in this project?"))
@@ -236,6 +230,18 @@ class NoteSearchServiceTest {
     }
 
     @Test
+    void searchNotesShouldUseDatabaseFallbackWhenElasticsearchUnavailable() {
+        when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
+        when(noteMapper.searchByLike(1L, "roadmap", 5, 0))
+            .thenReturn(List.of(noteEntity(100L, "Roadmap", "Deployment plan")));
+
+        List<AiSearchReference> references = noteSearchService.searchNotes("roadmap", 1L);
+
+        assertThat(references).extracting(AiSearchReference::noteId).containsExactly(100L);
+        verify(noteMapper).searchByLike(1L, "roadmap", 5, 0);
+    }
+
+    @Test
     void searchFallbackShouldApplyPageOffset() {
         when(indexOperations.exists()).thenThrow(new RuntimeException("Connection refused"));
         when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of());
@@ -261,7 +267,6 @@ class NoteSearchServiceTest {
         noteSearchService.sync(document);
 
         verify(valueOperations).increment("lightbox:ai-search:version:1");
-        verify(semanticCacheService).evict(1L);
     }
 
     @Test
@@ -272,7 +277,6 @@ class NoteSearchServiceTest {
         noteSearchService.delete(100L, 1L);
 
         verify(valueOperations).increment("lightbox:ai-search:version:1");
-        verify(semanticCacheService).evict(1L);
     }
 
     @Test
@@ -297,7 +301,6 @@ class NoteSearchServiceTest {
     @Test
     void askShouldDeduplicateConcurrentRequestsForSameQuestion() throws Exception {
         when(valueOperations.get("lightbox:ai-search:version:1")).thenReturn("0");
-        when(semanticCacheService.get(1L, "How is JWT used in this project?")).thenReturn(null);
         when(aiClient.expandSearchKeywords("How is JWT used in this project?"))
             .thenReturn(List.of("JWT"));
         when(aiClient.extractSearchTopics("How is JWT used in this project?"))

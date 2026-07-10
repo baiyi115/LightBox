@@ -19,7 +19,6 @@ public class NoteSearchIndexInitializer implements ApplicationRunner {
     @Override
     public void run(org.springframework.boot.ApplicationArguments args) {
         createIndexIfAbsent(NoteDocument.class, "main note search index");
-        createIndexIfAbsent(NoteChunkDocument.class, "note chunk (embedding) index");
     }
 
     private void createIndexIfAbsent(Class<?> documentClass, String description) {
@@ -46,21 +45,6 @@ public class NoteSearchIndexInitializer implements ApplicationRunner {
         } catch (Exception ex) {
             log.error("Failed to rebuild Elasticsearch note index", ex);
             throw new RuntimeException("Note index rebuild failed", ex);
-        }
-    }
-
-    public void rebuildChunkIndex() {
-        try {
-            IndexOperations indexOps = elasticsearchOperations.indexOps(NoteChunkDocument.class);
-            if (indexOps.exists()) {
-                indexOps.delete();
-                log.info("Deleted existing Elasticsearch chunk index for rebuild");
-            }
-            indexOps.createWithMapping();
-            log.info("Recreated Elasticsearch chunk index with updated mapping");
-        } catch (Exception ex) {
-            log.error("Failed to rebuild Elasticsearch chunk index", ex);
-            throw new RuntimeException("Chunk index rebuild failed", ex);
         }
     }
 }

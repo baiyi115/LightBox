@@ -14,14 +14,13 @@ class AIPipelineServiceTest {
 
     @Test
     void afterNoteSavedShouldDispatchEachTaskOnceWithUserScope() {
-        EmbeddingService embeddingService = mock(EmbeddingService.class);
         AiTagService aiTagService = mock(AiTagService.class);
         AiSummaryService aiSummaryService = mock(AiSummaryService.class);
         AiKeywordService aiKeywordService = mock(AiKeywordService.class);
         AiPipelineTaskRunner taskRunner = mock(AiPipelineTaskRunner.class);
         Executor directExecutor = Runnable::run;
         AIPipelineService service = new AIPipelineService(
-            embeddingService, aiTagService, aiSummaryService, aiKeywordService, taskRunner, directExecutor);
+            aiTagService, aiSummaryService, aiKeywordService, taskRunner, directExecutor);
         NoteEntity note = new NoteEntity();
         note.setId(100L);
         note.setUserId(7L);
@@ -30,7 +29,6 @@ class AIPipelineServiceTest {
 
         service.afterNoteSaved(note);
 
-        verify(taskRunner).run(eq("embedding"), eq(100L), eq(7L), anyString(), any(Runnable.class));
         verify(taskRunner).run(eq("tag"), eq(100L), eq(7L), anyString(), any(Runnable.class));
         verify(taskRunner).run(eq("summary"), eq(100L), eq(7L), anyString(), any(Runnable.class));
         verify(taskRunner).run(eq("keyword"), eq(100L), eq(7L), anyString(), any(Runnable.class));

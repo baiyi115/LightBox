@@ -11,6 +11,7 @@ import com.natsu.lightbox.service.ai.AiPrompts;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -63,7 +64,7 @@ public class AgentController {
             SecurityContext previousContext = SecurityContextHolder.getContext();
             try {
                 SecurityContextHolder.setContext(taskContext);
-                agentService.execute(userId, request.query, request.sessionId, request.currentNoteId,
+                agentService.execute(userId, request.query, request.conversationId, request.sessionId, request.currentNoteId,
                     event -> sendEvent(emitter, event.type(), event));
                 emitter.complete();
             } catch (CancellationException ex) {
@@ -179,7 +180,8 @@ public class AgentController {
     }
 
     public record AgentChatRequest(
-        @NotBlank String query,
+        @NotBlank @Size(max = 3000) String query,
+        Long conversationId,
         String sessionId,
         Long currentNoteId
     ) {}

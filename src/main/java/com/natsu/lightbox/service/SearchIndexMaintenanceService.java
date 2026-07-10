@@ -14,16 +14,13 @@ public class SearchIndexMaintenanceService {
     private final NoteMapper noteMapper;
     private final NoteSearchService noteSearchService;
     private final AIPipelineService aiPipelineService;
-    private final EmbeddingService embeddingService;
 
     public SearchIndexMaintenanceService(NoteMapper noteMapper,
                                          NoteSearchService noteSearchService,
-                                         AIPipelineService aiPipelineService,
-                                         EmbeddingService embeddingService) {
+                                         AIPipelineService aiPipelineService) {
         this.noteMapper = noteMapper;
         this.noteSearchService = noteSearchService;
         this.aiPipelineService = aiPipelineService;
-        this.embeddingService = embeddingService;
     }
 
     public SearchIndexRepairResponse repairUserIndex(Long userId, boolean rebuildAiIndex) {
@@ -33,7 +30,6 @@ public class SearchIndexMaintenanceService {
         List<NoteEntity> deletedNotes = loadDeletedNotes(userId);
         for (NoteEntity note : deletedNotes) {
             noteSearchService.delete(note.getId(), userId);
-            embeddingService.deleteChunks(note.getId(), userId);
         }
 
         int queuedAiNotes = 0;

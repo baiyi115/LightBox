@@ -13,20 +13,17 @@ public class AIPipelineService {
 
     private static final char FINGERPRINT_SEPARATOR = '\u0001';
 
-    private final EmbeddingService embeddingService;
     private final AiTagService aiTagService;
     private final AiSummaryService aiSummaryService;
     private final AiKeywordService aiKeywordService;
     private final AiPipelineTaskRunner taskRunner;
     private final Executor aiTaskExecutor;
 
-    public AIPipelineService(EmbeddingService embeddingService,
-                             AiTagService aiTagService,
+    public AIPipelineService(AiTagService aiTagService,
                              AiSummaryService aiSummaryService,
                              AiKeywordService aiKeywordService,
                              AiPipelineTaskRunner taskRunner,
                              @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
-        this.embeddingService = embeddingService;
         this.aiTagService = aiTagService;
         this.aiSummaryService = aiSummaryService;
         this.aiKeywordService = aiKeywordService;
@@ -42,8 +39,6 @@ public class AIPipelineService {
         Long noteId = noteEntity.getId();
         Long userId = noteEntity.getUserId();
 
-        aiTaskExecutor.execute(() ->
-            taskRunner.run("embedding", noteId, userId, fingerprint, () -> embeddingService.embedAndStore(noteEntity)));
         aiTaskExecutor.execute(() ->
             taskRunner.run("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity)));
         aiTaskExecutor.execute(() ->

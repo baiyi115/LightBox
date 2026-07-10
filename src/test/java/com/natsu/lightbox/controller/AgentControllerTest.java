@@ -67,11 +67,11 @@ class AgentControllerTest {
         doAnswer(invocation -> {
             Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
             return null;
-        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), eq(100L), any());
+        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any());
 
-        controller.chat(new AgentController.AgentChatRequest("summarize notes", "session-1", 100L));
+        controller.chat(new AgentController.AgentChatRequest("summarize notes", 9L, "session-1", 100L));
 
-        verify(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), eq(100L), any());
+        verify(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any());
         Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
     }
 
@@ -79,7 +79,7 @@ class AgentControllerTest {
     void chatShouldCompleteSseNormallyWithErrorEventWhenAgentFails() throws Exception {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         doThrow(new IllegalStateException("upstream unavailable"))
-            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), any());
+            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any());
         var mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         MvcResult stream = mockMvc.perform(post("/api/agent/chat")

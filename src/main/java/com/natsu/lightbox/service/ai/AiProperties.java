@@ -18,11 +18,19 @@ public class AiProperties {
     private String apiKey;
     private String model;
 
-    private String embeddingModel;
+    private Context context = new Context();
 
     private RateLimit rateLimit = new RateLimit();
 
     private Pipeline pipeline = new Pipeline();
+
+    @Data
+    public static class Context {
+        private int maxHistoryMessages = 20;
+        private int maxHistoryTokens = 6000;
+        private int maxRequestTokens = 12000;
+        private int maxToolResultTokens = 1500;
+    }
 
     @Data
     public static class RateLimit {
@@ -40,10 +48,4 @@ public class AiProperties {
         private Duration idempotencyTtl = Duration.ofHours(1);
     }
 
-    public String getEmbeddingModel() {
-        if (embeddingModel != null && !embeddingModel.isBlank()) {
-            return embeddingModel;
-        }
-        return model;
-    }
 }

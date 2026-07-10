@@ -15,8 +15,6 @@ public interface AiClient {
 
     String answerQuestion(String question, List<AiSearchReference> references);
 
-    float[] embed(String text);
-
     String summarize(String title, String contentPlain);
 
     List<String> extractKeywords(String title, String contentPlain);

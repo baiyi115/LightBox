@@ -69,6 +69,11 @@ lightbox:
     base-url: ${AI_BASEURL}
     api-key: ${AI_APIKEY}
     model: ${AI_MODEL}
+    context:
+      max-history-messages: ${AI_MAX_HISTORY_MESSAGES:20}
+      max-history-tokens: ${AI_MAX_HISTORY_TOKENS:6000}
+      max-request-tokens: ${AI_MAX_REQUEST_TOKENS:12000}
+      max-tool-result-tokens: ${AI_MAX_TOOL_RESULT_TOKENS:1500}
     rate-limit:
       enabled: true
       capacity: 5

@@ -11,6 +11,13 @@ public class AgentMessage {
 
     public AgentMessage() {}
 
+    public static AgentMessage system(String content) {
+        AgentMessage m = new AgentMessage();
+        m.role = "system";
+        m.content = content;
+        return m;
+    }
+
     public static AgentMessage user(String content) {
         AgentMessage m = new AgentMessage();
         m.role = "user";

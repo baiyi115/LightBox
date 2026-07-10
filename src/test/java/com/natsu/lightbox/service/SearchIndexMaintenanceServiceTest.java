@@ -27,15 +27,12 @@ class SearchIndexMaintenanceServiceTest {
     private NoteSearchService noteSearchService;
     @Mock
     private AIPipelineService aiPipelineService;
-    @Mock
-    private EmbeddingService embeddingService;
-
     private SearchIndexMaintenanceService service;
 
     @BeforeEach
     void setUp() {
         service = new SearchIndexMaintenanceService(
-            noteMapper, noteSearchService, aiPipelineService, embeddingService);
+            noteMapper, noteSearchService, aiPipelineService);
     }
 
     @Test
@@ -57,7 +54,6 @@ class SearchIndexMaintenanceServiceTest {
                 Assertions.assertThat(document.getTitle()).isEqualTo("JWT notes");
             });
         verify(noteSearchService).delete(200L, 1L);
-        verify(embeddingService).deleteChunks(200L, 1L);
         verify(aiPipelineService, never()).afterNoteSaved(any());
         Assertions.assertThat(response.getIndexedNotes()).isEqualTo(1);
         Assertions.assertThat(response.getRemovedDeletedNotes()).isEqualTo(1);

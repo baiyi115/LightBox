@@ -58,16 +58,13 @@ class NoteServiceTest {
     private NoteCacheService cacheService;
     @Mock
     private AIPipelineService aiPipelineService;
-    @Mock
-    private EmbeddingService embeddingService;
-
     private NoteService noteService;
 
     @BeforeEach
     void setUp() {
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService,
-            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService, embeddingService);
+            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService);
         lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
             Supplier<?> loader = invocation.getArgument(2);
             return loader.get();
@@ -265,7 +262,6 @@ class NoteServiceTest {
         assertThat(noteCaptor.getValue().getDeletedAt()).isNotNull();
         verify(noteShareService).disableShare(100L, 1L);
         verify(noteSearchService).delete(100L, 1L);
-        verify(embeddingService).deleteChunks(100L, 1L);
         verify(noteTagMapper, never()).delete(any());
         verify(noteRevisionService, never()).deleteByNoteId(any());
         verify(noteMapper, never()).deleteById(any(Long.class));
@@ -310,7 +306,6 @@ class NoteServiceTest {
         verify(noteRevisionService).deleteByNoteId(100L);
         verify(noteMapper).deleteById(100L);
         verify(noteSearchService).delete(100L, 1L);
-        verify(embeddingService).deleteChunks(100L, 1L);
     }
 
     @Test

@@ -10,6 +10,7 @@ public class AgentActionRequestResponse {
 
     private String actionId;
     private String type;
+    private String status;
     private Long noteId;
     private Long folderId;
     private String title;
@@ -19,6 +20,7 @@ public class AgentActionRequestResponse {
         return AgentActionRequestResponse.builder()
             .actionId(action.getActionId())
             .type(action.getType())
+            .status("pending")
             .noteId(action.getNoteId())
             .folderId(action.getFolderId())
             .title(action.getTitle())

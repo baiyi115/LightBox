@@ -80,35 +80,6 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     @Override
-    public float[] embed(String text) {
-        ensureConfigured();
-        String effectiveText = StringUtils.hasText(text) ? text.trim() : " ";
-        JsonNode response = restClient.post()
-            .uri("/embeddings")
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of(
-                "model", aiProperties.getEmbeddingModel(),
-                "input", effectiveText
-            ))
-            .retrieve()
-            .body(JsonNode.class);
-
-        if (response == null) {
-            return new float[0];
-        }
-        JsonNode embeddingNode = response.path("data").path(0).path("embedding");
-        if (!embeddingNode.isArray()) {
-            return new float[0];
-        }
-        float[] vector = new float[embeddingNode.size()];
-        for (int i = 0; i < vector.length; i++) {
-            vector[i] = embeddingNode.get(i).floatValue();
-        }
-        return vector;
-    }
-
-    @Override
     public String summarize(String title, String contentPlain) {
         return chat(
             "You write concise, single-paragraph note summaries.",

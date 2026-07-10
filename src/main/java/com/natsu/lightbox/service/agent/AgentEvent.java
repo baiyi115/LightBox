@@ -21,6 +21,14 @@ public record AgentEvent(
         return new AgentEvent("action_request", actionType, data);
     }
 
+    public static AgentEvent references(String data) {
+        return new AgentEvent("references", null, data);
+    }
+
+    public static AgentEvent conversationId(Long conversationId) {
+        return new AgentEvent("conversation_id", null, String.valueOf(conversationId));
+    }
+
     public static AgentEvent answer(String text) {
         return new AgentEvent("answer", null, text);
     }
