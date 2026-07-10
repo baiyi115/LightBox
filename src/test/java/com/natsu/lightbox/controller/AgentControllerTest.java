@@ -1,10 +1,17 @@
 package com.natsu.lightbox.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.aop.OperationLog;
@@ -23,6 +30,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 class AgentControllerTest {
@@ -54,6 +63,7 @@ class AgentControllerTest {
 
     @Test
     void chatShouldUseAuthenticatedUserAndPropagateSecurityContext() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
         doAnswer(invocation -> {
             Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
             return null;
@@ -62,7 +72,29 @@ class AgentControllerTest {
         controller.chat(new AgentController.AgentChatRequest("summarize notes", "session-1", 100L));
 
         verify(agentService).execute(eq(1L), eq("summarize notes"), eq("session-1"), eq(100L), any());
-        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
+    }
+
+    @Test
+    void chatShouldCompleteSseNormallyWithErrorEventWhenAgentFails() throws Exception {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        doThrow(new IllegalStateException("upstream unavailable"))
+            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), any());
+        var mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        MvcResult stream = mockMvc.perform(post("/api/agent/chat")
+                .contentType("application/json")
+                .accept("text/event-stream")
+                .content("{\"query\":\"summarize notes\"}"))
+            .andExpect(request().asyncStarted())
+            .andReturn();
+
+        mockMvc.perform(asyncDispatch(stream))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("text/event-stream"))
+            .andExpect(content().string(containsString("event:error")))
+            .andExpect(content().string(containsString("Agent request failed")));
+        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
     }
 
     @Test

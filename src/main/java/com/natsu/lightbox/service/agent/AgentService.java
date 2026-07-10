@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -124,6 +125,8 @@ public class AgentService {
             }
 
             eventConsumer.accept(AgentEvent.sessionId(sessionId));
+        } catch (CancellationException ex) {
+            throw ex;
         } catch (Exception ex) {
             log.error("Agent execution failed for userId={}", userId, ex);
             eventConsumer.accept(AgentEvent.error("Agent execution failed: " + ex.getMessage()));

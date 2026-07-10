@@ -13,12 +13,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,36 +56,29 @@ public class AgentController {
         SseEmitter emitter = new SseEmitter(120_000L);
         Long userId = SecurityUtils.getCurrentUserId();
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        SecurityContext taskContext = SecurityContextHolder.createEmptyContext();
+        taskContext.setAuthentication(authentication);
 
         aiTaskExecutor.execute(() -> {
+            SecurityContext previousContext = SecurityContextHolder.getContext();
             try {
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-                agentService.execute(userId, request.query, request.sessionId, request.currentNoteId, event -> {
-                    try {
-                        String json = objectMapper.writeValueAsString(event);
-                        emitter.send(SseEmitter.event()
-                            .name(event.type())
-                            .data(json));
-                    } catch (IOException e) {
-                        emitter.completeWithError(e);
-                    }
-                });
+                SecurityContextHolder.setContext(taskContext);
+                agentService.execute(userId, request.query, request.sessionId, request.currentNoteId,
+                    event -> sendEvent(emitter, event.type(), event));
+                emitter.complete();
+            } catch (CancellationException ex) {
+                log.debug("Agent chat connection closed for userId={}", userId);
                 emitter.complete();
             } catch (Exception ex) {
                 log.error("Agent chat failed", ex);
-                try {
-                    emitter.send(SseEmitter.event()
-                        .name("error")
-                        .data("{\"type\":\"error\",\"data\":\"" + ex.getMessage() + "\"}"));
-                } catch (IOException ignored) {}
-                emitter.completeWithError(ex);
+                sendErrorAndComplete(emitter, "Agent request failed. Please try again.");
             } finally {
-                SecurityContextHolder.clearContext();
+                SecurityContextHolder.setContext(previousContext);
             }
         });
 
         emitter.onTimeout(emitter::complete);
-        emitter.onError(throwable -> emitter.complete());
+        emitter.onError(throwable -> log.debug("Agent chat stream ended", throwable));
 
         return emitter;
     }
@@ -126,29 +121,22 @@ public class AgentController {
 
                 String transformed = aiClient.transformText(systemPrompt, userPrompt);
                 if (transformed != null && !transformed.isEmpty()) {
-                    emitter.send(SseEmitter.event()
-                        .name("result")
-                        .data(objectMapper.writeValueAsString(
-                            Map.of("text", transformed))));
+                    sendEvent(emitter, "result", Map.of("text", transformed));
                 } else {
-                    emitter.send(SseEmitter.event()
-                        .name("error")
-                        .data("{\"type\":\"error\",\"data\":\"AI returned empty response\"}"));
+                    sendEvent(emitter, "error", AgentEvent.error("AI returned an empty response."));
                 }
+                emitter.complete();
+            } catch (CancellationException ex) {
+                log.debug("AI operation connection closed");
                 emitter.complete();
             } catch (Exception ex) {
                 log.error("AI operation failed", ex);
-                try {
-                    emitter.send(SseEmitter.event()
-                        .name("error")
-                        .data("{\"type\":\"error\",\"data\":\"" + ex.getMessage() + "\"}"));
-                } catch (IOException ignored) {}
-                emitter.completeWithError(ex);
+                sendErrorAndComplete(emitter, "AI operation failed. Please try again.");
             }
         });
 
         emitter.onTimeout(emitter::complete);
-        emitter.onError(throwable -> emitter.complete());
+        emitter.onError(throwable -> log.debug("AI operation stream ended", throwable));
 
         return emitter;
     }
@@ -166,6 +154,28 @@ public class AgentController {
         Long userId = SecurityUtils.getCurrentUserId();
         agentService.rejectAction(userId, actionId);
         return ApiResponse.success();
+    }
+
+    private void sendEvent(SseEmitter emitter, String eventName, Object payload) {
+        try {
+            emitter.send(SseEmitter.event()
+                .name(eventName)
+                .data(objectMapper.writeValueAsString(payload)));
+        } catch (IOException | IllegalStateException ex) {
+            CancellationException cancellation = new CancellationException("SSE connection closed");
+            cancellation.initCause(ex);
+            throw cancellation;
+        }
+    }
+
+    private void sendErrorAndComplete(SseEmitter emitter, String message) {
+        try {
+            sendEvent(emitter, "error", AgentEvent.error(message));
+        } catch (CancellationException ignored) {
+            log.debug("Unable to send terminal SSE error because the connection is closed");
+        } finally {
+            emitter.complete();
+        }
     }
 
     public record AgentChatRequest(

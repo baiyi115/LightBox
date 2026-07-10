@@ -35,61 +35,80 @@ export interface AgentActionApproveResponse {
   noteId: number
 }
 
+async function postSse(path: string, body: unknown, operation: string): Promise<Response> {
+  const token = getToken()
+  if (!token) {
+    expireAuthSession()
+    throw new Error('Authentication required')
+  }
+
+  const response = await fetch(`${AGENT_BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  })
+
+  if (!response.ok) {
+    if (response.status === 401) expireAuthSession()
+    const detail = await response.text().catch(() => '')
+    throw new Error(`${operation} failed: ${response.status}${detail ? ` ${detail}` : ''}`)
+  }
+  return response
+}
+
+async function readSse<T>(response: Response, onData: (data: T) => void): Promise<void> {
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('No response stream')
+
+  const decoder = new TextDecoder()
+  let buffer = ''
+
+  const consumeBlocks = (flush = false) => {
+    buffer = buffer.replace(/\r/g, '')
+    const blocks = buffer.split('\n\n')
+    buffer = flush ? '' : blocks.pop() || ''
+
+    for (const block of blocks) {
+      const data = block
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.substring(5).trimStart())
+        .join('\n')
+      if (data) onData(JSON.parse(data) as T)
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    consumeBlocks()
+  }
+  buffer += decoder.decode()
+  if (buffer.trim()) {
+    buffer += '\n\n'
+    consumeBlocks(true)
+  }
+}
+
 export async function streamAgentChat(
   query: string,
   sessionId: string | null,
   currentNoteId: number | null,
   onEvent: (event: AgentEvent) => void,
 ): Promise<string> {
-  const token = getToken()
-  const res = await fetch(`${AGENT_BASE}/agent/chat`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: token ? `Bearer ${token}` : '',
-    },
-    body: JSON.stringify({ query, sessionId, currentNoteId }),
-  })
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      expireAuthSession()
-    }
-    const err = await res.text().catch(() => 'Unknown error')
-    throw new Error(`Agent chat failed: ${res.status} ${err}`)
-  }
-
-  const reader = res.body?.getReader()
-  if (!reader) throw new Error('No response stream')
-
-  const decoder = new TextDecoder()
-  let buffer = ''
+  const response = await postSse('/agent/chat', { query, sessionId, currentNoteId }, 'Agent chat')
   let finalSessionId = sessionId || ''
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
-
-    for (const line of lines) {
-      if (line.startsWith('event:')) {
-        continue
-      }
-      if (line.startsWith('data:')) {
-        try {
-          const json = JSON.parse(line.substring(5).trim())
-          const event: AgentEvent = json as AgentEvent
-          if (event.type === 'session_id') {
-            finalSessionId = event.data
-          }
-          onEvent(event)
-        } catch {}
-      }
+  await readSse<AgentEvent>(response, (event) => {
+    if (event.type === 'session_id') {
+      finalSessionId = event.data
     }
-  }
+    onEvent(event)
+  })
 
   return finalSessionId
 }
@@ -103,50 +122,17 @@ export async function operateAiText(
   text: string,
   targetLang?: string,
 ): Promise<AiOperateResponse> {
-  const token = getToken()
-  const res = await fetch(`${AGENT_BASE}/agent/operate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: token ? `Bearer ${token}` : '',
-    },
-    body: JSON.stringify({ operation, text, targetLang }),
+  const response = await postSse('/agent/operate', { operation, text, targetLang }, 'AI operation')
+  let result: AiOperateResponse | null = null
+  let error = ''
+
+  await readSse<{ text?: string; type?: string; data?: string }>(response, (event) => {
+    if (event.text) result = { text: event.text }
+    if (event.type === 'error') error = event.data || 'AI operation failed'
   })
 
-  if (!res.ok) {
-    if (res.status === 401) {
-      expireAuthSession()
-    }
-    throw new Error(`AI operation failed: ${res.status}`)
-  }
-
-  const reader = res.body?.getReader()
-  if (!reader) throw new Error('No response stream')
-
-  const decoder = new TextDecoder()
-  let buffer = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
-
-    for (const line of lines) {
-      if (line.startsWith('event:')) continue
-      if (line.startsWith('data:')) {
-        try {
-          const json = JSON.parse(line.substring(5).trim())
-          if (json.text) {
-            return { text: json.text }
-          }
-        } catch {}
-      }
-    }
-  }
-
+  if (result) return result
+  if (error) throw new Error(error)
   throw new Error('No result from AI operation')
 }
 
