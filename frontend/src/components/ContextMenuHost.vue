@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 8px 8px 0;
   border: 1px solid var(--lb-border-strong);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: context-in var(--lb-motion-fast);

@@ -98,7 +98,7 @@ function openNote(noteId: number) {
     </header>
 
     <div v-loading="notesLoading" class="note-list__body lb-scroll">
-      <div v-if="!notesLoading && notes.length === 0" class="note-list__empty">
+      <div v-if="!notesLoading && notes.length === 0" class="note-list__empty lb-empty-state">
         <strong>暂无页面</strong>
         <p>新建一个页面开始记录。</p>
       </div>

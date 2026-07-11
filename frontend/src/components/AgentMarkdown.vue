@@ -214,7 +214,7 @@ function parseInline(value: string): Token[] {
 .agent-markdown pre {
   overflow-x: auto;
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: #f6f6f3;
   padding: 10px 12px;
   font-size: 11px;
@@ -272,12 +272,12 @@ function parseInline(value: string): Token[] {
   display: none;
   transform: translateX(-50%);
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   padding: 8px 9px;
   box-shadow: var(--lb-shadow-popover);
   color: var(--lb-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
   text-align: left;

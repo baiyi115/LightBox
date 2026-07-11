@@ -458,7 +458,7 @@ onBeforeUnmount(() => {
   z-index: var(--lb-z-popover);
   padding: 6px;
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   transform-origin: top center;

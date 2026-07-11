@@ -354,7 +354,7 @@ function copyShareLink() {
   display: grid;
   gap: 2px;
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   padding: 5px;
   box-shadow: var(--lb-shadow-popover);

@@ -42,7 +42,7 @@ function dismiss() {
   align-items: center;
   gap: 12px;
   transform: translateX(-50%);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: rgba(25, 25, 25, 0.96);
   padding: 8px 10px 8px 14px;
   box-shadow: 0 14px 34px rgba(15, 15, 15, 0.24);

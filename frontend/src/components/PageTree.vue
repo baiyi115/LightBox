@@ -174,7 +174,7 @@ function selectPage(noteId: number) {
     </div>
 
     <div v-loading="treeLoading" class="page-tree__body" role="tree">
-      <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty">
+      <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty lb-empty-state">
         还没有页面
       </div>
       <PageTreeItem

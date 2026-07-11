@@ -101,7 +101,7 @@ function formatDate(value: string) {
     </header>
 
     <div v-loading="notesLoading" class="switcher-body lb-scroll">
-      <div v-if="!notesLoading && notes.length === 0" class="switcher-empty">
+      <div v-if="!notesLoading && notes.length === 0" class="switcher-empty lb-empty-state">
         暂无笔记
       </div>
 
@@ -143,7 +143,7 @@ function formatDate(value: string) {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   overflow: hidden;

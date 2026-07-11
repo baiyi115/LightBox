@@ -405,6 +405,64 @@ a {
   color: var(--lb-text-strong);
 }
 
+
+/* Shared feedback surfaces */
+.lb-empty-state,
+.lb-loading-state,
+.lb-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 24px 16px;
+  color: var(--lb-text-muted);
+  text-align: center;
+}
+
+.lb-empty-state__icon,
+.lb-loading-state__icon,
+.lb-error-state__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-faint);
+  font-size: 18px;
+}
+
+.lb-empty-state h2,
+.lb-empty-state strong,
+.lb-error-state h2,
+.lb-error-state strong {
+  margin: 0;
+  color: var(--lb-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lb-empty-state p,
+.lb-loading-state p,
+.lb-error-state p {
+  margin: 0;
+  max-width: 28ch;
+  color: var(--lb-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lb-error-state {
+  color: var(--lb-text-muted);
+}
+
+.lb-error-state__icon {
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

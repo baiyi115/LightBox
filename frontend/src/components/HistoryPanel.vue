@@ -178,12 +178,12 @@ function summarizeCodeBlock(code: string) {
 
     <div v-loading="loading" class="panel-body lb-scroll">
       <p class="history-hint">连续编辑会合并为一个编辑会话。</p>
-      <div v-if="!loading && loadFailed" class="history-empty">
+      <div v-if="!loading && loadFailed" class="history-empty lb-empty-state">
         <p>历史版本加载失败</p>
         <button type="button" @click="load">重试</button>
       </div>
 
-      <div v-else-if="!loading && !activeNote && revisions.length === 0" class="history-empty">
+      <div v-else-if="!loading && !activeNote && revisions.length === 0" class="history-empty lb-empty-state">
         <p>暂无历史版本</p>
       </div>
 
@@ -371,7 +371,7 @@ function summarizeCodeBlock(code: string) {
   align-items: center;
   gap: 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   padding: 0 9px;

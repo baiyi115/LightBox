@@ -2451,7 +2451,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
       </article>
     </template>
 
-    <div v-else class="empty-state">
+    <div v-else class="empty-state lb-empty-state">
       <el-icon class="empty-state__icon"><MagicStick /></el-icon>
       <h2>开始记录</h2>
       <p>从左侧选择页面，或新建一篇笔记。</p>
