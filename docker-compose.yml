@@ -1,16 +1,59 @@
 services:
+  lightbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lightbox:latest
+    container_name: lightbox-app
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      MYSQL_USERNAME: ${MYSQL_USERNAME:-lightbox}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      AI_BASEURL: ${AI_BASEURL:?AI_BASEURL is required}
+      AI_APIKEY: ${AI_APIKEY:?AI_APIKEY is required}
+      AI_MODEL: ${AI_MODEL:?AI_MODEL is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: /api/public/files
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+      MINIO_BUCKET: ${MINIO_BUCKET:-lightbox}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${APP_PORT:-8088}:8088"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/api/system/ping >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    mem_limit: 384m
+
   mysql:
     image: mysql:8.0.39
     container_name: lightbox-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-lightbox}
+      MYSQL_DATABASE: lightbox
       MYSQL_USER: ${MYSQL_USERNAME:-lightbox}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       TZ: Asia/Shanghai
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
+    command:
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=30
+      - --performance-schema=OFF
     volumes:
       - mysql_data:/var/lib/mysql
       - ./sql/lightbox.sql:/docker-entrypoint-initdb.d/lightbox.sql:ro
@@ -20,16 +63,17 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+    mem_limit: 320m
 
   redis:
-    image: redis:7.2.5
+    image: redis:7.2.5-alpine
     container_name: lightbox-redis
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    command: /bin/sh -c 'redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+    command: >-
+      /bin/sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+      --maxmemory 64mb --maxmemory-policy allkeys-lru'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -38,74 +82,16 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
-
-  elasticsearch:
-    build:
-      context: ./docker/elasticsearch
-    image: lightbox-elasticsearch:8.14.3-ik
-    container_name: lightbox-es
-    restart: unless-stopped
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
-    ports:
-      - "${ES_PORT:-9200}:9200"
-    volumes:
-      - es_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9200'"]
-      interval: 15s
-      timeout: 5s
-      retries: 20
-      start_period: 45s
-
-  rocketmq-namesrv:
-    image: apache/rocketmq:5.3.1
-    container_name: lightbox-rocketmq-namesrv
-    restart: unless-stopped
-    command: sh mqnamesrv
-    ports:
-      - "${ROCKETMQ_NAMESRV_PORT:-9876}:9876"
-    healthcheck:
-      test: ["CMD-SHELL", "mqadmin getNamesrvConfig -n 127.0.0.1:9876 >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
-      retries: 12
-      start_period: 30s
-
-  rocketmq-broker:
-    image: apache/rocketmq:5.3.1
-    container_name: lightbox-rocketmq-broker
-    restart: unless-stopped
-    depends_on:
-      rocketmq-namesrv:
-        condition: service_healthy
-    environment:
-      NAMESRV_ADDR: rocketmq-namesrv:9876
-    command: sh mqbroker -n rocketmq-namesrv:9876 --enable-proxy
-    ports:
-      - "${ROCKETMQ_PROXY_PORT:-10909}:10909"
-      - "${ROCKETMQ_BROKER_PORT:-10911}:10911"
-      - "${ROCKETMQ_HA_PORT:-10912}:10912"
-    healthcheck:
-      test: ["CMD-SHELL", "mqadmin clusterList -n rocketmq-namesrv:9876 >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
-      retries: 12
-      start_period: 45s
+    mem_limit: 96m
 
   minio:
-    image: minio/minio:latest
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
     container_name: lightbox-minio
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
-    command: server /data --console-address ":9001"
-    ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+    command: server /data
     volumes:
       - minio_data:/data
     healthcheck:
@@ -114,9 +100,9 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    mem_limit: 160m
 
 volumes:
   mysql_data:
   redis_data:
-  es_data:
   minio_data:

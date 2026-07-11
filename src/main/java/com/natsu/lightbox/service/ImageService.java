@@ -4,11 +4,16 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.storage.MinioProperties;
+import com.natsu.lightbox.service.storage.StoredImage;
 import com.natsu.lightbox.vo.ImageUploadResponse;
 import io.minio.BucketExistsArgs;
+import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.StatObjectResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -76,6 +81,29 @@ public class ImageService {
             .url(url)
             .markdown("![" + originalFilename + "](" + url + ")")
             .build();
+    }
+
+    public StoredImage openPublicImage(String objectKey) {
+        String normalizedKey = normalizePublicObjectKey(objectKey);
+        try {
+            StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
+                .bucket(minioProperties.bucket())
+                .object(normalizedKey)
+                .build());
+            String contentType = stat.contentType();
+            if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+            }
+            GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
+                .bucket(minioProperties.bucket())
+                .object(normalizedKey)
+                .build());
+            return new StoredImage(stream, contentType, stat.size());
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+        }
     }
 
     private void validateFile(MultipartFile file, String contentType) {
@@ -195,7 +223,22 @@ public class ImageService {
 
     private String buildFileUrl(String objectKey) {
         String baseUrl = trimTrailingSlash(minioProperties.publicUrl());
-        return baseUrl + "/" + minioProperties.bucket() + "/" + objectKey;
+        return baseUrl + "/" + objectKey;
+    }
+
+    private String normalizePublicObjectKey(String objectKey) {
+        String normalized = objectKey == null ? "" : objectKey.replace('\\', '/');
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        String requiredPrefix = minioProperties.imagePrefix() + "/";
+        if (!StringUtils.hasText(normalized)
+            || !normalized.startsWith(requiredPrefix)
+            || normalized.contains("../")
+            || normalized.endsWith("/..")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Invalid image path");
+        }
+        return normalized;
     }
 
     private String trimTrailingSlash(String value) {

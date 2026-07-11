@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.common.exception.BusinessException;
@@ -12,9 +13,14 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.storage.MinioProperties;
+import com.natsu.lightbox.service.storage.StoredImage;
 import com.natsu.lightbox.vo.ImageUploadResponse;
+import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.StatObjectResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,7 +82,7 @@ class ImageServiceTest {
         ImageUploadResponse response = imageService.uploadNoteImage(file);
 
         assertThat(response.getObjectKey()).contains("note-images/1/");
-        assertThat(response.getUrl()).startsWith("http://cdn.lightbox.local/lightbox/note-images/1/");
+        assertThat(response.getUrl()).startsWith("http://cdn.lightbox.local/note-images/1/");
         assertThat(response.getMarkdown()).contains("![").contains(response.getUrl());
         verify(minioClient).putObject(any(PutObjectArgs.class));
     }
@@ -143,5 +149,39 @@ class ImageServiceTest {
             .extracting("code")
             .isEqualTo(ResultCode.SERVICE_UNAVAILABLE.getCode());
         verify(minioClient, never()).putObject(any(PutObjectArgs.class));
+    }
+
+    @Test
+    void openPublicImageShouldRejectKeysOutsideImagePrefix() {
+        assertThatThrownBy(() -> imageService.openPublicImage("other/secret.png"))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("Invalid image path");
+
+        verifyNoInteractions(minioClient);
+    }
+
+    @Test
+    void openPublicImageShouldRejectTraversalPath() {
+        assertThatThrownBy(() -> imageService.openPublicImage("note-images/../secret.png"))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage("Invalid image path");
+
+        verifyNoInteractions(minioClient);
+    }
+
+    @Test
+    void openPublicImageShouldReturnStoredObjectMetadata() throws Exception {
+        StatObjectResponse stat = org.mockito.Mockito.mock(StatObjectResponse.class);
+        GetObjectResponse stream = org.mockito.Mockito.mock(GetObjectResponse.class);
+        when(stat.contentType()).thenReturn("image/png");
+        when(stat.size()).thenReturn(3L);
+        when(minioClient.statObject(any(StatObjectArgs.class))).thenReturn(stat);
+        when(minioClient.getObject(any(GetObjectArgs.class))).thenReturn(stream);
+
+        StoredImage image = imageService.openPublicImage("note-images/1/example.png");
+
+        assertThat(image.inputStream()).isSameAs(stream);
+        assertThat(image.contentType()).isEqualTo("image/png");
+        assertThat(image.contentLength()).isEqualTo(3L);
     }
 }
