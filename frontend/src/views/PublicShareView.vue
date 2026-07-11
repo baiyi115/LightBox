@@ -5,7 +5,7 @@ import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
 import { formatTime } from '@/utils/formatTime'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 import type { PublicNoteResponse } from '@/types/api'
 
 const route = useRoute()
@@ -48,7 +48,6 @@ async function load() {
       <header class="share-head">
         <span class="share-brand">LightBox 分享</span>
         <h1>
-          <span v-if="splitNoteTitle(note.title).emoji" class="share-emoji" aria-hidden="true">{{ splitNoteTitle(note.title).emoji }}</span>
           {{ displayNoteTitle(note.title, '未命名笔记') }}
         </h1>
         <div class="share-meta">
@@ -78,9 +77,6 @@ async function load() {
   padding: 48px 0 80px;
 }
 
-.share-emoji {
-  margin-right: 8px;
-}
 
 .share-head {
   padding-bottom: 24px;

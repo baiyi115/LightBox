@@ -145,6 +145,7 @@ body,
 body {
   color: var(--lb-text);
   background: var(--lb-app-bg);
+  caret-color: var(--lb-accent);
   font-family:
     ui-sans-serif,
     -apple-system,
@@ -155,6 +156,16 @@ body {
     'Microsoft YaHei',
     sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--lb-accent) 22%, transparent);
+  color: inherit;
+}
+
+::-moz-selection {
+  background: color-mix(in srgb, var(--lb-accent) 22%, transparent);
+  color: inherit;
 }
 
 button,
@@ -421,6 +432,14 @@ a {
   text-align: center;
 }
 
+.lb-empty-state--compact,
+.lb-loading-state--compact,
+.lb-error-state--compact {
+  min-height: 88px;
+  padding: 16px 12px;
+  gap: 6px;
+}
+
 .lb-empty-state__icon,
 .lb-loading-state__icon,
 .lb-error-state__icon {
@@ -454,6 +473,38 @@ a {
   line-height: 1.5;
 }
 
+.lb-empty-state__action,
+.lb-error-state__action {
+  min-height: 32px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-text-strong);
+  padding: 0 12px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--lb-motion-fast), opacity var(--lb-motion-fast);
+}
+
+.lb-empty-state__action:hover,
+.lb-error-state__action:hover {
+  opacity: 0.92;
+}
+
+.lb-error-state__action--ghost {
+  background: transparent;
+  border: 1px solid var(--lb-border-strong);
+  color: var(--lb-text);
+}
+
+.lb-error-state__action--ghost:hover {
+  background: var(--lb-surface-hover);
+  opacity: 1;
+}
+
 .lb-error-state {
   color: var(--lb-text-muted);
 }
@@ -461,6 +512,40 @@ a {
 .lb-error-state__icon {
   background: var(--lb-danger-soft);
   color: var(--lb-danger);
+}
+
+.lb-loading-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.lb-loading-dots > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lb-text-muted);
+  animation: lb-dot-pulse 1s infinite alternate;
+}
+
+.lb-loading-dots > span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.lb-loading-dots > span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes lb-dot-pulse {
+  from {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import {
@@ -8,10 +8,26 @@ import {
   ArrowRight,
   ArrowUp,
   ChatDotRound,
+  ChatLineRound,
   CopyDocument,
+  Cpu,
   Delete,
+  Document,
+  DocumentAdd,
+  EditPen,
+  Grid,
+  Link,
+  List,
   MagicStick,
   Memo,
+  Minus,
+  Picture,
+  Promotion,
+  Reading,
+  Scissor,
+  Select,
+  Sort,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
@@ -22,7 +38,6 @@ import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
 import { confirmAction } from '@/composables/useConfirm'
 import type { NoteDetail, TagResponse } from '@/types/api'
-import { joinNoteTitle, PAGE_EMOJI_OPTIONS, splitNoteTitle } from '@/utils/noteTitle'
 
 const AUTO_SAVE_DELAY_MS = 1200
 const DRAFT_SAVE_DELAY_MS = 2500
@@ -33,15 +48,15 @@ const DRAFT_KEY_PREFIX = 'lightbox_note_draft_'
 const COVER_KEY_PREFIX = 'lightbox_note_cover_'
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
-const SELECTION_TOOLBAR_WIDTH = 280
-const SELECTION_TOOLBAR_DELAY_MS = 360
+const SELECTION_TOOLBAR_WIDTH = 520
+const SELECTION_TOOLBAR_DELAY_MS = 220
 
 interface SlashCommand {
   key: string
   label: string
   hint: string
   group: string
-  mark: string
+  icon: Component
   shortcut?: string
   markdown?: string
   run?: () => Promise<void>
@@ -80,14 +95,10 @@ interface NoteDraft {
 const editorEl = ref<HTMLElement>()
 const detail = ref<NoteDetail | null>(null)
 const title = ref('')
-const pageEmoji = ref<string | null>(null)
-const titleText = ref('')
-const emojiPickerOpen = ref(false)
-const emojiPickerEl = ref<HTMLElement>()
 const blockPlusPosition = ref({ left: 0, top: 0 })
 const blockPlusVisible = ref(false)
 const hoveredParagraph = ref<HTMLElement | null>(null)
-const pageEmojiOptions = PAGE_EMOJI_OPTIONS
+let lastPlusParagraph: HTMLElement | null = null
 
 const COVER_PRESETS = [
   { id: 'slate', label: 'slate', value: 'linear-gradient(135deg, #d7dbe2 0%, #eef1f5 55%, #f7f7f5 100%)' },
@@ -113,8 +124,17 @@ const slashMenuPosition = ref({ left: 0, top: 12 })
 const slashMenuMaxHeight = ref(SLASH_MENU_MAX_HEIGHT)
 const slashMenuEl = ref<HTMLElement>()
 const selectionToolbarVisible = ref(false)
+const selectionToolbarEl = ref<HTMLElement>()
 const selectionToolbarPosition = ref({ left: 0, top: 0 })
+const selectionToolbarMeasuredWidth = ref(SELECTION_TOOLBAR_WIDTH)
 const selectedTextForToolbar = ref('')
+const linkEditorVisible = ref(false)
+const linkEditorEl = ref<HTMLElement>()
+const linkEditorInputEl = ref<HTMLInputElement>()
+const linkEditorPosition = ref({ left: 0, top: 0 })
+const linkEditorUrl = ref('https://')
+const linkEditorText = ref('')
+let linkEditorRange: Range | null = null
 const selectionFormats = ref(emptySelectionFormats())
 const selectionCanFormat = ref(false)
 const selectionInsideTable = ref(false)
@@ -160,6 +180,10 @@ let selectionToolbarTimer: number | null = null
 const checkedDraftIds = new Set<number>()
 
 watch(saveStatus, (status) => emit('save-status', status), { immediate: true })
+watch(selectedSlashIndex, () => {
+  if (!slashVisible.value) return
+  void nextTick(() => scrollSelectedSlashIntoView())
+})
 
 const slashCommands = computed<SlashCommand[]>(() => [
   {
@@ -167,7 +191,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '标题 2',
     hint: '中等大小的章节标题',
     group: '基础区块',
-    mark: 'H2',
+    icon: EditPen,
     shortcut: '##',
     markdown: '## 标题\n',
   },
@@ -176,7 +200,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '标题 1',
     hint: '页面中的大标题',
     group: '基础区块',
-    mark: 'H1',
+    icon: Reading,
     shortcut: '#',
     markdown: '# 标题\n',
   },
@@ -185,7 +209,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '标题 3',
     hint: '更轻量的小标题',
     group: '基础区块',
-    mark: 'H3',
+    icon: Memo,
     shortcut: '###',
     markdown: '### 标题\n',
   },
@@ -194,7 +218,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '待办',
     hint: '插入待办清单',
     group: '列表',
-    mark: '☐',
+    icon: Select,
     shortcut: '[]',
     markdown: '- [ ] 待办事项\n',
   },
@@ -203,7 +227,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '项目符号列表',
     hint: '创建简单列表',
     group: '列表',
-    mark: '•',
+    icon: List,
     shortcut: '-',
     markdown: '- 列表项\n',
   },
@@ -212,7 +236,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '有序列表',
     hint: '创建编号列表',
     group: '列表',
-    mark: '1.',
+    icon: Sort,
     shortcut: '1.',
     markdown: '1. 列表项\n',
   },
@@ -221,7 +245,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '引用',
     hint: '插入引用块',
     group: '基础区块',
-    mark: '“',
+    icon: ChatLineRound,
     shortcut: '>',
     markdown: '> 引用内容\n',
   },
@@ -230,7 +254,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '提示块',
     hint: '插入 callout 提示',
     group: '基础区块',
-    mark: '!',
+    icon: WarningFilled,
     markdown: '> [!NOTE]\n> 重点说明\n',
   },
   {
@@ -238,7 +262,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '代码块',
     hint: '插入 fenced code block',
     group: '基础区块',
-    mark: '</>',
+    icon: Cpu,
     shortcut: '```',
     markdown: '```java\n\n```\n',
   },
@@ -247,7 +271,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '表格',
     hint: '插入可编辑 Markdown 表格',
     group: '媒体与数据',
-    mark: '▦',
+    icon: Grid,
     markdown: '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
   },
   {
@@ -255,7 +279,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '图片',
     hint: '上传图片并插入',
     group: '媒体与数据',
-    mark: '图',
+    icon: Picture,
     run: insertImageFromPicker,
   },
   {
@@ -263,7 +287,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '分割线',
     hint: '插入水平分割线',
     group: '基础区块',
-    mark: '—',
+    icon: Minus,
     shortcut: '---',
     markdown: '\n---\n',
   },
@@ -272,7 +296,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: '子页面',
     hint: '在当前页面下新建子页面',
     group: '媒体与数据',
-    mark: '↳',
+    icon: DocumentAdd,
     run: createSubPage,
   },
   {
@@ -280,7 +304,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: 'AI 总结',
     hint: '总结当前笔记，结果插入光标处',
     group: 'AI',
-    mark: 'AI',
+    icon: MagicStick,
     run: () => runAiSlashCommand('summarize'),
   },
   {
@@ -288,7 +312,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: 'AI 翻译',
     hint: '翻译当前笔记为英文',
     group: 'AI',
-    mark: 'AI',
+    icon: Promotion,
     run: () => runAiSlashCommand('translate'),
   },
   {
@@ -296,7 +320,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: 'AI 扩写',
     hint: '基于当前笔记扩展内容',
     group: 'AI',
-    mark: 'AI',
+    icon: ChatDotRound,
     run: () => runAiSlashCommand('expand'),
   },
   {
@@ -304,7 +328,7 @@ const slashCommands = computed<SlashCommand[]>(() => [
     label: 'AI 续写',
     hint: '基于当前笔记续写',
     group: 'AI',
-    mark: 'AI',
+    icon: Document,
     run: () => runAiSlashCommand('continue'),
   },
 ])
@@ -325,6 +349,11 @@ const slashMenuStyle = computed(() => ({
 const selectionToolbarStyle = computed(() => ({
   left: `${selectionToolbarPosition.value.left}px`,
   top: `${selectionToolbarPosition.value.top}px`,
+}))
+
+const linkEditorStyle = computed(() => ({
+  left: `${linkEditorPosition.value.left}px`,
+  top: `${linkEditorPosition.value.top}px`,
 }))
 
 const tableToolbarStyle = computed(() => ({
@@ -350,7 +379,7 @@ const blockHandleVisible = computed(
 const blockHandleLabel = computed(() => {
   if (activeSelectableType.value === 'table') return '选择整个表格区块'
   if (activeSelectableType.value === 'code-block') return '选择整个代码区块'
-  return '选择整个段落'
+  return '选择整个区块'
 })
 
 const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
@@ -436,6 +465,10 @@ function bindEditorEvents() {
   editorEventTarget.addEventListener('compositionend', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.addEventListener('click', onEditorClick)
+  // Capture-phase pointer tracking so block handles work even when Vditor
+  // nodes stop bubbling or the shell only receives sparse moves.
+  editorEventTarget.addEventListener('pointermove', onEditorShellPointerMove, true)
+  editorEventTarget.addEventListener('pointerleave', onEditorShellPointerLeave, true)
   document.addEventListener('selectionchange', onSelectionChange)
   window.addEventListener('keydown', onBlockSelectionKeydown, true)
   editorEventsBound = true
@@ -449,6 +482,8 @@ function unbindEditorEvents() {
   editorEventTarget.removeEventListener('compositionend', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('mouseup', scheduleSlashSelectionUpdate)
   editorEventTarget.removeEventListener('click', onEditorClick)
+  editorEventTarget.removeEventListener('pointermove', onEditorShellPointerMove, true)
+  editorEventTarget.removeEventListener('pointerleave', onEditorShellPointerLeave, true)
   document.removeEventListener('selectionchange', onSelectionChange)
   window.removeEventListener('keydown', onBlockSelectionKeydown, true)
   cancelSlashSelectionUpdate()
@@ -459,11 +494,13 @@ function unbindEditorEvents() {
 function destroyEditor() {
   unbindEditorEvents()
   hideSelectionToolbar()
+  hideLinkEditor()
   hideTableToolbar()
   clearBlockSelection()
   cancelHoverClear()
   cancelHandlePositionFrame()
   hoveredBlock.value = null
+  markBlockHovered(null)
   vditor?.destroy()
   vditor = null
   editorReady = false
@@ -474,57 +511,142 @@ function destroyEditor() {
   cancelSlashMenuClamp()
 }
 
-const CODE_BLOCK_SELECTOR = '.vditor-ir__node[data-type="code-block"]'
+const CODE_BLOCK_SELECTOR = '.vditor-ir__node[data-type="code-block"], [data-type="code-block"]'
 const SELECTABLE_BLOCK_SELECTOR = `table, ${CODE_BLOCK_SELECTOR}`
+
+/** Vditor IR content root; top-level children are the real selectable blocks. */
+function getEditorContentRoot(): HTMLElement | null {
+  if (!editorEl.value) return null
+  const candidates = [
+    editorEl.value.querySelector('.vditor-ir pre.vditor-reset'),
+    editorEl.value.querySelector('.vditor-ir .vditor-reset'),
+    editorEl.value.querySelector('pre.vditor-reset'),
+    editorEl.value.querySelector('.vditor-reset'),
+    editorEl.value.querySelector('[contenteditable="true"]'),
+  ]
+  for (const node of candidates) {
+    if (node instanceof HTMLElement) return node
+  }
+  return null
+}
+
+function isInsideEditorContent(node: Node | null): boolean {
+  if (!editorEl.value || !node) return false
+  const root = getEditorContentRoot()
+  if (root && (root === node || root.contains(node))) return true
+  return editorEl.value.contains(node)
+}
+
+/**
+ * Resolve the top-level IR block under the content root.
+ * Nested [data-block="0"] (e.g. p inside blockquote) must not win over the parent block.
+ */
+function findTopLevelBlock(target: Element | null): HTMLElement | null {
+  if (!target || !isInsideEditorContent(target)) return null
+  const root = getEditorContentRoot()
+
+  // Prefer special containers when the pointer is inside them.
+  const special = target.closest(SELECTABLE_BLOCK_SELECTOR)
+  if (special instanceof HTMLElement && isInsideEditorContent(special)) {
+    if (root) {
+      let el: HTMLElement | null = special
+      while (el && el.parentElement && el.parentElement !== root) {
+        el = el.parentElement
+      }
+      if (el && el.parentElement === root) return el
+    }
+    return special
+  }
+
+  if (root) {
+    let el: HTMLElement | null =
+      target instanceof HTMLElement ? target : target.parentElement
+    while (el && el !== root) {
+      if (el.parentElement === root) {
+        if (el.tagName === 'BR') return null
+        return el
+      }
+      el = el.parentElement
+    }
+  }
+
+  // Fallback: outermost data-block host (paragraphs/headings/lists/quotes).
+  const blocks = [] as HTMLElement[]
+  let node: HTMLElement | null =
+    target instanceof HTMLElement ? target : target.parentElement
+  while (node && node !== editorEl.value && node !== root) {
+    if (node.getAttribute('data-block') === '0' || node.matches?.(SELECTABLE_BLOCK_SELECTOR)) {
+      blocks.push(node)
+    }
+    node = node.parentElement
+  }
+  const outer = blocks[blocks.length - 1] ?? null
+  if (!outer) return null
+  if (outer.closest(SELECTABLE_BLOCK_SELECTOR) && !outer.matches(SELECTABLE_BLOCK_SELECTOR)) {
+    const host = outer.closest(SELECTABLE_BLOCK_SELECTOR)
+    return host instanceof HTMLElement ? host : outer
+  }
+  return outer
+}
 
 function getSelectableBlockType(block: HTMLElement | null): SelectableBlockType | null {
   if (!block) return null
-  if (block.tagName === 'TABLE') return 'table'
+  if (block.tagName === 'TABLE' || block.getAttribute('data-type') === 'table') return 'table'
   if (block.matches?.(CODE_BLOCK_SELECTOR) || block.getAttribute('data-type') === 'code-block') {
     return 'code-block'
   }
+
+  const root = getEditorContentRoot()
+  if (root && block.parentElement === root) {
+    // Any other top-level IR node is a document block (p/h*/ul/ol/blockquote/hr/math...).
+    return 'paragraph'
+  }
+
   if (block.matches?.('[data-block="0"]') || block.getAttribute('data-block') === '0') {
-    // Treat ordinary IR paragraphs / headings as paragraph blocks for handles.
-    if (block.closest(CODE_BLOCK_SELECTOR) || block.closest('table')) return null
+    if (block.closest('table') && block.tagName !== 'TABLE') return null
+    if (block.closest(CODE_BLOCK_SELECTOR) && !block.matches?.(CODE_BLOCK_SELECTOR)) return null
     return 'paragraph'
   }
   return null
 }
 
 function listSelectableBlocks(type?: SelectableBlockType | null) {
-  if (!editorEl.value) return [] as HTMLElement[]
-  const special = Array.from(editorEl.value.querySelectorAll(SELECTABLE_BLOCK_SELECTOR)).filter(
-    (el): el is HTMLElement => el instanceof HTMLElement,
-  )
-  const paragraphs = Array.from(editorEl.value.querySelectorAll('[data-block="0"]')).filter(
-    (el): el is HTMLElement =>
-      el instanceof HTMLElement &&
-      !el.closest(CODE_BLOCK_SELECTOR) &&
-      !el.closest('table') &&
-      getSelectableBlockType(el) === 'paragraph',
-  )
-  const blocks = type === 'paragraph'
-    ? paragraphs
-    : type
-      ? special.filter((block) => getSelectableBlockType(block) === type)
-      : [...special, ...paragraphs]
-  return blocks
+  const root = getEditorContentRoot()
+  const scope = root ?? editorEl.value
+  if (!scope) return [] as HTMLElement[]
+
+  const topLevel = root
+    ? Array.from(root.children).filter(
+        (el): el is HTMLElement => el instanceof HTMLElement && el.tagName !== 'BR',
+      )
+    : []
+
+  let blocks: HTMLElement[]
+  if (topLevel.length) {
+    blocks = topLevel
+  } else {
+    const seen = new Set<HTMLElement>()
+    blocks = []
+    scope.querySelectorAll(`${SELECTABLE_BLOCK_SELECTOR}, [data-block="0"]`).forEach((el) => {
+      if (!(el instanceof HTMLElement) || seen.has(el)) return
+      // Prefer outermost data-block / special host.
+      const outer = findTopLevelBlock(el)
+      if (!outer || seen.has(outer)) return
+      seen.add(outer)
+      blocks.push(outer)
+    })
+  }
+
+  if (!type) {
+    return blocks.filter((block) => getSelectableBlockType(block) != null)
+  }
+  return blocks.filter((block) => getSelectableBlockType(block) === type)
 }
 
 function findSelectableBlock(target: Element | null) {
-  const special = target?.closest(SELECTABLE_BLOCK_SELECTOR)
-  if (special instanceof HTMLElement && editorEl.value?.contains(special)) return special
-  const paragraph = target?.closest('[data-block="0"]')
-  if (
-    paragraph instanceof HTMLElement &&
-    editorEl.value?.contains(paragraph) &&
-    !paragraph.closest(CODE_BLOCK_SELECTOR) &&
-    !paragraph.closest('table') &&
-    getSelectableBlockType(paragraph) === 'paragraph'
-  ) {
-    return paragraph
-  }
-  return null
+  const block = findTopLevelBlock(target)
+  if (!block) return null
+  return getSelectableBlockType(block) ? block : null
 }
 
 function findCodeBlock(target: Element | null) {
@@ -550,7 +672,8 @@ function getBlockSignature(block: HTMLElement) {
     return normalizeBlockSignature(`table:${block.textContent || ''}`)
   }
   if (type === 'paragraph') {
-    return normalizeBlockSignature(`p:${block.tagName}:${block.textContent || ''}`)
+    const kind = block.getAttribute('data-type') || block.tagName.toLowerCase()
+    return normalizeBlockSignature(`block:${kind}:${block.textContent || ''}`)
   }
   return normalizeBlockSignature(block.textContent || '')
 }
@@ -559,8 +682,19 @@ function createSelectedBlockMeta(block: HTMLElement): SelectedBlockMeta | null {
   const type = getSelectableBlockType(block)
   if (!type) return null
   const blocks = listSelectableBlocks(type)
-  const index = blocks.indexOf(block)
-  if (index < 0) return null
+  let index = blocks.indexOf(block)
+  if (index < 0) {
+    const signature = getBlockSignature(block)
+    index = blocks.findIndex((item) => getBlockSignature(item) === signature)
+  }
+  if (index < 0) {
+    // Still allow selection even if list discovery is stale for this frame.
+    return {
+      type,
+      index: 0,
+      signature: getBlockSignature(block),
+    }
+  }
   return {
     type,
     index,
@@ -579,8 +713,12 @@ function scheduleHoverClear() {
   cancelHoverClear()
   hoverClearTimer = setTimeout(() => {
     hoverClearTimer = null
-    if (!selectedBlockMeta.value) hoveredBlock.value = null
-  }, 220)
+    if (!selectedBlockMeta.value) {
+      hoveredBlock.value = null
+      markBlockHovered(null)
+      clearParagraphHover()
+    }
+  }, 280)
 }
 
 function cancelHandlePositionFrame() {
@@ -592,9 +730,10 @@ function cancelHandlePositionFrame() {
 
 function positionBlockHandle(block: HTMLElement) {
   const blockRect = block.getBoundingClientRect()
+  const lineHeight = Math.min(Math.max(blockRect.height, 24), 32)
   blockHandlePosition.value = {
     left: Math.max(8, blockRect.left - 30),
-    top: Math.max(8, blockRect.top + 4),
+    top: Math.max(8, blockRect.top + Math.max(0, (lineHeight - 30) / 2)),
   }
 }
 
@@ -611,7 +750,21 @@ function markBlockSelected(block: HTMLElement | null) {
   editorEl.value
     .querySelectorAll('.lb-block-selected')
     .forEach((el) => el.classList.remove('lb-block-selected'))
-  if (block) block.classList.add('lb-block-selected')
+  if (block) {
+    block.classList.remove('lb-block-hover')
+    block.classList.add('lb-block-selected')
+  }
+}
+
+function markBlockHovered(block: HTMLElement | null) {
+  if (!editorEl.value) return
+  editorEl.value
+    .querySelectorAll('.lb-block-hover')
+    .forEach((el) => {
+      if (el !== block) el.classList.remove('lb-block-hover')
+    })
+  if (!block || block.classList.contains('lb-block-selected')) return
+  block.classList.add('lb-block-hover')
 }
 
 function resolveSelectedBlock() {
@@ -684,10 +837,16 @@ function onEditorShellPointerMove(event: PointerEvent) {
     return
   }
 
-  const block = findSelectableBlock(target)
+  let block = findSelectableBlock(target)
+  if (!block && typeof event.clientX === 'number') {
+    // When hovering padding/gap pixels, resolve via hit-test under the pointer.
+    const hit = document.elementFromPoint(event.clientX, event.clientY)
+    if (hit instanceof Element) block = findSelectableBlock(hit)
+  }
   if (block) {
     cancelHoverClear()
     hoveredBlock.value = block
+    markBlockHovered(block)
     positionBlockHandle(block)
     if (getSelectableBlockType(block) === 'paragraph') {
       hoveredParagraph.value = block
@@ -702,8 +861,9 @@ function onEditorShellPointerMove(event: PointerEvent) {
   const paragraph = findParagraphBlock(target)
   if (paragraph) {
     cancelHoverClear()
-    // Paragraphs get both the 6-dot handle and the insert-plus affordance.
+    // Non-special blocks get both the 6-dot handle and the insert-plus affordance.
     hoveredBlock.value = paragraph
+    markBlockHovered(paragraph)
     positionBlockHandle(paragraph)
     hoveredParagraph.value = paragraph
     positionBlockPlus(paragraph)
@@ -711,8 +871,8 @@ function onEditorShellPointerMove(event: PointerEvent) {
     return
   }
 
+  markBlockHovered(null)
   scheduleHoverClear()
-  clearParagraphHover()
 }
 
 function onEditorShellPointerLeave(event: PointerEvent) {
@@ -721,14 +881,16 @@ function onEditorShellPointerLeave(event: PointerEvent) {
     cancelHoverClear()
     return
   }
+  // Plus/handle live outside the shell via Teleport; only schedule clear,
+  // do not immediately wipe hover state (that made the + button unclickable).
   if (!selectedBlockMeta.value) scheduleHoverClear()
-  clearParagraphHover()
 }
 
 function clearBlockSelection() {
   cancelHoverClear()
   cancelHandlePositionFrame()
   markBlockSelected(null)
+  markBlockHovered(null)
   const wasTable = selectedBlockMeta.value?.type === 'table'
   selectedBlock.value = null
   selectedBlockMeta.value = null
@@ -767,6 +929,7 @@ function selectBlock(block: HTMLElement) {
   if (!meta) return
 
   hideSelectionToolbar()
+  markBlockHovered(null)
   markBlockSelected(null)
   window.getSelection()?.removeAllRanges()
   cancelHoverClear()
@@ -790,7 +953,10 @@ function toggleBlockSelection() {
     hideTableToolbar()
     clearBlockSelection()
     hoveredBlock.value = findSelectableBlock(block)
-    if (hoveredBlock.value) positionBlockHandle(hoveredBlock.value)
+    if (hoveredBlock.value) {
+      markBlockHovered(hoveredBlock.value)
+      positionBlockHandle(hoveredBlock.value)
+    }
     return
   }
 
@@ -876,7 +1042,11 @@ function onEditorClick(event: MouseEvent) {
   if (!inCopyZone) return
   const code = block.querySelector('code')?.textContent || block.textContent || ''
   if (!code.trim()) return
-  void copyText(code).then(() => ElMessage.success('已复制代码'))
+  void copyText(code).then(() => {
+    block.classList.add('lb-code-copied')
+    window.setTimeout(() => block.classList.remove('lb-code-copied'), 1200)
+    ElMessage.success('已复制代码')
+  })
 }
 
 function getRangeBoundaryElement(range: Range, edge: 'start' | 'end') {
@@ -975,6 +1145,7 @@ function onSelectionChange() {
   hideTableToolbar()
   clearBlockSelection()
   hoveredBlock.value = null
+  markBlockHovered(null)
   selectionMode.value = 'text'
   textActionRange = range.cloneRange()
   selectionToolbarRange = range.cloneRange()
@@ -999,8 +1170,11 @@ function hideSelectionToolbar() {
 function scheduleSelectionToolbar() {
   clearSelectionToolbarTimer()
   selectionToolbarTimer = window.setTimeout(() => {
-    selectionToolbarVisible.value = Boolean(selectedTextForToolbar.value)
     selectionToolbarTimer = null
+    if (!selectedTextForToolbar.value || !selectionToolbarRange) return
+    selectionToolbarVisible.value = true
+    const rect = getRangeRect(selectionToolbarRange)
+    if (rect) void measureAndClampSelectionToolbar(rect)
   }, SELECTION_TOOLBAR_DELAY_MS)
 }
 
@@ -1015,16 +1189,54 @@ function getRangeRect(range: Range) {
   return rects[0] || range.getBoundingClientRect() || null
 }
 
-function clampFloatingToolbar(rect: DOMRect) {
+function getSelectionToolbarWidth() {
+  const measured = selectionToolbarEl.value?.offsetWidth ?? 0
+  if (measured > 0) {
+    selectionToolbarMeasuredWidth.value = measured
+    return measured
+  }
+  return selectionToolbarMeasuredWidth.value || SELECTION_TOOLBAR_WIDTH
+}
+
+function getSelectionToolbarHeight() {
+  const measured = selectionToolbarEl.value?.offsetHeight ?? 0
+  return measured > 0 ? measured : 36
+}
+
+function clampFloatingToolbar(
+  rect: DOMRect,
+  toolbarWidth = getSelectionToolbarWidth(),
+  toolbarHeight = getSelectionToolbarHeight(),
+) {
   const margin = 12
+  const width = Math.min(Math.max(toolbarWidth, 180), Math.max(window.innerWidth - margin * 2, 180))
+  const height = Math.max(toolbarHeight, 36)
+  const gap = 8
   const left = Math.min(
-    Math.max(rect.left + rect.width / 2 - SELECTION_TOOLBAR_WIDTH / 2, margin),
-    Math.max(window.innerWidth - SELECTION_TOOLBAR_WIDTH - margin, margin),
+    Math.max(rect.left + rect.width / 2 - width / 2, margin),
+    Math.max(window.innerWidth - width - margin, margin),
   )
-  const top = rect.top > 68 ? rect.top - 46 : rect.bottom + 8
+  const preferAbove = rect.top > height + gap + margin + 8
+  const top = preferAbove ? rect.top - height - gap : rect.bottom + gap
   return {
     left,
-    top: Math.min(Math.max(top, margin), Math.max(window.innerHeight - 52, margin)),
+    top: Math.min(Math.max(top, margin), Math.max(window.innerHeight - height - margin, margin)),
+  }
+}
+
+async function measureAndClampSelectionToolbar(rect: DOMRect) {
+  selectionToolbarPosition.value = clampFloatingToolbar(rect)
+  await nextTick()
+  if (!selectionToolbarVisible.value) return
+  const measuredW = selectionToolbarEl.value?.offsetWidth ?? 0
+  const measuredH = selectionToolbarEl.value?.offsetHeight ?? 0
+  if (measuredW > 0) selectionToolbarMeasuredWidth.value = measuredW
+  if (measuredW > 0 || measuredH > 0) {
+    selectionToolbarPosition.value = clampFloatingToolbar(
+      rect,
+      measuredW || selectionToolbarMeasuredWidth.value,
+      measuredH || 36,
+    )
   }
 }
 
@@ -1106,6 +1318,119 @@ function runTableAction(action: (cell: HTMLElement) => void) {
 async function copySelectedText(text: string) {
   await copyText(text)
   ElMessage.success('已复制')
+}
+
+async function cutSelectedText(text: string, range: Range | null) {
+  if (!text) return
+  await copyText(text)
+  if (!range || !editorEl.value?.contains(range.commonAncestorContainer)) {
+    ElMessage.success('已复制')
+    return
+  }
+  range.deleteContents()
+  if (vditor) {
+    const nextValue = vditor.getValue()
+    setEditorValue(nextValue)
+    pendingContent = nextValue
+    scheduleSave()
+  }
+  ElMessage.success('已剪切')
+}
+
+function clampLinkEditor(rect: DOMRect) {
+  const margin = 12
+  const width = Math.min(360, Math.max(window.innerWidth - margin * 2, 240))
+  const height = 118
+  const left = Math.min(
+    Math.max(rect.left + rect.width / 2 - width / 2, margin),
+    Math.max(window.innerWidth - width - margin, margin),
+  )
+  const preferAbove = rect.top > height + margin + 16
+  const top = preferAbove ? rect.top - height - 8 : rect.bottom + 8
+  return {
+    left,
+    top: Math.min(Math.max(top, margin), Math.max(window.innerHeight - height - margin, margin)),
+  }
+}
+
+function hideLinkEditor() {
+  linkEditorVisible.value = false
+  linkEditorUrl.value = 'https://'
+  linkEditorText.value = ''
+  linkEditorRange = null
+}
+
+async function openLinkEditor(range: Range | null) {
+  if (!vditor || !range || !editorEl.value?.contains(range.commonAncestorContainer)) return
+  if (!canFormatRange(range)) {
+    ElMessage.warning('当前选区不支持链接')
+    return
+  }
+  const selected = range.toString()
+  if (!selected.trim()) return
+
+  const rect = getRangeRect(range)
+  if (!rect) return
+
+  linkEditorRange = range.cloneRange()
+  linkEditorText.value = selected
+  linkEditorUrl.value = 'https://'
+  linkEditorPosition.value = clampLinkEditor(rect)
+  selectionToolbarVisible.value = false
+  clearSelectionToolbarTimer()
+  linkEditorVisible.value = true
+  await nextTick()
+  const input = linkEditorInputEl.value
+  if (input) {
+    input.focus()
+    input.select()
+  }
+}
+
+function confirmLinkEditor() {
+  const range = linkEditorRange
+  const selected = linkEditorText.value
+  const href = linkEditorUrl.value.trim()
+  if (!range || !selected) {
+    hideLinkEditor()
+    return
+  }
+  if (!href || href === 'https://' || href === 'http://') {
+    ElMessage.warning('请输入有效链接地址')
+    linkEditorInputEl.value?.focus()
+    return
+  }
+
+  // Restore selection for replacement.
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+
+  const escaped = selected.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
+  const markdown = `[${escaped}](${href})`
+  if (!replaceRangeText(range, selected, markdown)) {
+    ElMessage.warning('原选区已发生变化，请重新选择后重试')
+  }
+  hideLinkEditor()
+  hideSelectionToolbar()
+}
+
+function onLinkEditorKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    hideLinkEditor()
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    event.stopPropagation()
+    confirmLinkEditor()
+  }
+}
+
+function toggleSelectionLink(range: Range | null) {
+  void openLinkEditor(range)
 }
 
 function replaceRangeText(range: Range | null, expectedText: string, replacement: string) {
@@ -1277,6 +1602,13 @@ async function runAiSlashCommand(operation: string) {
   }
 }
 
+function scrollSelectedSlashIntoView() {
+  const menu = slashMenuEl.value
+  if (!menu) return
+  const selected = menu.querySelector<HTMLElement>('.slash-command.selected')
+  selected?.scrollIntoView({ block: 'nearest' })
+}
+
 function onEditorKeydown(event: KeyboardEvent) {
   if (!slashVisible.value) return
   if (event.key === 'Escape') {
@@ -1292,6 +1624,7 @@ function onEditorKeydown(event: KeyboardEvent) {
       event.key === 'ArrowDown'
         ? (selectedSlashIndex.value + 1) % size
         : (selectedSlashIndex.value - 1 + size) % size
+    void nextTick(() => scrollSelectedSlashIntoView())
     return
   }
   if (event.key === 'Enter' && filteredSlashCommands.value[selectedSlashIndex.value]) {
@@ -1616,11 +1949,6 @@ async function offerDraftRestore(note: NoteDetail) {
   }
   syncingState = true
   title.value = draft.title
-  {
-    const parts = splitNoteTitle(draft.title)
-    pageEmoji.value = parts.emoji
-    titleText.value = parts.text
-  }
   pendingContent = draft.contentMd
   if (detail.value) {
     detail.value = { ...detail.value, title: draft.title, contentMd: draft.contentMd }
@@ -1658,11 +1986,6 @@ function syncSameNoteFromActiveNote(note: NoteDetail) {
 
   syncingState = true
   const localTitle = dirty ? title.value : note.title
-  if (!dirty) {
-    const parts = splitNoteTitle(note.title)
-    pageEmoji.value = parts.emoji
-    titleText.value = parts.text
-  }
   detail.value = {
     ...cloneNote(note),
     title: localTitle,
@@ -1683,11 +2006,6 @@ function syncFromActiveNote(note: NoteDetail | null) {
   }
   detail.value = note ? cloneNote(note) : null
   title.value = note?.title ?? ''
-  {
-    const parts = splitNoteTitle(note?.title ?? '')
-    pageEmoji.value = parts.emoji
-    titleText.value = parts.text
-  }
   pendingContent = note?.contentMd ?? ''
   lastSavedFingerprint = note
     ? buildFingerprint(note.title, note.contentMd || '', note.tags || [])
@@ -1908,37 +2226,17 @@ function setPageCover(value: string | null) {
 
 function toggleCoverPicker() {
   coverPickerOpen.value = !coverPickerOpen.value
-  if (coverPickerOpen.value) emojiPickerOpen.value = false
 }
 
-function composeTitleFromParts() {
-  title.value = joinNoteTitle(pageEmoji.value, titleText.value)
-}
-
-function onTitleTextInput() {
-  composeTitleFromParts()
+function onTitleInput() {
   scheduleSave()
-}
-
-function setPageEmoji(emoji: string | null) {
-  pageEmoji.value = emoji
-  composeTitleFromParts()
-  emojiPickerOpen.value = false
-  scheduleSave()
-  void flushPendingSave(true)
-}
-
-function toggleEmojiPicker() {
-  emojiPickerOpen.value = !emojiPickerOpen.value
 }
 
 function findParagraphBlock(target: Element | null): HTMLElement | null {
-  if (!target || !editorEl.value) return null
-  const block = target.closest('[data-block="0"]')
-  if (!(block instanceof HTMLElement) || !editorEl.value.contains(block)) return null
-  if (block.matches('table, thead, tbody, tr, td, th')) return null
-  if (block.getAttribute('data-type') === 'code-block') return null
-  if (block.querySelector('table, [data-type="code-block"]')) return null
+  const block = findTopLevelBlock(target)
+  if (!block) return null
+  const type = getSelectableBlockType(block)
+  if (type !== 'paragraph') return null
   return block
 }
 
@@ -1949,6 +2247,7 @@ function isVisuallyEmptyParagraph(block: HTMLElement) {
 
 function positionBlockPlus(block: HTMLElement) {
   const rect = block.getBoundingClientRect()
+  lastPlusParagraph = block
   // Sit to the left of the 6-dot handle (handle uses left-30).
   blockPlusPosition.value = {
     left: Math.max(8, rect.left - 54),
@@ -1959,6 +2258,7 @@ function positionBlockPlus(block: HTMLElement) {
 function clearParagraphHover() {
   hoveredParagraph.value = null
   blockPlusVisible.value = false
+  // Keep lastPlusParagraph so a click that races the hide can still resolve.
 }
 
 function openSlashAtParagraph(block: HTMLElement) {
@@ -2013,8 +2313,32 @@ function openSlashAtParagraph(block: HTMLElement) {
   })
 }
 
+function onBlockPlusPointerEnter() {
+  cancelHoverClear()
+}
+
+function onBlockPlusPointerLeave(event: PointerEvent) {
+  if (selectedBlockMeta.value) return
+  const next = event.relatedTarget
+  if (
+    next instanceof Element &&
+    (findSelectableBlock(next) || next.closest('.editor-shell, .block-handle, .block-plus'))
+  ) {
+    return
+  }
+  scheduleHoverClear()
+}
+
 function onBlockPlusClick() {
-  const block = hoveredParagraph.value
+  cancelHoverClear()
+  const candidates = [
+    hoveredParagraph.value,
+    lastPlusParagraph,
+    hoveredBlock.value && getSelectableBlockType(hoveredBlock.value) === 'paragraph'
+      ? hoveredBlock.value
+      : null,
+  ]
+  const block = candidates.find((item): item is HTMLElement => Boolean(item && item.isConnected))
   if (!block) return
   openSlashAtParagraph(block)
 }
@@ -2026,10 +2350,7 @@ function formatMetaTime(value?: string | null) {
 
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
-  if (emojiPickerOpen.value && !target?.closest('.page-icon, .emoji-picker, .page-cover, .cover-picker')) {
-    emojiPickerOpen.value = false
-  }
-  if (coverPickerOpen.value && !target?.closest('.page-cover, .cover-picker, .page-icon')) {
+  if (coverPickerOpen.value && !target?.closest('.page-cover, .cover-picker')) {
     coverPickerOpen.value = false
   }
   if (selectedBlockMeta.value) {
@@ -2047,6 +2368,9 @@ function onDocumentPointerDown(event: PointerEvent) {
   }
   if (!target?.closest('.selection-toolbar') && !editorEl.value?.contains(target)) {
     hideSelectionToolbar()
+  }
+  if (linkEditorVisible.value && !target?.closest('.link-editor')) {
+    hideLinkEditor()
   }
   if (
     !target?.closest('.table-toolbar') &&
@@ -2105,7 +2429,7 @@ function refreshSelectionToolbarPosition() {
   }
   const rect = getRangeRect(selectionToolbarRange)
   if (!rect) return
-  selectionToolbarPosition.value = clampFloatingToolbar(rect)
+  void measureAndClampSelectionToolbar(rect)
 }
 
 function onEditorViewportChange() {
@@ -2216,45 +2540,14 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
         </div>
         <header class="editor-head">
           <div class="title-row">
-            <div class="page-icon" :class="{ 'page-icon--empty': !pageEmoji }">
-              <button
-                type="button"
-                class="page-icon__trigger"
-                :aria-label="pageEmoji ? '更换页面图标' : '添加页面图标'"
-                :aria-expanded="emojiPickerOpen"
-                :title="pageEmoji ? '更换图标' : '添加图标'"
-                @click.stop="toggleEmojiPicker"
-              >
-                <span v-if="pageEmoji" class="page-icon__emoji">{{ pageEmoji }}</span>
-                <span v-else class="page-icon__placeholder" aria-hidden="true">📄</span>
-              </button>
-              <div v-if="emojiPickerOpen" ref="emojiPickerEl" class="emoji-picker" role="listbox" aria-label="页面图标">
-                <div class="emoji-picker__head">
-                  <span>选择图标</span>
-                  <button type="button" class="emoji-picker__clear" @click.stop="setPageEmoji(null)">清除</button>
-                </div>
-                <div class="emoji-picker__grid">
-                  <button
-                    v-for="emoji in pageEmojiOptions"
-                    :key="emoji"
-                    type="button"
-                    class="emoji-picker__item"
-                    :class="{ 'emoji-picker__item--active': pageEmoji === emoji }"
-                    role="option"
-                    :aria-selected="pageEmoji === emoji"
-                    @click.stop="setPageEmoji(emoji)"
-                  >{{ emoji }}</button>
-                </div>
-              </div>
-            </div>
             <input
-              v-model="titleText"
+              v-model="title"
               class="title-input"
               name="note-title"
               aria-label="笔记标题"
               autocomplete="off"
               placeholder="未命名笔记"
-              @input="onTitleTextInput"
+              @input="onTitleInput"
               @blur="flushPendingSave(true)"
             />
           </div>
@@ -2296,12 +2589,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
             type="button"
             class="block-plus"
             :style="blockPlusStyle"
-            aria-label="插入块"
-            title="插入块"
+            aria-label="在此插入块"
+            title="在此插入块"
             @mousedown.prevent.stop
-            @pointerdown.stop
-            @pointerenter="cancelHoverClear()"
-            @click="onBlockPlusClick"
+            @pointerdown.prevent.stop
+            @pointerenter="onBlockPlusPointerEnter"
+            @pointerleave="onBlockPlusPointerLeave"
+            @click.stop="onBlockPlusClick"
           >+</button>
         </Teleport>
 
@@ -2330,7 +2624,9 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                   @mouseenter="selectedSlashIndex = filteredSlashCommands.findIndex((item) => item.key === command.key)"
                   @click="applySlashCommand(command)"
                 >
-                  <span class="slash-command__mark">{{ command.mark }}</span>
+                  <span class="slash-command__mark" aria-hidden="true">
+                    <el-icon><component :is="command.icon" /></el-icon>
+                  </span>
                   <span class="slash-command__body">
                     <strong>{{ command.label }}</strong>
                     <small>{{ command.hint }}</small>
@@ -2342,17 +2638,46 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
             <div
               v-if="selectionToolbarVisible"
+              ref="selectionToolbarEl"
               class="selection-toolbar"
               :style="selectionToolbarStyle"
               @mousedown.prevent
               @pointerdown.stop
             >
-              <button type="button" title="AI 改写" aria-label="AI 改写" @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))">
+              <button
+                type="button"
+                class="selection-toolbar__action selection-toolbar__action--label"
+                title="AI 改写"
+                aria-label="AI 改写"
+                @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))"
+              >
+                <el-icon><MagicStick /></el-icon>
+                <span>改写</span>
+              </button>
+              <button
+                type="button"
+                class="selection-toolbar__action selection-toolbar__action--label"
+                title="AI 总结"
+                aria-label="AI 总结"
+                @click="applySelectionAction((range) => aiOperate('summarize', selectedTextForToolbar, range))"
+              >
                 <el-icon><ChatDotRound /></el-icon>
+                <span>总结</span>
+              </button>
+              <button
+                type="button"
+                class="selection-toolbar__action selection-toolbar__action--label"
+                title="AI 翻译"
+                aria-label="AI 翻译"
+                @click="applySelectionAction((range) => aiOperate('translate', selectedTextForToolbar, range))"
+              >
+                <el-icon><Promotion /></el-icon>
+                <span>翻译</span>
               </button>
               <span class="selection-toolbar__divider" />
               <button
                 type="button"
+                class="selection-toolbar__action"
                 :title="selectionFormats.bold ? '取消加粗' : '加粗'"
                 :class="{ active: selectionFormats.bold }"
                 :aria-pressed="selectionFormats.bold"
@@ -2363,6 +2688,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               </button>
               <button
                 type="button"
+                class="selection-toolbar__action"
                 :title="selectionFormats.italic ? '取消斜体' : '斜体'"
                 :class="{ active: selectionFormats.italic }"
                 :aria-pressed="selectionFormats.italic"
@@ -2373,6 +2699,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               </button>
               <button
                 type="button"
+                class="selection-toolbar__action"
                 :title="selectionFormats.strike ? '取消删除线' : '删除线'"
                 :class="{ active: selectionFormats.strike }"
                 :aria-pressed="selectionFormats.strike"
@@ -2383,6 +2710,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               </button>
               <button
                 type="button"
+                class="selection-toolbar__action"
                 :title="selectionFormats['inline-code'] ? '取消行内代码' : '行内代码'"
                 :class="{ active: selectionFormats['inline-code'] }"
                 :aria-pressed="selectionFormats['inline-code']"
@@ -2393,18 +2721,73 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               </button>
               <button
                 type="button"
+                class="selection-toolbar__action"
                 :title="selectionFormats.quote ? '取消引用' : '引用'"
                 :class="{ active: selectionFormats.quote }"
                 :aria-pressed="selectionFormats.quote"
                 :disabled="isSelectionFormatDisabled('quote')"
                 @click="applySelectionAction((range) => toggleSelectionFormat('quote', range))"
               >
-                <el-icon><ArrowRight /></el-icon>
+                <el-icon><ChatLineRound /></el-icon>
+              </button>
+              <button
+                type="button"
+                class="selection-toolbar__action"
+                title="链接"
+                aria-label="链接"
+                :disabled="isSelectionFormatDisabled('bold')"
+                @click="applySelectionAction((range) => toggleSelectionLink(range))"
+              >
+                <el-icon><Link /></el-icon>
               </button>
               <span class="selection-toolbar__divider" />
-              <button type="button" title="复制" aria-label="复制" @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))">
+              <button
+                type="button"
+                class="selection-toolbar__action selection-toolbar__action--label"
+                title="复制"
+                aria-label="复制"
+                @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))"
+              >
                 <el-icon><CopyDocument /></el-icon>
+                <span>复制</span>
               </button>
+              <button
+                type="button"
+                class="selection-toolbar__action selection-toolbar__action--label"
+                title="剪切"
+                aria-label="剪切"
+                @click="applySelectionAction((range) => cutSelectedText(selectedTextForToolbar, range))"
+              >
+                <el-icon><Scissor /></el-icon>
+                <span>剪切</span>
+              </button>
+            </div>
+
+            <div
+              v-if="linkEditorVisible"
+              ref="linkEditorEl"
+              class="link-editor"
+              :style="linkEditorStyle"
+              @mousedown.prevent
+              @pointerdown.stop
+            >
+              <label class="link-editor__label" for="lb-link-editor-url">链接地址</label>
+              <input
+                id="lb-link-editor-url"
+                ref="linkEditorInputEl"
+                v-model="linkEditorUrl"
+                class="link-editor__input"
+                type="url"
+                placeholder="https://"
+                autocomplete="off"
+                spellcheck="false"
+                @keydown="onLinkEditorKeydown"
+              />
+              <div class="link-editor__preview" :title="linkEditorText">{{ linkEditorText }}</div>
+              <div class="link-editor__actions">
+                <button type="button" class="link-editor__btn" @click="hideLinkEditor">取消</button>
+                <button type="button" class="link-editor__btn link-editor__btn--primary" @click="confirmLinkEditor">确定</button>
+              </div>
             </div>
 
             <div
@@ -2452,10 +2835,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
     </template>
 
     <div v-else class="empty-state lb-empty-state">
-      <el-icon class="empty-state__icon"><MagicStick /></el-icon>
-      <h2>开始记录</h2>
+      <span class="lb-empty-state__icon" aria-hidden="true"><el-icon><Document /></el-icon></span>
+      <strong>开始记录</strong>
       <p>从左侧选择页面，或新建一篇笔记。</p>
-      <button type="button" @click="createFirstPage">新建页面</button>
+      <button type="button" class="lb-empty-state__action" @click="createFirstPage">新建页面</button>
     </div>
   </section>
 </template>
@@ -2473,59 +2856,45 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .empty-state {
   min-height: 100%;
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--lb-text-muted);
-  text-align: center;
+  gap: 10px;
 }
 
-.empty-state__icon {
-  color: var(--lb-text-faint);
-  font-size: 22px;
+.empty-state .lb-empty-state__icon {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
 }
 
-.empty-state h2 {
-  margin: 12px 0 0;
-  color: var(--lb-text-strong);
+.empty-state strong {
   font-size: 18px;
-  font-weight: 600;
 }
 
 .empty-state p {
-  margin: 6px 0 16px;
-  font-size: 13px;
-}
-
-.empty-state button {
-  min-height: 34px;
-  border: 0;
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-text-strong);
-  padding: 0 14px;
-  color: #fff;
-  cursor: pointer;
+  max-width: 32ch;
 }
 
 .document-body {
   width: min(var(--lb-content-max-width), 100%);
   margin: 0 auto;
-  padding: 48px 48px 120px;
+  padding: 40px 48px 120px;
 }
 
 
 .page-cover {
   position: relative;
-  margin: -12px 0 8px;
-  min-height: 28px;
+  margin: -4px 0 4px;
+  min-height: 24px;
+}
+
+.page-cover--empty {
+  min-height: 0;
+  margin-bottom: 0;
 }
 
 .page-cover__banner {
-  height: 120px;
-  margin: 0 0 10px;
+  height: 112px;
+  margin: 0 0 8px;
   border-radius: var(--lb-radius-lg);
   border: 1px solid var(--lb-border-soft);
 }
@@ -2536,7 +2905,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
+  min-height: 22px;
+  margin-bottom: 2px;
   opacity: 0;
   transition: opacity var(--lb-motion-fast);
 }
@@ -2550,12 +2920,19 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 .page-cover__btn {
   border: 0;
   border-radius: var(--lb-radius-sm);
-  background: var(--lb-surface-hover);
-  padding: 4px 8px;
-  color: var(--lb-text-muted);
+  background: transparent;
+  padding: 3px 7px;
+  color: var(--lb-text-faint);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+.page-cover:hover .page-cover__btn,
+.page-cover:focus-within .page-cover__btn,
+.page-cover--empty .page-cover__btn {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-muted);
 }
 
 .page-cover__btn:hover,
@@ -2628,106 +3005,12 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 }
 
 .title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.page-icon {
-  position: relative;
-  flex: 0 0 auto;
-  margin-top: 6px;
-}
-
-.page-icon__trigger {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--lb-radius-md);
-  background: transparent;
-  color: var(--lb-text-strong);
-  font-size: 28px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color var(--lb-motion-fast);
-}
-
-.page-icon--empty .page-icon__trigger {
-  color: var(--lb-text-faint);
-  opacity: 0.55;
-}
-
-.page-icon__trigger:hover,
-.page-icon__trigger:focus-visible {
-  outline: 0;
-  background: var(--lb-surface-hover);
-  opacity: 1;
-}
-
-.emoji-picker {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 50;
-  width: 280px;
-  padding: 8px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-surface);
-  box-shadow: var(--lb-shadow-popover);
-}
-
-.emoji-picker__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-}
-
-.emoji-picker__clear {
-  border: 0;
-  background: transparent;
-  color: var(--lb-text-muted);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.emoji-picker__clear:hover {
-  color: var(--lb-text-strong);
-}
-
-.emoji-picker__grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 2px;
-}
-
-.emoji-picker__item {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--lb-radius-sm);
-  background: transparent;
-  cursor: pointer;
-  font-size: 18px;
-}
-
-.emoji-picker__item:hover,
-.emoji-picker__item:focus-visible,
-.emoji-picker__item--active {
-  outline: 0;
-  background: var(--lb-surface-hover);
+  display: block;
 }
 
 .title-input {
   width: 100%;
+  margin: 2px 0 0;
   border: none;
   outline: none;
   background: transparent;
@@ -2752,8 +3035,9 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
-  margin-top: 10px;
+  min-height: 22px;
+  margin-top: 6px;
+  margin-bottom: 2px;
   color: var(--lb-text-faint);
   font-size: 12px;
 }
@@ -2776,12 +3060,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 .editor-shell {
   position: relative;
   min-height: 480px;
+  margin-top: 10px;
   contain: layout;
 }
 
 .block-plus {
   position: fixed;
-  z-index: 40;
+  z-index: var(--lb-z-popover);
   width: 24px;
   height: 24px;
   display: grid;
@@ -2814,12 +3099,12 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .block-handle {
   position: fixed;
-  z-index: 40;
+  z-index: var(--lb-z-popover);
   width: 26px;
   height: 30px;
   display: grid;
   place-items: center;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--lb-radius-sm);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-handle);
@@ -2831,17 +3116,31 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
     opacity var(--lb-motion-fast),
     background-color var(--lb-motion-fast),
     color var(--lb-motion-fast),
-    box-shadow var(--lb-motion-fast);
+    border-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .block-handle:hover,
-.block-handle:focus-visible,
-.block-handle--selected {
+.block-handle:focus-visible {
   outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
   opacity: 1;
   box-shadow: var(--lb-shadow-handle-hover);
+}
+
+.block-handle--selected,
+.block-handle--selected:hover,
+.block-handle--selected:focus-visible {
+  outline: 0;
+  border-color: color-mix(in srgb, var(--lb-accent) 28%, var(--lb-border));
+  background: color-mix(in srgb, var(--lb-accent-soft) 88%, var(--lb-surface));
+  color: var(--lb-accent-strong);
+  opacity: 1;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lb-accent) 10%, transparent),
+    var(--lb-shadow-handle-hover);
 }
 
 .block-handle__dots {
@@ -2903,37 +3202,48 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .slash-command {
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
+  gap: 10px;
+  padding: 5px 6px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--lb-motion-fast);
 }
 
-.slash-command:hover,
+.slash-command:hover {
+  background: var(--lb-surface-hover);
+}
+
 .slash-command.selected {
-  background: var(--lb-surface-active);
+  background: color-mix(in srgb, var(--lb-accent) 10%, var(--lb-surface-active));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-accent) 16%, transparent);
 }
 
 .slash-command__mark {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--lb-border);
+  border: 1px solid var(--lb-border-soft);
   border-radius: var(--lb-radius-md);
   background: var(--lb-panel-bg);
+  color: var(--lb-text-muted);
+  font-size: 15px;
+}
+
+.slash-command.selected .slash-command__mark,
+.slash-command:hover .slash-command__mark {
   color: var(--lb-text-strong);
-  font-size: 11px;
-  font-weight: 700;
+  border-color: var(--lb-border);
+  background: var(--lb-surface);
 }
 
 .slash-command__body {
@@ -2969,9 +3279,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 .table-toolbar {
   position: fixed;
   z-index: var(--lb-z-popover);
-  height: 36px;
+  min-height: 36px;
+  height: auto;
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 2px;
   padding: 3px;
   border-radius: var(--lb-radius-lg);
@@ -2980,10 +3292,107 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .selection-toolbar {
   width: auto;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
   border: 1px solid var(--lb-inverse-border);
   background: var(--lb-inverse-bg);
   color: var(--lb-inverse-text);
   box-shadow: var(--lb-inverse-shadow);
+}
+
+.link-editor {
+  position: fixed;
+  z-index: var(--lb-z-popover);
+  width: min(360px, calc(100vw - 24px));
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--lb-inverse-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
+  box-shadow: var(--lb-inverse-shadow);
+  animation: slash-in var(--lb-motion-fast);
+}
+
+.link-editor__label {
+  color: rgba(247, 247, 242, 0.72);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.link-editor__input {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--lb-inverse-border);
+  border-radius: var(--lb-radius-md);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0 10px;
+  color: var(--lb-inverse-text);
+  outline: 0;
+}
+
+.link-editor__input::placeholder {
+  color: rgba(247, 247, 242, 0.42);
+}
+
+.link-editor__input:focus {
+  border-color: color-mix(in srgb, var(--lb-accent) 55%, white);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-accent) 28%, transparent);
+}
+
+.link-editor__preview {
+  overflow: hidden;
+  color: rgba(247, 247, 242, 0.62);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-editor__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.link-editor__btn {
+  min-height: 30px;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  padding: 0 10px;
+  color: var(--lb-inverse-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.link-editor__btn:hover,
+.link-editor__btn:focus-visible {
+  outline: 0;
+  background: var(--lb-inverse-hover);
+}
+
+.link-editor__btn--primary {
+  background: color-mix(in srgb, var(--lb-accent) 78%, white);
+  color: #fff;
+}
+
+.link-editor__btn--primary:hover,
+.link-editor__btn--primary:focus-visible {
+  background: color-mix(in srgb, var(--lb-accent) 88%, white);
+}
+
+@media (max-width: 640px) {
+  .selection-toolbar__action--label span {
+    display: none;
+  }
+
+  .selection-toolbar__action--label {
+    min-width: 30px;
+    padding: 0 6px;
+  }
 }
 
 .table-toolbar {
@@ -2996,19 +3405,32 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .selection-toolbar button,
 .table-toolbar button {
-  width: 30px;
+  min-width: 30px;
   height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   border: 0;
   border-radius: var(--lb-radius-md);
   background: transparent;
   color: inherit;
-  padding: 0;
+  padding: 0 6px;
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.selection-toolbar__action--label {
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.selection-toolbar__action--label .el-icon {
+  font-size: 14px;
 }
 
 .selection-toolbar button:hover:not(:disabled),
@@ -3201,12 +3623,94 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   overflow: hidden;
 }
 
+/* Quiet block hover wash — lighter than selection. */
+:deep(.vditor-reset > .lb-block-hover),
+:deep(.vditor-reset [data-block="0"].lb-block-hover),
+:deep(.vditor-reset table.lb-block-hover),
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-hover),
+:deep(.vditor-ir__node.lb-block-hover) {
+  border-radius: 4px;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-text) 4%, transparent),
+      color-mix(in srgb, var(--lb-text) 4%, transparent)
+    ),
+    var(--lb-editor-bg, transparent);
+  transition: background-color var(--lb-motion-fast);
+}
+
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-hover) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-text) 5%, transparent),
+      color-mix(in srgb, var(--lb-text) 5%, transparent)
+    ),
+    var(--lb-app-bg);
+}
+
+:deep(.vditor-reset table.lb-block-hover) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-text) 3.5%, transparent),
+      color-mix(in srgb, var(--lb-text) 3.5%, transparent)
+    ),
+    var(--lb-surface, #fff);
+}
+
+/* Notion-like block selection: soft inset wash, no outer ring (outer glow gets clipped). */
+:deep(.vditor-reset > .lb-block-selected),
+:deep(.vditor-reset [data-block="0"].lb-block-selected),
 :deep(.vditor-reset table.lb-block-selected),
-:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected) {
-  outline: 2px solid color-mix(in srgb, var(--lb-accent) 55%, transparent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lb-accent) 16%, transparent);
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected),
+:deep(.vditor-ir__node.lb-block-selected) {
+  position: relative;
+  border-radius: 4px;
+  outline: none;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-accent) 11%, transparent),
+      color-mix(in srgb, var(--lb-accent) 11%, transparent)
+    ),
+    var(--lb-editor-bg, transparent);
+  /* Inset ring stays inside the block box so L/R edges are not clipped. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-accent) 18%, transparent);
   overflow: visible;
+  transition:
+    background-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
+}
+
+/* Code blocks already have a filled surface; keep selection readable. */
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-accent) 10%, transparent),
+      color-mix(in srgb, var(--lb-accent) 10%, transparent)
+    ),
+    var(--lb-app-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-accent) 20%, transparent);
+}
+
+/* Tables keep their own chrome; wash the frame only. */
+:deep(.vditor-reset table.lb-block-selected) {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--lb-accent) 8%, transparent),
+      color-mix(in srgb, var(--lb-accent) 8%, transparent)
+    ),
+    var(--lb-surface, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-accent) 16%, transparent);
+}
+
+:deep(.vditor-reset table.lb-block-selected th),
+:deep(.vditor-reset table.lb-block-selected td) {
+  background: transparent;
+}
+
+/* Lists/quotes: keep inner markers readable while selection wash shows on host. */
+:deep(.vditor-reset > .lb-block-selected > li),
+:deep(.vditor-reset > .lb-block-selected > p) {
+  border-radius: 2px;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]) {
@@ -3325,9 +3829,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   padding: 0 12px;
   color: var(--lb-text-muted);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   opacity: 0;
-  transition: opacity var(--lb-motion-fast);
+  transition:
+    opacity var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    background-color var(--lb-motion-fast);
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]:hover::after),
@@ -3335,6 +3843,16 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset pre:not(.vditor-reset):hover::after),
 :deep(.vditor-reset pre:not(.vditor-reset):focus-within::after) {
   opacity: 1;
+  color: var(--lb-text-strong);
+  background: color-mix(in srgb, var(--lb-surface) 82%, transparent);
+}
+
+:deep(.vditor-ir__node[data-type="code-block"].lb-code-copied::after),
+:deep(.vditor-reset pre:not(.vditor-reset).lb-code-copied::after) {
+  content: "已复制";
+  opacity: 1;
+  color: var(--lb-green-text);
+  background: color-mix(in srgb, var(--lb-green-bg) 88%, transparent);
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset) code),

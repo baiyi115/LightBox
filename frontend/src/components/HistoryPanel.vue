@@ -178,13 +178,15 @@ function summarizeCodeBlock(code: string) {
 
     <div v-loading="loading" class="panel-body lb-scroll">
       <p class="history-hint">连续编辑会合并为一个编辑会话。</p>
-      <div v-if="!loading && loadFailed" class="history-empty lb-empty-state">
-        <p>历史版本加载失败</p>
-        <button type="button" @click="load">重试</button>
+      <div v-if="!loading && loadFailed" class="history-empty lb-error-state" role="status">
+        <strong>历史版本加载失败</strong>
+        <p>请稍后重试。</p>
+        <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="load">重试</button>
       </div>
 
-      <div v-else-if="!loading && !activeNote && revisions.length === 0" class="history-empty lb-empty-state">
-        <p>暂无历史版本</p>
+      <div v-else-if="!loading && !activeNote && revisions.length === 0" class="history-empty lb-empty-state lb-empty-state--compact">
+        <strong>暂无历史版本</strong>
+        <p>开始编辑后会自动保留版本。</p>
       </div>
 
       <div v-else class="revision-list">

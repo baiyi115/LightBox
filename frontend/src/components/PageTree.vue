@@ -8,7 +8,6 @@ import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
-import { displayNoteTitle, joinNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 import PageTreeItem from './PageTreeItem.vue'
 
 const workspace = useWorkspaceStore()
@@ -119,8 +118,7 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
 
 function startRename(node: NoteTreeNode) {
   renamingId.value = node.id
-  // Draft is display text only; emoji is re-joined on confirm.
-  renameDraft.value = displayNoteTitle(node.title)
+  renameDraft.value = node.title ?? ''
 }
 
 function updateRenameDraft(value: string) {
@@ -132,16 +130,6 @@ function cancelRename() {
   renameDraft.value = ''
 }
 
-function findNodeTitle(nodes: NoteTreeNode[], noteId: number): string | null {
-  for (const node of nodes) {
-    if (node.id === noteId) return node.title
-    if (node.children?.length) {
-      const hit = findNodeTitle(node.children, noteId)
-      if (hit != null) return hit
-    }
-  }
-  return null
-}
 
 function confirmRename(noteId: number) {
   const draft = renameDraft.value.trim()
@@ -149,9 +137,7 @@ function confirmRename(noteId: number) {
     cancelRename()
     return
   }
-  const current = findNodeTitle(noteTree.value, noteId) ?? ''
-  const { emoji } = splitNoteTitle(current)
-  const title = joinNoteTitle(emoji, draft)
+  const title = draft
   runAsyncAction(async () => {
     await workspace.renameNote(noteId, title)
     cancelRename()
@@ -174,8 +160,9 @@ function selectPage(noteId: number) {
     </div>
 
     <div v-loading="treeLoading" class="page-tree__body" role="tree">
-      <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty lb-empty-state">
-        还没有页面
+      <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty lb-empty-state lb-empty-state--compact">
+        <strong>还没有页面</strong>
+        <p>新建一个页面开始记录。</p>
       </div>
       <PageTreeItem
         v-for="node in noteTree"
@@ -237,9 +224,8 @@ function selectPage(noteId: number) {
 }
 
 .page-tree__empty {
-  padding: 8px;
-  color: var(--lb-text-faint);
-  font-size: 13px;
+  min-height: 72px;
+  padding: 12px 8px;
 }
 </style>
 

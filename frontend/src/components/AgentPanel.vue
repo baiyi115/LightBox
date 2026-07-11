@@ -128,12 +128,21 @@ const liveAnnouncement = computed(() => {
 watch(
   () => props.modelValue,
   (open) => {
-    if (!open) return
-    void initialize()
-    void nextTick(() => {
+    if (!open) {
+      clearPinBottomTimers()
+      pinBottomUntil = 0
+      return
+    }
+    void (async () => {
+      await initialize()
+      await nextTick()
+      ensureChatBodyObserver()
+      // Open should land on latest messages/composer without manual scrolling.
+      pinThreadToBottom()
       composerRef.value?.focus()
       resizeComposer()
-    })
+      pinThreadToBottom()
+    })()
   },
 )
 
@@ -149,16 +158,45 @@ watch(() => props.currentNoteId, () => {
   includeCurrentNote.value = true
 })
 
+watch(
+  () => [props.modelValue, messages.value.length, messagesLoading.value] as const,
+  ([open, length, loading], previous) => {
+    if (!open) return
+    // Snap to bottom when panel is open and the thread first becomes ready.
+    if (loading) return
+    const wasLoading = previous?.[2]
+    if (wasLoading || (length > 0 && (previous?.[1] ?? 0) === 0) || (length > 0 && previous?.[0] === false)) {
+      ensureChatBodyObserver()
+      pinThreadToBottom()
+    }
+  },
+)
+
 onMounted(() => {
-  if (props.modelValue) void initialize()
+  if (props.modelValue) {
+    void (async () => {
+      await initialize()
+      ensureChatBodyObserver()
+      pinThreadToBottom()
+    })()
+  }
 })
 
 onBeforeUnmount(() => {
   abortController?.abort()
+  clearPinBottomTimers()
+  pinBottomUntil = 0
+  chatBodyResizeObserver?.disconnect()
+  chatBodyResizeObserver = null
 })
 
 async function initialize() {
-  if (initialized.value) return
+  if (initialized.value) {
+    // Panel reopened with retained state: still land on latest messages.
+    ensureChatBodyObserver()
+    pinThreadToBottom()
+    return
+  }
   initialized.value = true
   await loadConversations(true)
   const storedExists = currentConversationId.value != null
@@ -169,6 +207,8 @@ async function initialize() {
   if (currentConversationId.value != null) {
     await loadMessages(currentConversationId.value, true)
   }
+  ensureChatBodyObserver()
+  pinThreadToBottom()
 }
 
 async function loadConversations(reset: boolean) {
@@ -216,7 +256,8 @@ async function loadMessages(conversationId: number, reset: boolean) {
     messageTotal.value = page.total
     await nextTick()
     if (reset) {
-      scrollToBottom(true)
+      ensureChatBodyObserver()
+      pinThreadToBottom()
     } else if (body) {
       body.scrollTop = body.scrollHeight - previousHeight
     }
@@ -732,13 +773,56 @@ function openReference(noteId: number) {
   if (!referenceUnavailable(noteId)) emit('open-note', noteId)
 }
 
+let pinBottomUntil = 0
+let chatBodyResizeObserver: ResizeObserver | null = null
+const pinBottomTimers: number[] = []
+
+function clearPinBottomTimers() {
+  while (pinBottomTimers.length) {
+    window.clearTimeout(pinBottomTimers.pop())
+  }
+}
+
+function isPinnedToBottom() {
+  return Date.now() < pinBottomUntil
+}
+
+function applyScrollBottom(force: boolean) {
+  const body = chatBodyRef.value
+  if (!body) return
+  const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 160
+  if (force || nearBottom || isPinnedToBottom()) body.scrollTop = body.scrollHeight
+}
+
 function scrollToBottom(force: boolean) {
+  const run = () => applyScrollBottom(force)
   void nextTick(() => {
-    const body = chatBodyRef.value
-    if (!body) return
-    const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 120
-    if (force || nearBottom) body.scrollTop = body.scrollHeight
+    run()
+    // Second frame: message markdown / panel enter transition can expand after first paint.
+    window.requestAnimationFrame(() => {
+      run()
+      window.requestAnimationFrame(run)
+    })
   })
+}
+
+/** Keep the thread stuck to the latest message while the panel opens / content settles. */
+function pinThreadToBottom(durationMs = 480) {
+  pinBottomUntil = Math.max(pinBottomUntil, Date.now() + durationMs)
+  clearPinBottomTimers()
+  scrollToBottom(true)
+  for (const delay of [0, 48, 120, 220, 360]) {
+    pinBottomTimers.push(window.setTimeout(() => scrollToBottom(true), delay))
+  }
+}
+
+function ensureChatBodyObserver() {
+  const body = chatBodyRef.value
+  if (!body || chatBodyResizeObserver) return
+  chatBodyResizeObserver = new ResizeObserver(() => {
+    if (generating.value || isPinnedToBottom()) applyScrollBottom(true)
+  })
+  chatBodyResizeObserver.observe(body)
 }
 
 function touchCurrentConversation(query: string) {
@@ -895,9 +979,10 @@ function regenerate(messageIndex: number) {
           </button>
         </header>
         <div class="history-list lb-scroll">
-          <div v-if="conversationsError" class="panel-load-error" role="status">
-            <span>{{ conversationsError }}</span>
-            <button type="button" @click="retryConversations">重试</button>
+          <div v-if="conversationsError" class="panel-load-error lb-error-state lb-error-state--compact" role="status">
+            <strong>加载失败</strong>
+            <p>{{ conversationsError }}</p>
+            <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="retryConversations">重试</button>
           </div>
           <div
             v-for="conversation in conversations"
@@ -929,7 +1014,10 @@ function regenerate(messageIndex: number) {
           >
             {{ conversationsLoading ? '加载中…' : '加载更多' }}
           </button>
-          <p v-if="!conversations.length && !conversationsLoading" class="history-empty">还没有历史对话</p>
+          <div v-if="!conversations.length && !conversationsLoading" class="history-empty lb-empty-state lb-empty-state--compact">
+            <strong>还没有历史对话</strong>
+            <p>新会话会出现在这里。</p>
+          </div>
         </div>
       </aside>
     </Transition>
@@ -946,13 +1034,15 @@ function regenerate(messageIndex: number) {
         {{ loadingOlder ? '正在加载…' : '查看更早消息' }}
       </button>
 
-      <div v-if="messagesLoading" class="agent-loading">
-        <span /><span /><span />
+      <div v-if="messagesLoading" class="agent-loading lb-loading-state">
+        <span class="lb-loading-dots" aria-hidden="true"><span /><span /><span /></span>
+        <p>加载消息中…</p>
       </div>
 
-      <div v-else-if="messagesError" class="panel-load-error panel-load-error--body" role="status">
-        <span>{{ messagesError }}</span>
-        <button type="button" @click="retryMessages">重新加载</button>
+      <div v-else-if="messagesError" class="panel-load-error panel-load-error--body lb-error-state" role="status">
+        <strong>消息加载失败</strong>
+        <p>{{ messagesError }}</p>
+        <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="retryMessages">重新加载</button>
       </div>
 
       <div v-else-if="!messages.length" class="agent-empty">
@@ -1471,43 +1561,16 @@ function regenerate(messageIndex: number) {
 }
 
 .history-empty {
-  padding: 40px 12px;
-  color: var(--lb-text-muted);
-  text-align: center;
-  font-size: 12px;
+  min-height: 120px;
+  padding: 24px 12px;
 }
 
 .panel-load-error {
   min-height: 96px;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
-  padding: 18px;
-  color: var(--lb-text-muted);
-  text-align: center;
-  font-size: 11px;
 }
 
 .panel-load-error--body {
   min-height: 100%;
-}
-
-.panel-load-error button {
-  min-height: 32px;
-  border: 1px solid var(--lb-border-strong);
-  border-radius: 6px;
-  background: var(--lb-surface);
-  padding: 0 12px;
-  color: var(--lb-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.panel-load-error button:hover,
-.panel-load-error button:focus-visible {
-  outline: 0;
-  background: var(--lb-surface-hover);
 }
 
 .agent-body {
@@ -1530,22 +1593,8 @@ function regenerate(messageIndex: number) {
 
 .agent-loading {
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+  min-height: 160px;
 }
-
-.agent-loading span {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--lb-text-muted);
-  animation: agent-pulse 1s infinite alternate;
-}
-
-.agent-loading span:nth-child(2) { animation-delay: 0.16s; }
-.agent-loading span:nth-child(3) { animation-delay: 0.32s; }
 
 .agent-empty {
   min-height: 100%;
@@ -2259,7 +2308,7 @@ function regenerate(messageIndex: number) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-loading span,
+  .lb-loading-dots > span,
   .stream-caret,
   .tool-step--running .tool-step__dot {
     animation: none;

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Clock, Close, Delete, FolderOpened, MagicStick, Plus, Search, StarFilled } from '@element-plus/icons-vue'
+import { Clock, Close, Delete, Document, FolderOpened, MagicStick, Plus, Search, StarFilled } from '@element-plus/icons-vue'
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -142,24 +142,8 @@ function runCommand(name: 'new-note' | 'open-ai' | 'open-trash') {
 }
 
 
-function resultTitleParts(title: string) {
-  const { emoji, text } = splitNoteTitle(title.replace(/<\/?em>/gi, ''))
-  return { emoji, text: text || displayNoteTitle(title) }
-}
-
 function titleHighlightHtml(title: string) {
-  // Keep server highlight markup on full title string, strip leading emoji for display text only.
-  const raw = title || ''
-  const { emoji } = splitNoteTitle(raw.replace(/<\/?em>/gi, ''))
-  if (!emoji) return safeHighlightHtml(raw)
-  // Remove first emoji chars from highlighted html when present as plain prefix
-  const plain = raw.replace(/<\/?em>/gi, '')
-  const split = splitNoteTitle(plain)
-  if (!split.emoji) return safeHighlightHtml(raw)
-  // Best-effort: if title is plain emoji + space + rest without nested tags around emoji
-  const re = new RegExp('^' + split.emoji.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*')
-  const stripped = raw.replace(re, '')
-  return safeHighlightHtml(stripped)
+  return safeHighlightHtml(title || '')
 }
 
 const navigableItems = computed(() => {
@@ -250,10 +234,14 @@ function escapeHtml(value: string) {
         </header>
 
         <div class="search-dialog__body lb-scroll">
-          <div v-if="loading" class="search-status">正在搜索知识库…</div>
-          <div v-else-if="searchError" class="search-status search-status--error" role="status">
-            <span>{{ searchError }}</span>
-            <button type="button" @click="runSearch()">重试</button>
+          <div v-if="loading" class="search-status lb-loading-state">
+            <span class="lb-loading-dots" aria-hidden="true"><span /><span /><span /></span>
+            <p>正在搜索知识库…</p>
+          </div>
+          <div v-else-if="searchError" class="search-status lb-error-state" role="status">
+            <strong>搜索失败</strong>
+            <p>{{ searchError }}</p>
+            <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="runSearch()">重试</button>
           </div>
           <div v-else-if="searchResults.length || folderResults.length" class="search-groups">
             <section v-if="searchResults.length">
@@ -267,10 +255,7 @@ function escapeHtml(value: string) {
                     @mouseenter="highlightedIndex = index"
                     @click="openNote(item.noteId)"
                   >
-                    <span class="search-result__mark" aria-hidden="true">
-                      <span v-if="resultTitleParts(item.title).emoji">{{ resultTitleParts(item.title).emoji }}</span>
-                      <span v-else class="search-result__mark-fallback">□</span>
-                    </span>
+                    <span class="search-result__mark" aria-hidden="true"><el-icon><Document /></el-icon></span>
                     <span class="search-result__body">
                       <span class="search-result__title" v-html="titleHighlightHtml(item.title)" />
                       <span class="search-result__excerpt" v-html="safeHighlightHtml(item.highlight)" />
@@ -294,7 +279,10 @@ function escapeHtml(value: string) {
               </button>
             </section>
           </div>
-          <div v-else-if="searched" class="search-status">没有找到相关笔记</div>
+          <div v-else-if="searched" class="search-status lb-empty-state lb-empty-state--compact">
+            <strong>没有找到相关笔记</strong>
+            <p>换个关键词试试，或直接新建页面。</p>
+          </div>
           <div v-else class="command-home">
             <section class="command-section">
               <div class="command-section__label">快速操作</div>
@@ -317,8 +305,7 @@ function escapeHtml(value: string) {
                 @click="openNote(note.id)"
               >
                 <span class="search-result__mark" aria-hidden="true">
-                  <span v-if="splitNoteTitle(note.title).emoji">{{ splitNoteTitle(note.title).emoji }}</span>
-                  <el-icon v-else-if="note.pinned"><StarFilled /></el-icon>
+                  <el-icon v-if="note.pinned"><StarFilled /></el-icon>
                   <el-icon v-else><Clock /></el-icon>
                 </span>
                 <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
@@ -446,10 +433,6 @@ kbd {
   line-height: 1;
 }
 
-.search-result__mark-fallback {
-  font-size: 13px;
-  opacity: 0.7;
-}
 
 .search-result__body {
   min-width: 0;
@@ -496,27 +479,10 @@ kbd {
 
 .search-status {
   min-height: 210px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--lb-text-muted);
-  font-size: 13px;
 }
 
-.search-status--error {
-  flex-direction: column;
-  gap: 12px;
-}
-
-.search-status--error button {
-  min-height: 36px;
-  border: 1px solid var(--lb-border-strong);
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-surface);
-  padding: 0 14px;
-  color: var(--lb-text);
-  font: inherit;
-  cursor: pointer;
+.search-status.lb-empty-state--compact {
+  min-height: 160px;
 }
 
 .folder-results > button {

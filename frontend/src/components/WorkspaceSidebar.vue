@@ -567,6 +567,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-row {
+  position: relative;
   width: 100%;
   min-height: 34px;
   display: flex;
@@ -638,9 +639,20 @@ onBeforeUnmount(() => {
 }
 
 .nav-row--active {
-  background: var(--lb-surface-active);
+  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
   color: var(--lb-text-strong);
   font-weight: 600;
+}
+
+.nav-row--active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--lb-accent);
 }
 
 .nav-row span {
@@ -652,9 +664,10 @@ onBeforeUnmount(() => {
 
 .sidebar-empty {
   margin: 0;
-  padding: 4px 10px;
+  padding: 6px 10px;
   color: var(--lb-text-faint);
   font-size: 12px;
+  line-height: 1.4;
 }
 
 .folder-row,

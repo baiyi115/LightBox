@@ -9,7 +9,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const workspace = useWorkspaceStore()
 const { notes, notesLoading, activeNoteId, noteTotal } = storeToRefs(workspace)
@@ -30,9 +30,6 @@ function noteDisplayTitle(title?: string | null) {
   return displayNoteTitle(title, '未命名笔记')
 }
 
-function noteEmoji(title?: string | null) {
-  return splitNoteTitle(title).emoji
-}
 
 function findFolderName(folderId: number): string | null {
   const stack = [...workspace.folders]
@@ -101,6 +98,7 @@ function openNote(noteId: number) {
       <div v-if="!notesLoading && notes.length === 0" class="note-list__empty lb-empty-state">
         <strong>暂无页面</strong>
         <p>新建一个页面开始记录。</p>
+        <button type="button" class="lb-empty-state__action" @click="handleCreate">新建页面</button>
       </div>
       <article
         v-for="note in notes"
@@ -111,10 +109,11 @@ function openNote(noteId: number) {
       >
         <div class="note-card__head">
           <el-icon class="note-card__doc"><Document /></el-icon>
-          <h3 class="note-title"><span v-if="noteEmoji(note.title)" class="note-title__emoji" aria-hidden="true">{{ noteEmoji(note.title) }}</span><span>{{ noteDisplayTitle(note.title) }}</span></h3>
+          <h3 class="note-title">{{ noteDisplayTitle(note.title) }}</h3>
           <button
             type="button"
             class="note-card__pin"
+            :class="{ 'is-pinned': note.pinned }"
             :aria-label="note.pinned ? '取消置顶' : '置顶'"
             @click="handlePin(note, $event)"
           >
@@ -195,25 +194,7 @@ function openNote(noteId: number) {
 }
 
 .note-list__empty {
-  display: grid;
-  place-items: center;
-  align-content: center;
   min-height: 180px;
-  border-radius: var(--lb-radius-md);
-  color: var(--lb-text-muted);
-  text-align: center;
-}
-
-.note-list__empty strong {
-  color: var(--lb-text-strong);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.note-list__empty p {
-  margin: 6px 0 0;
-  color: var(--lb-text-faint);
-  font-size: 12px;
 }
 
 .note-card {
@@ -236,8 +217,19 @@ function openNote(noteId: number) {
 }
 
 .note-card--active {
-  background: var(--lb-surface-active);
+  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
   border-color: transparent;
+}
+
+.note-card--active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--lb-accent);
 }
 
 .note-card__head {
@@ -273,6 +265,18 @@ function openNote(noteId: number) {
   height: 28px;
   border-radius: var(--lb-radius-sm);
   color: var(--lb-text-muted);
+  opacity: 0;
+  transition:
+    opacity var(--lb-motion-fast),
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
+}
+
+.note-card:hover .note-card__pin,
+.note-card__pin:focus-visible,
+.note-card--active .note-card__pin,
+.note-card__pin.is-pinned {
+  opacity: 1;
 }
 
 .note-card__pin:hover {
@@ -315,9 +319,18 @@ function openNote(noteId: number) {
   transition: opacity 0.15s ease;
 }
 
-.note-card:hover .note-card__delete {
+.note-card:hover .note-card__delete,
+.note-card:focus-within .note-card__delete {
   visibility: visible;
   opacity: 1;
+}
+
+@media (hover: none) {
+  .note-card__pin,
+  .note-card__delete {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 .note-title {
@@ -325,9 +338,5 @@ function openNote(noteId: number) {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.note-title__emoji {
-  flex: 0 0 auto;
-  line-height: 1;
 }
 </style>

@@ -20,7 +20,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { buildPublicShareUrl } from '@/utils/shareUrl'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   saveStatus?: 'saved' | 'saving' | 'dirty' | 'error'
@@ -46,7 +46,6 @@ const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 
 const title = computed(() => displayNoteTitle(activeNote.value?.title))
-const pageEmoji = computed(() => splitNoteTitle(activeNote.value?.title).emoji)
 
 type PathCrumb = { id: number | null; label: string }
 const parentCrumb = computed<PathCrumb | null>(() => {
@@ -129,7 +128,6 @@ function copyShareLink() {
         <span class="toolbar-path__sep" aria-hidden="true">/</span>
       </nav>
       <div class="toolbar-title" :title="title">
-        <span v-if="pageEmoji" class="toolbar-title__emoji" aria-hidden="true">{{ pageEmoji }}</span>
         <span class="toolbar-title__text">{{ title }}</span>
       </div>
       <button
@@ -148,10 +146,22 @@ function copyShareLink() {
       <button
         type="button"
         class="edited-time"
-        :class="{ 'edited-time--error': saveStatus === 'error' }"
+        :class="{
+          'edited-time--saving': saveStatus === 'saving',
+          'edited-time--dirty': saveStatus === 'dirty',
+          'edited-time--error': saveStatus === 'error',
+        }"
         :disabled="saveStatus !== 'error'"
+        :aria-live="saveStatus === 'error' || saveStatus === 'saving' ? 'polite' : undefined"
         @click="emit('retrySave')"
-      >{{ saveLabel }}</button>
+      >
+        <span
+          v-if="saveStatus === 'saving'"
+          class="edited-time__dot"
+          aria-hidden="true"
+        />
+        {{ saveLabel }}
+      </button>
       <button
         type="button"
         class="toolbar-button toolbar-share-button toolbar-button--ghost"
@@ -213,7 +223,9 @@ function copyShareLink() {
 }
 
 .toolbar-title {
-  max-width: min(48vw, 520px);
+  min-width: 0;
+  max-width: min(36vw, 360px);
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -224,11 +236,6 @@ function copyShareLink() {
   white-space: nowrap;
 }
 
-.toolbar-title__emoji {
-  flex: 0 0 auto;
-  font-size: 14px;
-  line-height: 1;
-}
 
 .toolbar-title__text {
   overflow: hidden;
@@ -247,15 +254,62 @@ function copyShareLink() {
 
 .edited-time {
   border: 0;
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   padding: 4px 6px;
+  color: var(--lb-text-faint);
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    color var(--lb-motion-fast),
+    background-color var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
+}
+
+.edited-time:not(.edited-time--saving):not(.edited-time--dirty):not(.edited-time--error) {
+  opacity: 0.72;
+  max-width: 72px;
+}
+
+.edited-time--dirty {
+  color: var(--lb-text-muted);
+}
+
+.edited-time--saving {
+  color: var(--lb-text-muted);
 }
 
 .edited-time--error {
-  border-radius: 4px;
   background: var(--lb-danger-soft);
   color: var(--lb-danger);
   cursor: pointer;
+}
+
+.edited-time--error:hover,
+.edited-time--error:focus-visible {
+  outline: 0;
+  background: color-mix(in srgb, var(--lb-danger) 14%, white);
+}
+
+.edited-time__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lb-accent);
+  animation: edited-time-pulse 1s ease-in-out infinite;
+}
+
+@keyframes edited-time-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .share-status {
@@ -388,6 +442,30 @@ function copyShareLink() {
   cursor: not-allowed;
 }
 
+@media (max-width: 1100px) {
+  .toolbar-path {
+    max-width: min(14vw, 120px);
+  }
+
+  .toolbar-title {
+    max-width: min(28vw, 260px);
+  }
+
+  .toolbar-share-status {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .toolbar-path {
+    display: none;
+  }
+
+  .toolbar-title {
+    max-width: min(34vw, 240px);
+  }
+}
+
 @media (max-width: 760px) {
   .toolbar-mobile-menu {
     display: inline-flex;
@@ -405,6 +483,10 @@ function copyShareLink() {
   .toolbar-button span {
     display: none;
   }
+
+  .toolbar-title {
+    max-width: min(48vw, 220px);
+  }
 }
 
 .toolbar-path {
@@ -412,7 +494,8 @@ function copyShareLink() {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: min(28vw, 220px);
+  max-width: min(18vw, 160px);
+  flex: 0 1 auto;
   color: var(--lb-text-faint);
   font-size: 12px;
 }

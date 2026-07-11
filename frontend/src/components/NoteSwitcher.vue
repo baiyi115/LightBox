@@ -8,7 +8,7 @@ import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -30,9 +30,6 @@ function noteDisplayTitle(title?: string | null) {
   return displayNoteTitle(title, '未命名笔记')
 }
 
-function noteEmoji(title?: string | null) {
-  return splitNoteTitle(title).emoji
-}
 
 function findFolderName(folderId: number): string | null {
   const stack = [...workspace.folders]
@@ -101,8 +98,9 @@ function formatDate(value: string) {
     </header>
 
     <div v-loading="notesLoading" class="switcher-body lb-scroll">
-      <div v-if="!notesLoading && notes.length === 0" class="switcher-empty lb-empty-state">
-        暂无笔记
+      <div v-if="!notesLoading && notes.length === 0" class="switcher-empty lb-empty-state lb-empty-state--compact">
+        <strong>暂无笔记</strong>
+        <p>新建一个页面开始记录。</p>
       </div>
 
       <article
@@ -114,7 +112,7 @@ function formatDate(value: string) {
       >
         <el-icon class="switcher-row__icon"><Document /></el-icon>
         <div class="switcher-row__main">
-          <h3 class="note-title"><span v-if="noteEmoji(note.title)" class="note-title__emoji" aria-hidden="true">{{ noteEmoji(note.title) }}</span><span>{{ noteDisplayTitle(note.title) }}</span></h3>
+          <h3 class="note-title">{{ noteDisplayTitle(note.title) }}</h3>
           <p>{{ formatDate(note.updatedAt) }}<span v-if="note.parentId"> · 子页面</span></p>
         </div>
         <button
@@ -206,6 +204,7 @@ function formatDate(value: string) {
 }
 
 .switcher-row {
+  position: relative;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 28px 28px;
   align-items: center;
@@ -224,7 +223,18 @@ function formatDate(value: string) {
 }
 
 .switcher-row--active {
-  background: var(--lb-surface-active);
+  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
+}
+
+.switcher-row--active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--lb-accent);
 }
 
 .switcher-row__icon {
@@ -270,10 +280,18 @@ function formatDate(value: string) {
 
 .switcher-row:hover .switcher-row__pin,
 .switcher-row:hover .switcher-row__trash,
+.switcher-row:focus-within .switcher-row__pin,
+.switcher-row:focus-within .switcher-row__trash,
 .switcher-row__pin:focus-visible,
-.switcher-row__trash:focus-visible,
-.switcher-row--active .switcher-row__pin {
+.switcher-row__trash:focus-visible {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .switcher-row__pin,
+  .switcher-row__trash {
+    opacity: 1;
+  }
 }
 
 .switcher-row__pin:hover {
@@ -297,9 +315,5 @@ function formatDate(value: string) {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.note-title__emoji {
-  flex: 0 0 auto;
-  line-height: 1;
 }
 </style>

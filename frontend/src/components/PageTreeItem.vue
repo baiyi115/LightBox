@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowDown, ArrowRight, MoreFilled, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
 import type { NoteTreeNode } from '@/types/api'
-import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 defineOptions({ name: 'PageTreeItem' })
 
@@ -28,9 +28,7 @@ const emit = defineEmits<{
 const hasChildren = computed(() => props.node.children.length > 0)
 const expanded = computed(() => props.expandedIds.has(props.node.id))
 const editing = computed(() => props.renamingId === props.node.id)
-const titleParts = computed(() => splitNoteTitle(props.node.title))
 const displayTitle = computed(() => displayNoteTitle(props.node.title))
-const pageEmoji = computed(() => titleParts.value.emoji)
 const vFocus = {
   mounted(element: HTMLInputElement) {
     element.focus()
@@ -78,8 +76,7 @@ function onRowKeydown(event: KeyboardEvent) {
       </button>
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
       <span class="page-row__icon" aria-hidden="true">
-        <span v-if="pageEmoji" class="page-row__emoji">{{ pageEmoji }}</span>
-        <span v-else class="page-row__mark">□</span>
+        <el-icon><Document /></el-icon>
       </span>
       <input
         v-if="editing"
@@ -140,6 +137,7 @@ function onRowKeydown(event: KeyboardEvent) {
 
 <style scoped>
 .page-row {
+  position: relative;
   display: grid;
   grid-template-columns: 16px 18px minmax(0, 1fr) 26px 26px;
   align-items: center;
@@ -159,9 +157,20 @@ function onRowKeydown(event: KeyboardEvent) {
 }
 
 .page-row--active {
-  background: var(--lb-surface-active);
+  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
   color: var(--lb-text-strong);
   font-weight: 600;
+}
+
+.page-row--active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--lb-accent);
 }
 
 .page-row__toggle,
@@ -200,10 +209,18 @@ function onRowKeydown(event: KeyboardEvent) {
 
 .page-row:hover .page-row__action,
 .page-row:hover .page-row__menu,
+.page-row:focus-within .page-row__action,
+.page-row:focus-within .page-row__menu,
 .page-row__action:focus-visible,
-.page-row__menu:focus-visible,
-.page-row--active .page-row__menu {
+.page-row__menu:focus-visible {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .page-row__action,
+  .page-row__menu {
+    opacity: 1;
+  }
 }
 
 .page-row__toggle:hover,
@@ -221,13 +238,9 @@ function onRowKeydown(event: KeyboardEvent) {
   justify-content: center;
   color: var(--lb-text-muted);
   opacity: 0.9;
+  font-size: 14px;
 }
 
-.page-row__emoji {
-  font-size: 14px;
-  line-height: 1;
-  opacity: 1;
-}
 
 .page-row__title {
   overflow: hidden;

@@ -50,7 +50,7 @@ function purge(note: NoteSummary) {
     </header>
 
     <div v-loading="trashLoading" class="trash-list__body lb-scroll">
-      <div v-if="!trashLoading && trashNotes.length === 0" class="trash-empty">
+      <div v-if="!trashLoading && trashNotes.length === 0" class="trash-empty lb-empty-state">
         <strong>回收站为空</strong>
         <p>删除的页面会暂时保存在这里。</p>
       </div>
@@ -142,25 +142,7 @@ function purge(note: NoteSummary) {
 }
 
 .trash-empty {
-  display: grid;
-  place-items: center;
-  align-content: center;
   min-height: 180px;
-  border-radius: var(--lb-radius-xl);
-  color: var(--lb-text-muted);
-  text-align: center;
-}
-
-.trash-empty strong {
-  color: var(--lb-text-strong);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.trash-empty p {
-  margin: 6px 0 0;
-  color: var(--lb-text-faint);
-  font-size: 12px;
 }
 
 .trash-card {
@@ -195,6 +177,19 @@ function purge(note: NoteSummary) {
   display: flex;
   gap: 6px;
   margin-top: 9px;
+  opacity: 0;
+  transition: opacity var(--lb-motion-fast);
+}
+
+.trash-card:hover .trash-card__actions,
+.trash-card:focus-within .trash-card__actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .trash-card__actions {
+    opacity: 1;
+  }
 }
 
 .plain-action {
