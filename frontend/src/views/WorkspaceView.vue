@@ -572,6 +572,11 @@ function handleWindowPointerDown(event: PointerEvent) {
   transition: grid-template-columns var(--lb-motion-panel);
 }
 
+.workspace-shell--side-panel .workspace-main :deep(.document-body) {
+  /* Keep readable column width; only side margins shrink when panel opens */
+  width: min(var(--lb-content-max-width), 100%);
+}
+
 .workspace-shell--side-panel {
   grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) var(--side-panel-width);
 }
@@ -630,7 +635,7 @@ function handleWindowPointerDown(event: PointerEvent) {
 .side-panel-enter-from,
 .side-panel-leave-to {
   opacity: 0;
-  transform: translateX(14px);
+  transform: translateX(8px);
 }
 
 .panel-content-enter-active,

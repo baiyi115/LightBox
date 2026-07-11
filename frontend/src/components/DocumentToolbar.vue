@@ -45,14 +45,13 @@ const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 
 const title = computed(() => activeNote.value?.title || '未命名笔记')
-const updatedAt = computed(() => formatTime(activeNote.value?.updatedAt))
 const saveLabel = computed(() => {
   if (!activeNote.value) return ''
   switch (props.saveStatus) {
-    case 'saving': return '正在保存…'
-    case 'dirty': return '等待保存'
+    case 'saving': return '保存中…'
+    case 'dirty': return '未保存'
     case 'error': return '保存失败 · 重试'
-    default: return `已保存 · ${updatedAt.value}`
+    default: return '已保存'
   }
 })
 const publicShareUrl = computed(() => {
@@ -78,10 +77,6 @@ function copyShareLink() {
   }, '复制分享链接失败')
 }
 
-function formatTime(value?: string | null) {
-  return value ? value.replace('T', ' ').slice(5, 16) : '尚未编辑'
-}
-
 </script>
 
 <template>
@@ -103,7 +98,6 @@ function formatTime(value?: string | null) {
       <button type="button" class="toolbar-icon toolbar-list-button" aria-label="打开笔记列表" @click="emit('notes')">
         <el-icon><List /></el-icon>
       </button>
-      <span class="toolbar-breadcrumb">LightBox <span>/</span></span>
       <div class="toolbar-title" :title="title">{{ title }}</div>
       <button
         v-if="publicShareUrl"
@@ -164,9 +158,9 @@ function formatTime(value?: string | null) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--lb-border-light);
+  gap: 10px;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid transparent;
   background: var(--lb-editor-bg);
   color: var(--lb-text);
 }
@@ -184,11 +178,11 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-title {
-  max-width: min(42vw, 460px);
+  max-width: min(48vw, 520px);
   overflow: hidden;
-  color: var(--lb-text-strong);
+  color: var(--lb-text-muted);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -198,22 +192,9 @@ function formatTime(value?: string | null) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--lb-text-muted);
+  color: var(--lb-text-faint);
   font-size: 12px;
   white-space: nowrap;
-}
-
-.toolbar-breadcrumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--lb-text-muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.toolbar-breadcrumb span {
-  color: var(--lb-text-faint);
 }
 
 .edited-time {
@@ -271,12 +252,16 @@ function formatTime(value?: string | null) {
 }
 
 .toolbar-button {
-  padding: 0 7px;
-  color: var(--lb-text);
+  padding: 0 8px;
+  color: var(--lb-text-muted);
 }
 
 .toolbar-share-button {
   max-width: 76px;
+}
+
+.toolbar-share-button:hover {
+  color: var(--lb-text-strong);
 }
 
 .toolbar-button--subtle {
@@ -365,8 +350,7 @@ function formatTime(value?: string | null) {
   }
 
   .edited-time,
-  .share-status,
-  .toolbar-breadcrumb {
+  .share-status {
     display: none;
   }
 

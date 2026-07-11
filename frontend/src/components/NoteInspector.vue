@@ -448,14 +448,14 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--lb-border-light);
 }
 
 .panel-header h2 {
   margin: 0;
   color: var(--lb-text-strong);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -468,7 +468,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .panel-body {
   height: calc(100% - var(--lb-panel-header-height));
   overflow-y: auto;
-  padding: 16px 14px;
+  padding: 12px;
 }
 
 .icon-action {
@@ -478,7 +478,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
@@ -548,7 +548,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .property-row--editable:hover {
-  background: #f7f7f5;
+  background: var(--lb-app-bg);
 }
 
 .property-row--editable:disabled:hover {
@@ -592,9 +592,9 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   gap: 2px;
   margin: 4px 0 8px;
   padding: 6px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  border-radius: 10px;
-  background: #fbfbfa;
+  border: 1px solid var(--lb-border-soft);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-panel-bg);
 }
 
 .folder-option,
@@ -615,7 +615,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .folder-option--active,
 .tag-option:hover,
 .tag-option--active {
-  background: #f1f1ef;
+  background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
 
@@ -652,7 +652,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   gap: 8px;
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  border-top: 1px solid var(--lb-border-soft);
 }
 
 .tag-picker-actions button {
@@ -666,7 +666,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .tag-picker-actions button:hover {
-  background: #f1f1ef;
+  background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
 
@@ -818,7 +818,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   gap: 10px;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  border-top: 1px solid var(--lb-border-soft);
 }
 
 .share-danger .danger {
@@ -849,7 +849,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .history-entry:hover {
-  background: #f7f7f5;
+  background: var(--lb-app-bg);
 }
 
 .history-entry span {

@@ -12,7 +12,6 @@ import {
   Delete,
   MagicStick,
   Memo,
-  Picture,
 } from '@element-plus/icons-vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
@@ -32,7 +31,7 @@ const DRAFT_INDEX_KEY = 'lightbox_note_draft_index'
 const DRAFT_KEY_PREFIX = 'lightbox_note_draft_'
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
-const SELECTION_TOOLBAR_WIDTH = 520
+const SELECTION_TOOLBAR_WIDTH = 280
 const SELECTION_TOOLBAR_DELAY_MS = 360
 
 interface SlashCommand {
@@ -99,8 +98,18 @@ const activeTableCell = ref<HTMLElement | null>(null)
 const selectionMode = ref<EditorSelectionMode>('none')
 const hoveredBlock = ref<HTMLElement | null>(null)
 const selectedBlock = ref<HTMLElement | null>(null)
+type SelectableBlockType = 'table' | 'code-block'
+type SelectedBlockMeta = {
+  type: SelectableBlockType
+  index: number
+  signature: string
+}
+
+const selectedBlockMeta = ref<SelectedBlockMeta | null>(null)
 const blockHandlePosition = ref({ left: 0, top: 0 })
-const imageInputEl = ref<HTMLInputElement>()
+let hoverClearTimer: ReturnType<typeof setTimeout> | null = null
+let handlePositionFrame: number | null = null
+let selectionToolbarRange: Range | null = null
 
 let vditor: Vditor | null = null
 let editorReady = false
@@ -216,6 +225,14 @@ const slashCommands = computed<SlashCommand[]>(() => [
     markdown: '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
   },
   {
+    key: 'image',
+    label: '图片',
+    hint: '上传图片并插入',
+    group: '媒体与数据',
+    mark: '图',
+    run: insertImageFromPicker,
+  },
+  {
     key: 'divider',
     label: '分割线',
     hint: '插入水平分割线',
@@ -294,9 +311,14 @@ const blockHandleStyle = computed(() => ({
   top: `${blockHandlePosition.value.top}px`,
 }))
 const activeBlock = computed(() => selectedBlock.value ?? hoveredBlock.value)
-const blockHandleVisible = computed(() => Boolean(activeBlock.value) && selectionMode.value !== 'text')
+const activeSelectableType = computed<SelectableBlockType | null>(() => {
+  return selectedBlockMeta.value?.type ?? getSelectableBlockType(activeBlock.value)
+})
+const blockHandleVisible = computed(
+  () => Boolean(selectedBlockMeta.value || activeBlock.value) && selectionMode.value !== 'text',
+)
 const blockHandleLabel = computed(() =>
-  getSelectableBlockType(activeBlock.value) === 'table' ? '选择整个表格区块' : '选择整个代码区块')
+  activeSelectableType.value === 'table' ? '选择整个表格区块' : '选择整个代码区块')
 
 const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
   const groups = new Map<string, SlashCommand[]>()
@@ -316,7 +338,7 @@ function initEditor() {
   }
   vditor = new Vditor(editorEl.value, {
     mode: 'ir',
-    placeholder: '输入 / 使用命令，或直接开始记录',
+    placeholder: '按 / 插入区块',
     cache: { enable: false },
     height: '100%',
     tab: '    ',
@@ -341,6 +363,7 @@ function initEditor() {
       pendingContent = value
       updateSlashStateFromValue()
       scheduleSave()
+      window.requestAnimationFrame(() => refreshSelectedBlockHandle())
     },
     after: () => {
       editorReady = true
@@ -405,6 +428,8 @@ function destroyEditor() {
   hideSelectionToolbar()
   hideTableToolbar()
   clearBlockSelection()
+  cancelHoverClear()
+  cancelHandlePositionFrame()
   hoveredBlock.value = null
   vditor?.destroy()
   vditor = null
@@ -416,68 +441,275 @@ function destroyEditor() {
   cancelSlashMenuClamp()
 }
 
-function getSelectableBlockType(block: HTMLElement | null) {
+const CODE_BLOCK_SELECTOR = '.vditor-ir__node[data-type="code-block"]'
+const SELECTABLE_BLOCK_SELECTOR = `table, ${CODE_BLOCK_SELECTOR}`
+
+function getSelectableBlockType(block: HTMLElement | null): SelectableBlockType | null {
   if (!block) return null
-  return block.tagName === 'TABLE' ? 'table' : 'code-block'
+  if (block.tagName === 'TABLE') return 'table'
+  if (block.matches?.(CODE_BLOCK_SELECTOR) || block.getAttribute('data-type') === 'code-block') {
+    return 'code-block'
+  }
+  return null
+}
+
+function listSelectableBlocks(type?: SelectableBlockType | null) {
+  if (!editorEl.value) return [] as HTMLElement[]
+  const blocks = Array.from(editorEl.value.querySelectorAll(SELECTABLE_BLOCK_SELECTOR)).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement,
+  )
+  return type ? blocks.filter((block) => getSelectableBlockType(block) === type) : blocks
 }
 
 function findSelectableBlock(target: Element | null) {
-  const block = target?.closest(
-    'table, .vditor-ir__node[data-type="code-block"], .vditor-reset pre:not(.vditor-reset)',
-  )
+  const block = target?.closest(SELECTABLE_BLOCK_SELECTOR)
   return block instanceof HTMLElement && editorEl.value?.contains(block) ? block : null
 }
 
-function positionBlockHandle(block: HTMLElement, shell: HTMLElement) {
-  const blockRect = block.getBoundingClientRect()
-  const shellRect = shell.getBoundingClientRect()
-  blockHandlePosition.value = {
-    left: Math.max(0, blockRect.left - shellRect.left - 28),
-    top: Math.max(0, blockRect.top - shellRect.top + 4),
+function findCodeBlock(target: Element | null) {
+  const block = target?.closest(CODE_BLOCK_SELECTOR)
+  return block instanceof HTMLElement && editorEl.value?.contains(block) ? block : null
+}
+
+function normalizeBlockSignature(text: string) {
+  return text.replace(/\s+/g, ' ').trim().slice(0, 240)
+}
+
+function getBlockSignature(block: HTMLElement) {
+  const type = getSelectableBlockType(block)
+  if (type === 'code-block') {
+    const language =
+      block.querySelector('[data-type="code-block-info"]')?.textContent?.trim() ||
+      block.querySelector('code')?.className ||
+      ''
+    const code = block.querySelector('code')?.textContent || block.textContent || ''
+    return normalizeBlockSignature(`code:${language}:${code}`)
   }
+  if (type === 'table') {
+    return normalizeBlockSignature(`table:${block.textContent || ''}`)
+  }
+  return normalizeBlockSignature(block.textContent || '')
+}
+
+function createSelectedBlockMeta(block: HTMLElement): SelectedBlockMeta | null {
+  const type = getSelectableBlockType(block)
+  if (!type) return null
+  const blocks = listSelectableBlocks(type)
+  const index = blocks.indexOf(block)
+  if (index < 0) return null
+  return {
+    type,
+    index,
+    signature: getBlockSignature(block),
+  }
+}
+
+function cancelHoverClear() {
+  if (hoverClearTimer != null) {
+    clearTimeout(hoverClearTimer)
+    hoverClearTimer = null
+  }
+}
+
+function scheduleHoverClear() {
+  cancelHoverClear()
+  hoverClearTimer = setTimeout(() => {
+    hoverClearTimer = null
+    if (!selectedBlockMeta.value) hoveredBlock.value = null
+  }, 220)
+}
+
+function cancelHandlePositionFrame() {
+  if (handlePositionFrame != null) {
+    window.cancelAnimationFrame(handlePositionFrame)
+    handlePositionFrame = null
+  }
+}
+
+function positionBlockHandle(block: HTMLElement) {
+  const blockRect = block.getBoundingClientRect()
+  blockHandlePosition.value = {
+    left: Math.max(8, blockRect.left - 30),
+    top: Math.max(8, blockRect.top + 4),
+  }
+}
+
+function positionTableToolbarForBlock(table: HTMLElement) {
+  const rect = table.getBoundingClientRect()
+  tableToolbarPosition.value = {
+    left: Math.min(Math.max(rect.left, 12), Math.max(window.innerWidth - 240, 12)),
+    top: Math.max(rect.top - 44, 12),
+  }
+}
+
+function markBlockSelected(block: HTMLElement | null) {
+  if (!editorEl.value) return
+  editorEl.value
+    .querySelectorAll('.lb-block-selected')
+    .forEach((el) => el.classList.remove('lb-block-selected'))
+  if (block) block.classList.add('lb-block-selected')
+}
+
+function resolveSelectedBlock() {
+  if (!selectedBlockMeta.value) return null
+  const { type, index, signature } = selectedBlockMeta.value
+  const blocks = listSelectableBlocks(type)
+  if (!blocks.length) return null
+
+  const byIndex = blocks[index]
+  if (byIndex && getBlockSignature(byIndex) === signature) return byIndex
+
+  const bySignature = blocks.find((block) => getBlockSignature(block) === signature)
+  if (bySignature) return bySignature
+
+  return byIndex ?? null
+}
+
+function ensureSelectedTableToolbar(block: HTMLElement) {
+  if (getSelectableBlockType(block) !== 'table') {
+    if (tableToolbarVisible.value) hideTableToolbar()
+    return
+  }
+
+  let cell = activeTableCell.value
+  if (!cell || !block.contains(cell) || !cell.isConnected) {
+    cell = block.querySelector<HTMLElement>('th, td')
+  }
+  if (!cell) return
+
+  activeTableCell.value = cell
+  selectionMode.value = 'table'
+  tableToolbarVisible.value = true
+  positionTableToolbarForBlock(block)
+}
+
+function syncSelectedBlockFromDom() {
+  if (!selectedBlockMeta.value) return null
+  let block = selectedBlock.value
+  if (!block || !block.isConnected || !editorEl.value?.contains(block)) {
+    block = resolveSelectedBlock()
+  } else if (getBlockSignature(block) !== selectedBlockMeta.value.signature) {
+    block = resolveSelectedBlock()
+  }
+  if (!block) return null
+
+  const nextMeta = createSelectedBlockMeta(block)
+  if (nextMeta) selectedBlockMeta.value = nextMeta
+
+  selectedBlock.value = block
+  hoveredBlock.value = block
+  cancelHoverClear()
+  markBlockSelected(block)
+  positionBlockHandle(block)
+  selectionMode.value = selectedBlockMeta.value?.type ?? selectionMode.value
+  ensureSelectedTableToolbar(block)
+  return block
 }
 
 function onEditorShellPointerMove(event: PointerEvent) {
   const target = event.target as Element | null
-  if (target?.closest('.block-handle') || selectedBlock.value || selectionMode.value === 'text') return
-  const block = findSelectableBlock(target)
-  hoveredBlock.value = block
-  if (block) positionBlockHandle(block, event.currentTarget as HTMLElement)
-}
 
-function onEditorShellPointerLeave() {
-  if (!selectedBlock.value) hoveredBlock.value = null
-}
-
-function clearBlockSelection() {
-  selectedBlock.value?.classList.remove('lb-block-selected')
-  selectedBlock.value = null
-  if (selectionMode.value === 'code-block') selectionMode.value = 'none'
-}
-
-function toggleBlockSelection() {
-  const block = activeBlock.value
-  if (!block) return
-  if (selectedBlock.value === block) {
-    clearBlockSelection()
-    hideTableToolbar()
+  if (selectedBlockMeta.value) {
+    syncSelectedBlockFromDom()
     return
   }
 
+  if (target?.closest('.block-handle') || selectionMode.value === 'text') {
+    cancelHoverClear()
+    return
+  }
+
+  const block = findSelectableBlock(target)
+  if (block) {
+    cancelHoverClear()
+    hoveredBlock.value = block
+    positionBlockHandle(block)
+    return
+  }
+
+  scheduleHoverClear()
+}
+
+function onEditorShellPointerLeave(event: PointerEvent) {
+  const next = event.relatedTarget
+  if (next instanceof Element && next.closest('.block-handle')) {
+    cancelHoverClear()
+    return
+  }
+  if (!selectedBlockMeta.value) scheduleHoverClear()
+}
+
+function clearBlockSelection() {
+  cancelHoverClear()
+  cancelHandlePositionFrame()
+  markBlockSelected(null)
+  const wasTable = selectedBlockMeta.value?.type === 'table'
+  selectedBlock.value = null
+  selectedBlockMeta.value = null
+  if (wasTable && tableToolbarVisible.value) {
+    tableToolbarVisible.value = false
+    activeTableCell.value = null
+  }
+  if (selectionMode.value === 'code-block' || selectionMode.value === 'table') {
+    selectionMode.value = 'none'
+  }
+}
+
+function isEventOnSelectedBlock(target: EventTarget | null) {
+  const block = syncSelectedBlockFromDom()
+  if (!(target instanceof Node) || !block) return false
+  return block === target || block.contains(target)
+}
+
+function refreshSelectedBlockHandle() {
+  const block = syncSelectedBlockFromDom()
+  if (!block && selectedBlockMeta.value) {
+    cancelHandlePositionFrame()
+    handlePositionFrame = window.requestAnimationFrame(() => {
+      handlePositionFrame = null
+      syncSelectedBlockFromDom()
+    })
+  }
+}
+
+function selectBlock(block: HTMLElement) {
+  const meta = createSelectedBlockMeta(block)
+  if (!meta) return
+
   hideSelectionToolbar()
-  hideTableToolbar()
-  clearBlockSelection()
+  markBlockSelected(null)
   window.getSelection()?.removeAllRanges()
+  cancelHoverClear()
+
+  selectedBlockMeta.value = meta
   selectedBlock.value = block
   hoveredBlock.value = block
-  block.classList.add('lb-block-selected')
+  markBlockSelected(block)
+  positionBlockHandle(block)
+  selectionMode.value = meta.type
+}
 
+function toggleBlockSelection() {
+  const block =
+    (selectedBlockMeta.value ? syncSelectedBlockFromDom() : null) ??
+    activeBlock.value ??
+    (selectedBlockMeta.value ? resolveSelectedBlock() : null)
+  if (!block) return
+  const current = syncSelectedBlockFromDom()
+  if (current && (current === block || current.contains(block) || block.contains(current))) {
+    hideTableToolbar()
+    clearBlockSelection()
+    hoveredBlock.value = findSelectableBlock(block)
+    if (hoveredBlock.value) positionBlockHandle(hoveredBlock.value)
+    return
+  }
+
+  selectBlock(block)
   if (getSelectableBlockType(block) === 'table') {
     const firstCell = block.querySelector<HTMLElement>('th, td')
     if (firstCell) showTableToolbar(firstCell)
-    selectionMode.value = 'table'
   } else {
-    selectionMode.value = 'code-block'
+    hideTableToolbar()
   }
 }
 
@@ -491,7 +723,7 @@ function getBlockMarkdown(block: HTMLElement) {
 }
 
 async function copySelectedBlock() {
-  const block = selectedBlock.value
+  const block = syncSelectedBlockFromDom()
   if (!block) return
   const markdown = getBlockMarkdown(block)
   if (!markdown) return
@@ -500,7 +732,7 @@ async function copySelectedBlock() {
 }
 
 function deleteSelectedBlock() {
-  const block = selectedBlock.value
+  const block = syncSelectedBlockFromDom()
   if (!block || !vditor) return
   hideTableToolbar()
   clearBlockSelection()
@@ -512,7 +744,7 @@ function deleteSelectedBlock() {
 }
 
 function onBlockSelectionKeydown(event: KeyboardEvent) {
-  if (!selectedBlock.value) return
+  if (!selectedBlockMeta.value) return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -536,11 +768,19 @@ function onBlockSelectionKeydown(event: KeyboardEvent) {
 
 function onEditorClick(event: MouseEvent) {
   const target = event.target as Element | null
-  if (!target?.closest('.table-toolbar')) {
+  if (target?.closest('.table-toolbar, .block-handle')) return
+
+  if (selectedBlockMeta.value?.type === 'table' && isEventOnSelectedBlock(target)) {
+    const selected = syncSelectedBlockFromDom()
+    if (selected) ensureSelectedTableToolbar(selected)
+  } else if (!selectedBlockMeta.value && !target?.closest('table')) {
+    hideTableToolbar()
+  } else if (selectedBlockMeta.value?.type !== 'table' && !target?.closest('.table-toolbar')) {
     hideTableToolbar()
   }
-  const block = target?.closest('.vditor-ir__node[data-type="code-block"], .vditor-reset pre:not(.vditor-reset)')
-  if (!(block instanceof HTMLElement)) return
+
+  const block = findCodeBlock(target)
+  if (!block) return
   const rect = block.getBoundingClientRect()
   const inCopyZone = event.clientY - rect.top <= 30 && rect.right - event.clientX <= 64
   if (!inCopyZone) return
@@ -647,6 +887,7 @@ function onSelectionChange() {
   hoveredBlock.value = null
   selectionMode.value = 'text'
   textActionRange = range.cloneRange()
+  selectionToolbarRange = range.cloneRange()
   selectedTextForToolbar.value = selectedText
   updateSelectionFormatState(range)
   selectionToolbarPosition.value = clampFloatingToolbar(rect)
@@ -661,6 +902,7 @@ function hideSelectionToolbar() {
   selectionCanFormat.value = false
   selectionInsideTable.value = false
   textActionRange = null
+  selectionToolbarRange = null
   if (selectionMode.value === 'text') selectionMode.value = 'none'
 }
 
@@ -741,20 +983,28 @@ function showTableToolbar(cell: HTMLElement) {
   slashRange = null
   slashQuery.value = ''
   hideSelectionToolbar()
+  if (selectedBlockMeta.value?.type === 'table') {
+    const selected = selectedBlock.value
+    if (!selected || selected !== table) {
+      markBlockSelected(null)
+      selectedBlock.value = null
+      selectedBlockMeta.value = null
+    }
+  } else if (selectedBlockMeta.value) {
+    clearBlockSelection()
+  }
   selectionMode.value = 'table'
   activeTableCell.value = cell
-  const rect = table.getBoundingClientRect()
   tableToolbarVisible.value = true
-  tableToolbarPosition.value = {
-    left: Math.min(Math.max(rect.left, 12), Math.max(window.innerWidth - 520, 12)),
-    top: Math.max(rect.top - 44, 12),
-  }
+  positionTableToolbarForBlock(table)
 }
 
 function hideTableToolbar() {
   tableToolbarVisible.value = false
   activeTableCell.value = null
-  if (selectionMode.value === 'table') selectionMode.value = 'none'
+  if (selectionMode.value === 'table' && selectedBlockMeta.value?.type !== 'table') {
+    selectionMode.value = 'none'
+  }
 }
 
 function runTableAction(action: (cell: HTMLElement) => void) {
@@ -1446,34 +1696,6 @@ async function flushPendingSave(showValidation = false) {
   }
 }
 
-function openInsertMenu() {
-  updateSlashFromSelection()
-  slashRange = null
-  slashQuery.value = ''
-  slashVisible.value = true
-  selectedSlashIndex.value = 0
-  positionSlashMenu(null)
-}
-
-function chooseImage() {
-  imageInputEl.value?.click()
-}
-
-async function uploadSelectedImage(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || !vditor) return
-  try {
-    const res = await uploadImage(file)
-    vditor.insertValue(res.markdown || `![](${res.url})`)
-    pendingContent = vditor.getValue()
-    scheduleSave()
-  } catch {
-    ElMessage.error('图片上传失败')
-  }
-}
-
 async function applySlashCommand(command: SlashCommand) {
   if (!vditor || !detail.value) return
   clearSlashTrigger()
@@ -1513,6 +1735,31 @@ function clearSlashTrigger() {
   slashVisible.value = false
 }
 
+
+async function insertImageFromPicker() {
+  if (!vditor) return
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.hidden = true
+  document.body.appendChild(input)
+  const file = await new Promise<File | null>((resolve) => {
+    input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true })
+    input.addEventListener('cancel', () => resolve(null), { once: true })
+    input.click()
+  })
+  input.remove()
+  if (!file) return
+  try {
+    const res = await uploadImage(file)
+    vditor.insertValue(res.markdown || `![](${res.url})`)
+    pendingContent = vditor.getValue()
+    scheduleSave()
+  } catch {
+    ElMessage.error('图片上传失败')
+  }
+}
+
 async function createSubPage() {
   if (!detail.value) return
   await flushPendingSave(true)
@@ -1523,15 +1770,34 @@ function createFirstPage() {
   void workspace.createNote()
 }
 
+function formatMetaTime(value?: string | null) {
+  if (!value) return ''
+  return value.replace('T', ' ').slice(5, 16)
+}
+
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
-  if (!target?.closest('.block-handle, .table-toolbar')) {
-    clearBlockSelection()
+  if (selectedBlockMeta.value) {
+    const keepSelection =
+      Boolean(target?.closest('.block-handle, .table-toolbar')) ||
+      isEventOnSelectedBlock(target)
+    if (!keepSelection) {
+      hideTableToolbar()
+      clearBlockSelection()
+      hoveredBlock.value = null
+    } else if (selectedBlockMeta.value.type === 'table') {
+      const selected = syncSelectedBlockFromDom()
+      if (selected) ensureSelectedTableToolbar(selected)
+    }
   }
   if (!target?.closest('.selection-toolbar') && !editorEl.value?.contains(target)) {
     hideSelectionToolbar()
   }
-  if (!target?.closest('.table-toolbar') && !editorEl.value?.contains(target)) {
+  if (
+    !target?.closest('.table-toolbar') &&
+    !editorEl.value?.contains(target) &&
+    selectedBlockMeta.value?.type !== 'table'
+  ) {
     hideTableToolbar()
   }
   if (!slashVisible.value) return
@@ -1567,14 +1833,62 @@ watch(
   { immediate: true },
 )
 
+function refreshSelectionToolbarPosition() {
+  if (!selectionToolbarVisible.value || !selectionToolbarRange) return
+  if (!editorEl.value?.contains(selectionToolbarRange.commonAncestorContainer)) {
+    hideSelectionToolbar()
+    return
+  }
+  const rect = getRangeRect(selectionToolbarRange)
+  if (!rect) return
+  selectionToolbarPosition.value = clampFloatingToolbar(rect)
+}
+
+function onEditorViewportChange() {
+  if (selectedBlockMeta.value || selectedBlock.value) {
+    refreshSelectedBlockHandle()
+  }
+  if (tableToolbarVisible.value && activeTableCell.value) {
+    const table = activeTableCell.value.closest('table')
+    if (table instanceof HTMLElement && editorEl.value?.contains(table)) {
+      positionTableToolbarForBlock(table)
+    }
+  }
+  refreshSelectionToolbarPosition()
+}
+
+function onBlockHandlePointerEnter() {
+  cancelHoverClear()
+  if (selectedBlockMeta.value) {
+    syncSelectedBlockFromDom()
+    return
+  }
+  if (hoveredBlock.value) positionBlockHandle(hoveredBlock.value)
+}
+
+function onBlockHandlePointerLeave(event: PointerEvent) {
+  if (selectedBlockMeta.value) return
+  const next = event.relatedTarget
+  if (next instanceof Element && (findSelectableBlock(next) || next.closest('.editor-shell'))) {
+    return
+  }
+  scheduleHoverClear()
+}
+
 onMounted(() => {
   window.addEventListener('pointerdown', onDocumentPointerDown)
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('resize', onEditorViewportChange)
+  window.addEventListener('scroll', onEditorViewportChange, true)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDocumentPointerDown)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('resize', onEditorViewportChange)
+  window.removeEventListener('scroll', onEditorViewportChange, true)
+  cancelHoverClear()
+  cancelHandlePositionFrame()
   if (draftTimer) clearTimeout(draftTimer)
   if (draftIdleHandle != null && 'cancelIdleCallback' in window) {
     window.cancelIdleCallback(draftIdleHandle)
@@ -1601,40 +1915,43 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
             placeholder="未命名笔记"
             @blur="flushPendingSave(true)"
           />
+          <div class="editor-meta" aria-label="页面信息">
+            <span v-if="detail.updatedAt" class="editor-meta__time">更新于 {{ formatMetaTime(detail.updatedAt) }}</span>
+            <span
+              v-for="tag in (detail.tags || []).slice(0, 4)"
+              :key="tag.id"
+              class="editor-meta__tag"
+            >{{ tag.name }}</span>
+            <span v-if="(detail.tags || []).length > 4" class="editor-meta__more">+{{ detail.tags.length - 4 }}</span>
+          </div>
         </header>
 
-        <div
-          class="editor-shell"
-          @pointermove="onEditorShellPointerMove"
-          @pointerleave="onEditorShellPointerLeave"
-        >
+        <Teleport to="body">
           <button
-            v-if="blockHandleVisible"
+            v-show="blockHandleVisible"
             type="button"
             class="block-handle"
-            :class="{ 'block-handle--selected': Boolean(selectedBlock) }"
+            :class="{ 'block-handle--selected': Boolean(selectedBlockMeta || selectedBlock) }"
             :style="blockHandleStyle"
             :aria-label="blockHandleLabel"
-            :aria-pressed="Boolean(selectedBlock)"
+            :aria-pressed="Boolean(selectedBlockMeta || selectedBlock)"
             @mousedown.prevent.stop
             @pointerdown.stop
+            @pointerenter="onBlockHandlePointerEnter"
+            @pointerleave="onBlockHandlePointerLeave"
             @click="toggleBlockSelection"
           >
             <span class="block-handle__dots" aria-hidden="true">
               <i v-for="dot in 6" :key="dot" />
             </span>
           </button>
-          <div class="editor-tools" aria-label="编辑工具">
-            <button type="button" @click="openInsertMenu">
-              <el-icon><MagicStick /></el-icon>
-              插入
-            </button>
-            <button type="button" @click="chooseImage">
-              <el-icon><Picture /></el-icon>
-              图片
-            </button>
-            <input ref="imageInputEl" type="file" accept="image/*" hidden @change="uploadSelectedImage" />
-          </div>
+        </Teleport>
+
+        <div
+          class="editor-shell"
+          @pointermove="onEditorShellPointerMove"
+          @pointerleave="onEditorShellPointerLeave"
+        >
           <div ref="editorEl" class="vditor-host"></div>
 
           <Teleport to="body">
@@ -1663,9 +1980,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                   <kbd v-if="command.shortcut">{{ command.shortcut }}</kbd>
                 </button>
               </div>
-              <button type="button" class="slash-close" @mousedown.prevent @click="closeSlashMenu">
-                关闭菜单 <span>esc</span>
-              </button>
             </div>
 
             <div
@@ -1675,9 +1989,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               @mousedown.prevent
               @pointerdown.stop
             >
-              <button type="button" title="AI 改写" @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))">
+              <button type="button" title="AI 改写" aria-label="AI 改写" @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))">
                 <el-icon><ChatDotRound /></el-icon>
-                <span>AI 改写</span>
               </button>
               <span class="selection-toolbar__divider" />
               <button
@@ -1689,7 +2002,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="applySelectionAction((range) => toggleSelectionFormat('bold', range))"
               >
                 <strong>B</strong>
-                <span>加粗</span>
               </button>
               <button
                 type="button"
@@ -1700,7 +2012,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="applySelectionAction((range) => toggleSelectionFormat('italic', range))"
               >
                 <em>I</em>
-                <span>斜体</span>
               </button>
               <button
                 type="button"
@@ -1711,7 +2022,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="applySelectionAction((range) => toggleSelectionFormat('strike', range))"
               >
                 <span class="text-strike">S</span>
-                <span>删除线</span>
               </button>
               <button
                 type="button"
@@ -1722,7 +2032,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="applySelectionAction((range) => toggleSelectionFormat('inline-code', range))"
               >
                 <el-icon><Memo /></el-icon>
-                <span>代码</span>
               </button>
               <button
                 type="button"
@@ -1733,12 +2042,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="applySelectionAction((range) => toggleSelectionFormat('quote', range))"
               >
                 <el-icon><ArrowRight /></el-icon>
-                <span>引用</span>
               </button>
               <span class="selection-toolbar__divider" />
-              <button type="button" title="复制" @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))">
+              <button type="button" title="复制" aria-label="复制" @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))">
                 <el-icon><CopyDocument /></el-icon>
-                <span>复制</span>
               </button>
             </div>
 
@@ -1756,20 +2063,16 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="runTableAction((cell) => insertTableRow(cell, 'above'))"
               >
                 <el-icon><ArrowUp /></el-icon>
-                <span>上方行</span>
               </button>
-              <button type="button" title="下方插入行" @click="runTableAction((cell) => insertTableRow(cell, 'below'))">
+              <button type="button" title="下方插入行" aria-label="下方插入行" @click="runTableAction((cell) => insertTableRow(cell, 'below'))">
                 <el-icon><ArrowDown /></el-icon>
-                <span>下方行</span>
               </button>
               <span class="table-toolbar__divider" />
-              <button type="button" title="左侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'left'))">
+              <button type="button" title="左侧插入列" aria-label="左侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'left'))">
                 <el-icon><ArrowLeft /></el-icon>
-                <span>左侧列</span>
               </button>
-              <button type="button" title="右侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'right'))">
+              <button type="button" title="右侧插入列" aria-label="右侧插入列" @click="runTableAction((cell) => insertTableColumn(cell, 'right'))">
                 <el-icon><ArrowRight /></el-icon>
-                <span>右侧列</span>
               </button>
               <span class="table-toolbar__divider" />
               <button
@@ -1780,11 +2083,9 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                 @click="runTableAction(deleteTableRow)"
               >
                 <el-icon><Delete /></el-icon>
-                <span>删行</span>
               </button>
-              <button type="button" class="danger" title="删除列" @click="runTableAction(deleteTableColumn)">
+              <button type="button" class="danger" title="删除列" aria-label="删除列" @click="runTableAction(deleteTableColumn)">
                 <el-icon><Delete /></el-icon>
-                <span>删列</span>
               </button>
             </div>
           </Teleport>
@@ -1794,8 +2095,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
     <div v-else class="empty-state">
       <el-icon class="empty-state__icon"><MagicStick /></el-icon>
-      <h2>开始记录你的知识</h2>
-      <p>从左侧选择页面，或创建一篇新的笔记。</p>
+      <h2>开始记录</h2>
+      <p>从左侧选择页面，或新建一篇笔记。</p>
       <button type="button" @click="createFirstPage">新建页面</button>
     </div>
   </section>
@@ -1815,34 +2116,36 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 .empty-state {
   min-height: 100%;
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 24px;
   color: var(--lb-text-muted);
   text-align: center;
 }
 
 .empty-state__icon {
-  color: var(--lb-accent-strong);
-  font-size: 24px;
-}
-
-.empty-state h2 {
-  margin: 14px 0 0;
-  color: var(--lb-text-strong);
-  font-family: Georgia, 'Songti SC', serif;
+  color: var(--lb-text-faint);
   font-size: 22px;
 }
 
+.empty-state h2 {
+  margin: 12px 0 0;
+  color: var(--lb-text-strong);
+  font-size: 18px;
+  font-weight: 600;
+}
+
 .empty-state p {
-  margin: 7px 0 18px;
+  margin: 6px 0 16px;
   font-size: 13px;
 }
 
 .empty-state button {
-  min-height: 38px;
+  min-height: 34px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-md);
   background: var(--lb-text-strong);
   padding: 0 14px;
   color: #fff;
@@ -1850,13 +2153,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 }
 
 .document-body {
-  width: min(760px, 100%);
+  width: min(var(--lb-content-max-width), 100%);
   margin: 0 auto;
-  padding: 52px 32px 120px;
+  padding: 48px 48px 120px;
 }
 
 .editor-head {
-  padding-bottom: 14px;
+  padding-bottom: 8px;
 }
 
 .title-input {
@@ -1867,10 +2170,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   color: var(--lb-text-strong);
   font-size: 36px;
   font-weight: 650;
-  line-height: 1.12;
-  letter-spacing: 0;
-  box-shadow: inset 0 -1px 0 transparent;
-  transition: box-shadow var(--lb-motion-fast);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 .title-input::placeholder {
@@ -1882,77 +2183,58 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   box-shadow: inset 0 -1px 0 var(--lb-border-strong);
 }
 
-.editor-tools {
-  position: absolute;
-  top: -4px;
-  right: 0;
-  z-index: 12;
+.editor-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
-  min-height: 30px;
-  margin: 0;
-  opacity: 0;
-  transform: translateY(-3px);
-  pointer-events: none;
-  transition:
-    opacity var(--lb-motion-fast),
-    transform var(--lb-motion-fast);
+  min-height: 24px;
+  margin-top: 10px;
+  color: var(--lb-text-faint);
+  font-size: 12px;
 }
 
-.editor-shell:hover .editor-tools,
-.editor-shell:focus-within .editor-tools {
-  opacity: 1;
-  transform: translateY(0);
+.editor-meta__time {
+  margin-right: 4px;
 }
 
-.editor-tools button {
-  min-height: 28px;
+.editor-meta__tag,
+.editor-meta__more {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--lb-radius-sm);
-  background: color-mix(in srgb, var(--lb-surface) 92%, transparent);
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.editor-tools button:hover {
-  border-color: var(--lb-border);
+  min-height: 22px;
+  border-radius: 999px;
   background: var(--lb-surface-hover);
-  color: var(--lb-text-strong);
+  padding: 0 8px;
+  color: var(--lb-text-muted);
 }
 
 .editor-shell {
   position: relative;
-  min-height: 520px;
+  min-height: 480px;
   contain: layout;
 }
 
 .block-handle {
-  position: absolute;
-  z-index: 14;
-  width: 24px;
+  position: fixed;
+  z-index: 40;
+  width: 26px;
   height: 30px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: var(--lb-radius-sm);
-  background: transparent;
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow-handle);
   color: var(--lb-text-faint);
   cursor: pointer;
-  opacity: 0.66;
+  opacity: 0.84;
+  pointer-events: auto;
   transition:
     opacity var(--lb-motion-fast),
     background-color var(--lb-motion-fast),
     color var(--lb-motion-fast),
-    transform var(--lb-motion-fast);
-  animation: block-handle-in var(--lb-motion-fast);
+    box-shadow var(--lb-motion-fast);
 }
 
 .block-handle:hover,
@@ -1962,10 +2244,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
   opacity: 1;
-}
-
-.block-handle:active {
-  transform: scale(0.94);
+  box-shadow: var(--lb-shadow-handle-hover);
 }
 
 .block-handle__dots {
@@ -1982,81 +2261,57 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   background: currentColor;
 }
 
-@keyframes block-handle-in {
-  from {
-    opacity: 0;
-    transform: translateX(3px);
-  }
-}
-
 .vditor-host {
-  min-height: 520px;
-  height: calc(100vh - 390px);
+  min-height: 480px;
+  height: auto;
   contain: layout;
 }
 
 .slash-menu {
   position: fixed;
   z-index: var(--lb-z-popover);
-  width: min(360px, calc(100vw - 24px));
+  width: min(320px, calc(100vw - 24px));
   max-height: min(420px, calc(100vh - 24px));
   overflow-y: auto;
-  padding: 8px 8px 0;
+  padding: 6px;
   border: 1px solid var(--lb-border);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: slash-in var(--lb-motion-fast);
   contain: layout;
-  will-change: opacity, transform;
-}
-
-.slash-menu::after {
-  content: "";
-  position: sticky;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 18px;
-  display: block;
-  margin: 0 -8px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
 }
 
 .slash-menu__search {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  margin-bottom: 4px;
+  min-height: 30px;
+  margin-bottom: 2px;
   padding: 0 8px;
-  border: 1px solid var(--lb-border);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.8);
   color: var(--lb-text-muted);
   font-size: 12px;
 }
 
 .slash-group + .slash-group {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .slash-group__title {
-  padding: 7px 8px 4px;
+  padding: 6px 8px 2px;
   color: var(--lb-text-faint);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .slash-command {
   width: 100%;
-  min-height: 46px;
+  min-height: 38px;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
+  gap: 8px;
+  padding: 4px 6px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
@@ -2065,25 +2320,22 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   cursor: pointer;
 }
 
-.slash-command:hover {
-  background: var(--lb-surface-hover);
-}
-
+.slash-command:hover,
 .slash-command.selected {
   background: var(--lb-surface-active);
 }
 
 .slash-command__mark {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
-  background: #fbfbfa;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-panel-bg);
   color: var(--lb-text-strong);
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -2091,7 +2343,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .slash-command strong {
@@ -2104,130 +2356,75 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
 .slash-command small {
   color: var(--lb-text-muted);
-  font-size: 12px;
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.slash-command kbd,
-.slash-close span {
+.slash-command kbd {
   color: var(--lb-text-faint);
-  font-size: 12px;
+  font-size: 11px;
   font-family: inherit;
 }
 
-.slash-close {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  width: calc(100% + 16px);
-  min-height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 8px -8px 0;
-  padding: 0 14px;
-  border: 0;
-  border-top: 1px solid var(--lb-border);
-  background: rgba(255, 255, 255, 0.96);
-  color: var(--lb-text-muted);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.slash-close:hover {
-  color: var(--lb-text-strong);
-}
-
-.selection-toolbar {
+.selection-toolbar,
+.table-toolbar {
   position: fixed;
   z-index: var(--lb-z-popover);
-  width: 520px;
-  height: 38px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 8px;
-  background: #2f2f2c;
-  color: #f7f7f2;
-  box-shadow: 0 14px 34px rgba(15, 15, 15, 0.22);
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--lb-radius-lg);
   animation: slash-in var(--lb-motion-fast);
 }
 
-.selection-toolbar button {
+.selection-toolbar {
+  width: auto;
+  border: 1px solid var(--lb-inverse-border);
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
+  box-shadow: var(--lb-inverse-shadow);
+}
+
+.table-toolbar {
   min-width: 0;
+  border: 1px solid var(--lb-border);
+  background: var(--lb-surface);
+  color: var(--lb-text);
+  box-shadow: var(--lb-shadow-popover);
+}
+
+.selection-toolbar button,
+.table-toolbar button {
+  width: 30px;
   height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   color: inherit;
-  padding: 0 9px;
+  padding: 0;
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  white-space: nowrap;
 }
 
 .selection-toolbar button:hover:not(:disabled),
 .selection-toolbar button.active {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--lb-inverse-hover);
 }
 
 .selection-toolbar button.active {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-
-.selection-toolbar button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-.selection-toolbar__divider {
-  width: 1px;
-  height: 20px;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.table-toolbar {
-  position: fixed;
-  z-index: var(--lb-z-popover);
-  min-width: 520px;
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 8px;
-  background: var(--lb-surface);
-  color: var(--lb-text);
-  box-shadow: var(--lb-shadow-popover);
-  animation: slash-in var(--lb-motion-fast);
+  box-shadow: inset 0 0 0 1px var(--lb-inverse-border);
 }
 
 .table-toolbar button {
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
   color: var(--lb-text-muted);
-  padding: 0 9px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .table-toolbar button:hover:not(:disabled) {
@@ -2240,14 +2437,24 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   color: var(--lb-danger);
 }
 
+.selection-toolbar button:disabled,
 .table-toolbar button:disabled {
   opacity: 0.38;
   cursor: not-allowed;
 }
 
+.selection-toolbar__divider,
 .table-toolbar__divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
+  margin: 0 2px;
+}
+
+.selection-toolbar__divider {
+  background: var(--lb-inverse-divider);
+}
+
+.table-toolbar__divider {
   background: var(--lb-border);
 }
 
@@ -2255,25 +2462,9 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   text-decoration: line-through;
 }
 
-.empty-state {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--lb-text-muted);
-  text-align: center;
-}
-
-.empty-state h2 {
-  margin: 0 0 8px;
-  color: var(--lb-text-strong);
-  font-size: 20px;
-}
-
 :deep(.vditor) {
-  height: 100% !important;
+  height: auto !important;
+  min-height: 480px;
   border: none;
   background: transparent;
 }
@@ -2281,7 +2472,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 @keyframes slash-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(4px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -2300,7 +2491,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset) {
   color: var(--lb-text-strong);
   font-size: 16px;
-  line-height: 1.75;
+  line-height: 1.65;
+  padding: 0 !important;
 }
 
 :deep(.vditor-reset h1),
@@ -2308,21 +2500,38 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset h3) {
   color: var(--lb-text-strong);
   line-height: 1.28;
+  font-weight: 650;
+}
+
+:deep(.vditor-reset h1) {
+  margin: 1.4em 0 0.35em;
+  font-size: 30px;
 }
 
 :deep(.vditor-reset h2) {
-  margin: 30px 0 10px;
+  margin: 1.35em 0 0.3em;
   padding-bottom: 0;
   border-bottom: 0;
   font-size: 24px;
 }
 
+:deep(.vditor-reset h3) {
+  margin: 1.2em 0 0.25em;
+  font-size: 20px;
+}
+
+:deep(.vditor-reset p),
+:deep(.vditor-reset ul),
+:deep(.vditor-reset ol) {
+  margin: 0.15em 0;
+}
+
 :deep(.vditor-reset blockquote) {
-  margin: 18px 0;
-  padding: 8px 14px;
-  border-left: 3px solid rgba(15, 23, 42, 0.16);
+  margin: 14px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--lb-border-focus);
   border-radius: 0 var(--lb-radius-sm) var(--lb-radius-sm) 0;
-  background: #fbfbfa;
+  background: var(--lb-panel-bg);
   color: var(--lb-text-muted);
 }
 
@@ -2331,9 +2540,9 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   min-width: min(680px, 100%);
   max-width: 100%;
   position: relative;
-  margin: 18px 0;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 4px;
+  margin: 14px 0;
+  border: 1px solid var(--lb-border-medium);
+  border-radius: var(--lb-radius-sm);
   border-collapse: separate;
   border-spacing: 0;
   display: table;
@@ -2343,11 +2552,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset th),
 :deep(.vditor-reset td) {
   border: 0;
-  border-right: 1px solid rgba(15, 23, 42, 0.06);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  height: 38px;
+  border-right: 1px solid var(--lb-border-soft);
+  border-bottom: 1px solid var(--lb-border-soft);
+  height: 36px;
   min-width: 78px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   vertical-align: middle;
   white-space: normal;
   transition: background-color 0.12s ease;
@@ -2357,11 +2566,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset td:hover),
 :deep(.vditor-reset th:focus),
 :deep(.vditor-reset td:focus) {
-  background: #f7f7f5;
+  background: var(--lb-app-bg);
 }
 
 :deep(.vditor-reset table:focus-within) {
-  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.12);
+  box-shadow: 0 0 0 2px var(--lb-accent-ring);
 }
 
 :deep(.vditor-reset th:last-child),
@@ -2374,7 +2583,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 }
 
 :deep(.vditor-reset th) {
-  background: #f7f7f5;
+  background: var(--lb-app-bg);
   color: var(--lb-text-muted);
   font-weight: 600;
 }
@@ -2388,25 +2597,27 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-ir__node[data-type="code-block"]),
 :deep(.vditor-reset pre:not(.vditor-reset)) {
   position: relative;
-  margin: 18px 0;
+  margin: 14px 0;
   border: 0;
-  border-radius: 6px;
-  background: #f7f7f5;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-app-bg);
   overflow: hidden;
 }
 
 :deep(.vditor-reset table.lb-block-selected),
-:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected),
-:deep(.vditor-reset pre:not(.vditor-reset).lb-block-selected) {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-accent) 24%, transparent);
+:deep(.vditor-ir__node[data-type="code-block"].lb-block-selected) {
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 55%, transparent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lb-accent) 16%, transparent);
+  overflow: visible;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]) {
-  padding-top: 30px;
+  padding-top: 28px;
 }
 
 :deep(.vditor-reset pre:not(.vditor-reset)) {
-  padding: 30px 0 0;
+  padding: 28px 0 0;
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]::before),
@@ -2415,11 +2626,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   top: 0;
   left: 0;
   right: 0;
-  height: 30px;
+  height: 28px;
   display: flex;
   align-items: center;
   padding: 0 12px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.045);
+  border-bottom: 1px solid var(--lb-border-soft);
   color: var(--lb-text-muted);
   font-size: 12px;
 }
@@ -2438,13 +2649,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   left: 12px;
   z-index: 1;
   width: auto !important;
-  height: 30px !important;
+  height: 28px !important;
   display: inline-flex !important;
   align-items: center;
   overflow: visible !important;
   color: var(--lb-text-muted);
   font-size: 12px;
-  line-height: 30px;
+  line-height: 28px;
   text-transform: capitalize;
 }
 
@@ -2457,7 +2668,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   background: transparent;
   overflow: auto;
 }
-
 
 :deep(.vditor-ir__node[data-type="code-block"]:not(.vditor-ir__node--expand) .vditor-ir__marker--pre) {
   display: none;
@@ -2512,7 +2722,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   position: absolute;
   top: 0;
   right: 0;
-  height: 30px;
+  height: 28px;
   display: flex;
   align-items: center;
   padding: 0 12px;
@@ -2533,10 +2743,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset pre:not(.vditor-reset) code),
 :deep(.vditor-ir__node[data-type="code-block"] code) {
   display: block;
-  padding: 12px 14px 14px;
+  padding: 10px 12px 12px;
   background: transparent;
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.6;
   white-space: pre;
   tab-size: 2;
 }
@@ -2553,15 +2763,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 @media (max-width: 760px) {
   .document-body {
     width: 100%;
-    padding: 40px 20px 104px;
+    padding: 36px 20px 104px;
   }
 
   .title-input {
-    font-size: 32px;
+    font-size: 30px;
   }
 }
 </style>
-
-
-
-

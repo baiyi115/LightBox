@@ -1235,7 +1235,7 @@ function regenerate(messageIndex: number) {
   overflow: hidden;
   color: var(--lb-text-strong);
   font-size: 13px;
-  font-weight: 680;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1514,7 +1514,7 @@ function regenerate(messageIndex: number) {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 16px 14px 24px;
+  padding: 14px 12px 20px;
 }
 
 .older-messages {
@@ -1721,7 +1721,7 @@ function regenerate(messageIndex: number) {
 
 .tool-trace__header small {
   color: var(--lb-text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .tool-trace ol {
@@ -1784,7 +1784,7 @@ function regenerate(messageIndex: number) {
 .tool-step__heading small {
   flex: 0 0 auto;
   color: var(--lb-text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .tool-step--failed .tool-step__heading small {
@@ -1813,7 +1813,7 @@ function regenerate(messageIndex: number) {
 .tool-step__details > summary {
   width: max-content;
   color: var(--lb-text-muted);
-  font-size: 9px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1825,7 +1825,7 @@ function regenerate(messageIndex: number) {
   display: block;
   margin-bottom: 3px;
   color: var(--lb-text-muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 650;
 }
 
@@ -1838,7 +1838,7 @@ function regenerate(messageIndex: number) {
   padding: 7px 8px;
   color: var(--lb-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1902,7 +1902,7 @@ function regenerate(messageIndex: number) {
   border: 1px solid var(--lb-border);
   border-radius: 4px;
   color: var(--lb-accent-strong);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1956,7 +1956,7 @@ function regenerate(messageIndex: number) {
 
 .action-card__eyebrow {
   color: var(--lb-yellow-text);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.08em;
 }
@@ -2101,7 +2101,7 @@ function regenerate(messageIndex: number) {
   background: transparent;
   padding: 6px 2px 5px;
   color: var(--lb-text-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .context-chip strong {

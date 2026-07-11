@@ -272,8 +272,8 @@ function summarizeCodeBlock(code: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--lb-border-light);
 }
 
@@ -287,7 +287,7 @@ function summarizeCodeBlock(code: string) {
 
 .panel-header h2 {
   color: var(--lb-text-strong);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -311,7 +311,7 @@ function summarizeCodeBlock(code: string) {
   justify-content: center;
   gap: 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
@@ -402,7 +402,7 @@ function summarizeCodeBlock(code: string) {
 .revision-item.active {
   background: var(--lb-surface-hover);
   border-color: transparent;
-  border-radius: 12px;
+  border-radius: var(--lb-radius-lg);
   box-shadow: none;
 }
 
@@ -533,7 +533,7 @@ function summarizeCodeBlock(code: string) {
   margin: 0 6px 10px;
   padding: 10px;
   border: 1px solid var(--lb-border-light);
-  border-radius: 10px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
 }
 
