@@ -59,7 +59,7 @@ const emit = defineEmits<{
 
 type SaveStatus = 'saved' | 'saving' | 'dirty' | 'error'
 type SelectionFormatCommand = 'bold' | 'italic' | 'strike' | 'inline-code' | 'quote'
-type EditorSelectionMode = 'none' | 'text' | 'table' | 'code-block'
+type EditorSelectionMode = 'none' | 'text' | 'table' | 'code-block' | 'paragraph'
 
 const emptySelectionFormats = (): Record<SelectionFormatCommand, boolean> => ({
   bold: false,
@@ -107,7 +107,7 @@ const activeTableCell = ref<HTMLElement | null>(null)
 const selectionMode = ref<EditorSelectionMode>('none')
 const hoveredBlock = ref<HTMLElement | null>(null)
 const selectedBlock = ref<HTMLElement | null>(null)
-type SelectableBlockType = 'table' | 'code-block'
+type SelectableBlockType = 'table' | 'code-block' | 'paragraph'
 type SelectedBlockMeta = {
   type: SelectableBlockType
   index: number
@@ -330,8 +330,11 @@ const activeSelectableType = computed<SelectableBlockType | null>(() => {
 const blockHandleVisible = computed(
   () => Boolean(selectedBlockMeta.value || activeBlock.value) && selectionMode.value !== 'text',
 )
-const blockHandleLabel = computed(() =>
-  activeSelectableType.value === 'table' ? '选择整个表格区块' : '选择整个代码区块')
+const blockHandleLabel = computed(() => {
+  if (activeSelectableType.value === 'table') return '选择整个表格区块'
+  if (activeSelectableType.value === 'code-block') return '选择整个代码区块'
+  return '选择整个段落'
+})
 
 const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
   const groups = new Map<string, SlashCommand[]>()
@@ -463,20 +466,48 @@ function getSelectableBlockType(block: HTMLElement | null): SelectableBlockType 
   if (block.matches?.(CODE_BLOCK_SELECTOR) || block.getAttribute('data-type') === 'code-block') {
     return 'code-block'
   }
+  if (block.matches?.('[data-block="0"]') || block.getAttribute('data-block') === '0') {
+    // Treat ordinary IR paragraphs / headings as paragraph blocks for handles.
+    if (block.closest(CODE_BLOCK_SELECTOR) || block.closest('table')) return null
+    return 'paragraph'
+  }
   return null
 }
 
 function listSelectableBlocks(type?: SelectableBlockType | null) {
   if (!editorEl.value) return [] as HTMLElement[]
-  const blocks = Array.from(editorEl.value.querySelectorAll(SELECTABLE_BLOCK_SELECTOR)).filter(
+  const special = Array.from(editorEl.value.querySelectorAll(SELECTABLE_BLOCK_SELECTOR)).filter(
     (el): el is HTMLElement => el instanceof HTMLElement,
   )
-  return type ? blocks.filter((block) => getSelectableBlockType(block) === type) : blocks
+  const paragraphs = Array.from(editorEl.value.querySelectorAll('[data-block="0"]')).filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement &&
+      !el.closest(CODE_BLOCK_SELECTOR) &&
+      !el.closest('table') &&
+      getSelectableBlockType(el) === 'paragraph',
+  )
+  const blocks = type === 'paragraph'
+    ? paragraphs
+    : type
+      ? special.filter((block) => getSelectableBlockType(block) === type)
+      : [...special, ...paragraphs]
+  return blocks
 }
 
 function findSelectableBlock(target: Element | null) {
-  const block = target?.closest(SELECTABLE_BLOCK_SELECTOR)
-  return block instanceof HTMLElement && editorEl.value?.contains(block) ? block : null
+  const special = target?.closest(SELECTABLE_BLOCK_SELECTOR)
+  if (special instanceof HTMLElement && editorEl.value?.contains(special)) return special
+  const paragraph = target?.closest('[data-block="0"]')
+  if (
+    paragraph instanceof HTMLElement &&
+    editorEl.value?.contains(paragraph) &&
+    !paragraph.closest(CODE_BLOCK_SELECTOR) &&
+    !paragraph.closest('table') &&
+    getSelectableBlockType(paragraph) === 'paragraph'
+  ) {
+    return paragraph
+  }
+  return null
 }
 
 function findCodeBlock(target: Element | null) {
@@ -500,6 +531,9 @@ function getBlockSignature(block: HTMLElement) {
   }
   if (type === 'table') {
     return normalizeBlockSignature(`table:${block.textContent || ''}`)
+  }
+  if (type === 'paragraph') {
+    return normalizeBlockSignature(`p:${block.tagName}:${block.textContent || ''}`)
   }
   return normalizeBlockSignature(block.textContent || '')
 }
@@ -638,14 +672,22 @@ function onEditorShellPointerMove(event: PointerEvent) {
     cancelHoverClear()
     hoveredBlock.value = block
     positionBlockHandle(block)
-    clearParagraphHover()
+    if (getSelectableBlockType(block) === 'paragraph') {
+      hoveredParagraph.value = block
+      positionBlockPlus(block)
+      blockPlusVisible.value = true
+    } else {
+      clearParagraphHover()
+    }
     return
   }
 
   const paragraph = findParagraphBlock(target)
   if (paragraph) {
     cancelHoverClear()
-    hoveredBlock.value = null
+    // Paragraphs get both the 6-dot handle and the insert-plus affordance.
+    hoveredBlock.value = paragraph
+    positionBlockHandle(paragraph)
     hoveredParagraph.value = paragraph
     positionBlockPlus(paragraph)
     blockPlusVisible.value = true
@@ -677,7 +719,11 @@ function clearBlockSelection() {
     tableToolbarVisible.value = false
     activeTableCell.value = null
   }
-  if (selectionMode.value === 'code-block' || selectionMode.value === 'table') {
+  if (
+    selectionMode.value === 'code-block' ||
+    selectionMode.value === 'table' ||
+    selectionMode.value === 'paragraph'
+  ) {
     selectionMode.value = 'none'
   }
 }
@@ -1851,8 +1897,9 @@ function isVisuallyEmptyParagraph(block: HTMLElement) {
 
 function positionBlockPlus(block: HTMLElement) {
   const rect = block.getBoundingClientRect()
+  // Sit to the left of the 6-dot handle (handle uses left-30).
   blockPlusPosition.value = {
-    left: Math.max(8, rect.left - 30),
+    left: Math.max(8, rect.left - 54),
     top: Math.max(8, rect.top + Math.max(0, (Math.min(rect.height, 28) - 24) / 2)),
   }
 }
@@ -2136,7 +2183,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
         <Teleport to="body">
           <button
-            v-show="blockPlusVisible && !blockHandleVisible"
+            v-show="blockPlusVisible"
             type="button"
             class="block-plus"
             :style="blockPlusStyle"

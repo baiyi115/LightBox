@@ -604,7 +604,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-text);
   text-align: left;
@@ -764,7 +764,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   display: inline-flex;
   align-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-text-strong);
   padding: 0;

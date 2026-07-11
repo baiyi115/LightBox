@@ -1311,7 +1311,7 @@ function regenerate(messageIndex: number) {
   display: grid;
   gap: 2px;
   border: 1px solid var(--lb-border);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   padding: 5px;
   box-shadow: var(--lb-shadow-popover);
@@ -1363,7 +1363,7 @@ function regenerate(messageIndex: number) {
 
 .history-drawer header small {
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .history-list {
@@ -1378,7 +1378,7 @@ function regenerate(messageIndex: number) {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   padding: 0 8px 0 0;
 }
@@ -1424,7 +1424,7 @@ function regenerate(messageIndex: number) {
 
 .history-item__main small {
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .history-item__delete {
@@ -1620,7 +1620,7 @@ function regenerate(messageIndex: number) {
 
 .user-message {
   margin-left: 22px;
-  border-radius: 8px 8px 4px 8px;
+  border-radius: var(--lb-radius-lg) var(--lb-radius-lg) var(--lb-radius-sm) var(--lb-radius-lg);
   background: var(--lb-surface-hover);
   padding: 10px 12px;
   color: var(--lb-text-strong);
@@ -1673,7 +1673,7 @@ function regenerate(messageIndex: number) {
   gap: 8px;
   margin-top: 8px;
   border: 1px solid color-mix(in srgb, var(--lb-danger) 22%, var(--lb-border));
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-danger-soft);
   padding: 8px 10px;
   color: var(--lb-danger);
@@ -1801,7 +1801,7 @@ function regenerate(messageIndex: number) {
   margin: 2px 0 0;
   overflow: hidden;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1861,7 +1861,7 @@ function regenerate(messageIndex: number) {
 .message-sources header strong,
 .message-sources header small {
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1871,7 +1871,7 @@ function regenerate(messageIndex: number) {
   align-items: flex-start;
   gap: 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   padding: 7px 6px;
   text-align: left;
@@ -1891,7 +1891,7 @@ function regenerate(messageIndex: number) {
   justify-content: center;
   margin-top: 3px;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1924,7 +1924,7 @@ function regenerate(messageIndex: number) {
   display: -webkit-box;
   overflow: hidden;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.45;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1936,7 +1936,7 @@ function regenerate(messageIndex: number) {
 
 .action-card {
   border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 22%, var(--lb-border));
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-yellow-bg);
   padding: 12px;
 }
@@ -1979,14 +1979,14 @@ function regenerate(messageIndex: number) {
   border-left: 2px solid color-mix(in srgb, var(--lb-yellow-text) 35%, transparent);
   padding-left: 8px;
   color: var(--lb-text);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
 .action-card__error {
   margin: 8px 0 0;
   color: var(--lb-danger);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -2039,7 +2039,7 @@ function regenerate(messageIndex: number) {
   background: transparent;
   padding: 0 7px;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -2062,7 +2062,7 @@ function regenerate(messageIndex: number) {
   gap: 8px;
   margin: 0 12px 8px;
   border: 1px solid var(--lb-danger-soft);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-danger-soft);
   padding-left: 10px;
   color: var(--lb-danger);
@@ -2078,7 +2078,7 @@ function regenerate(messageIndex: number) {
 
 .composer-surface {
   border: 1px solid var(--lb-border-strong);
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   transition:
     border-color var(--lb-motion-fast),
@@ -2143,7 +2143,7 @@ function regenerate(messageIndex: number) {
   background: transparent;
   padding: 6px 0 5px;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 

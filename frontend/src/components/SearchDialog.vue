@@ -169,6 +169,9 @@ function escapeHtml(value: string) {
           <input
             ref="inputRef"
             v-model="keyword"
+            name="search-notes"
+            type="search"
+            autocomplete="off"
             aria-label="搜索笔记"
             placeholder="搜索页面、段落和关键词…"
             @keyup.enter="runSearch()"

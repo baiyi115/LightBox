@@ -115,7 +115,7 @@ function purge(note: NoteSummary) {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;

@@ -164,6 +164,9 @@ async function cleanUnusedTags() {
         <div class="tag-create">
           <input
             v-model="newTagName"
+            name="new-tag-name"
+            autocomplete="off"
+            aria-label="新标签名称"
             placeholder="新标签名称"
             :disabled="busy"
             @keyup.enter="createNewTag"
@@ -198,6 +201,8 @@ async function cleanUnusedTags() {
             <label class="check-box">
               <input
                 type="checkbox"
+                :name="`tag-select-${tag.id}`"
+                :aria-label="`选择标签 ${tag.name}`"
                 :checked="selectedIds.has(tag.id)"
                 @change="toggleTag(tag.id)"
               />
@@ -205,8 +210,8 @@ async function cleanUnusedTags() {
             </label>
 
             <template v-if="editingId === tag.id">
-              <input v-model="draftName" class="tag-name-input" @keyup.enter="saveEdit(tag)" />
-              <input v-model="draftColor" class="tag-color-input" type="color" />
+              <input v-model="draftName" class="tag-name-input" name="tag-name" autocomplete="off" aria-label="标签名称" @keyup.enter="saveEdit(tag)" />
+              <input v-model="draftColor" class="tag-color-input" type="color" name="tag-color" aria-label="标签颜色" />
               <button type="button" class="icon-action" :disabled="busy" aria-label="保存标签" @click="saveEdit(tag)">
                 <el-icon><Check /></el-icon>
               </button>

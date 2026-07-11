@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
   <aside ref="sidebarEl" class="workspace-sidebar">
     <div class="sidebar-top">
       <div class="sidebar-identity-row">
-        <button type="button" class="brand-mark" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
+        <button type="button" class="brand-mark" aria-label="账户菜单" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
           <span class="brand-mark__logo">{{ userInitial }}</span>
           <span>
             <strong>LightBox</strong>
@@ -322,6 +322,7 @@ onBeforeUnmount(() => {
         type="button"
         class="nav-row nav-row--dense sidebar-trash"
         :class="{ 'nav-row--active': activeSurface === 'trash' }"
+        aria-label="回收站"
         @click="openTrash"
       >
         <el-icon><Delete /></el-icon>

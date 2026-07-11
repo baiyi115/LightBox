@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, MoreFilled, Plus } from '@element-plus/icons-vue'
 import type { NoteTreeNode } from '@/types/api'
 import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
@@ -79,12 +79,14 @@ function onRowKeydown(event: KeyboardEvent) {
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
       <span class="page-row__icon" aria-hidden="true">
         <span v-if="pageEmoji" class="page-row__emoji">{{ pageEmoji }}</span>
-        <el-icon v-else><Document /></el-icon>
+        <span v-else class="page-row__mark">□</span>
       </span>
       <input
         v-if="editing"
         v-focus
         class="page-row__rename"
+        name="page-title"
+        autocomplete="off"
         :value="renameDraft"
         aria-label="页面标题"
         @click.stop

@@ -41,12 +41,36 @@ const emit = defineEmits<{
 }>()
 
 const workspace = useWorkspaceStore()
-const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
+const { activeNote, activeShare, shareLoading, noteTree } = storeToRefs(workspace)
 const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 
 const title = computed(() => displayNoteTitle(activeNote.value?.title))
 const pageEmoji = computed(() => splitNoteTitle(activeNote.value?.title).emoji)
+
+type PathCrumb = { id: number | null; label: string }
+const parentCrumb = computed<PathCrumb | null>(() => {
+  const note = activeNote.value
+  if (!note?.parentId) return null
+  const walk = (nodes: typeof noteTree.value, id: number): string | null => {
+    for (const n of nodes) {
+      if (n.id === id) return displayNoteTitle(n.title)
+      if (n.children?.length) {
+        const hit = walk(n.children, id)
+        if (hit != null) return hit
+      }
+    }
+    return null
+  }
+  const label = walk(noteTree.value, note.parentId) || '父页面'
+  return { id: note.parentId, label }
+})
+
+function openParentPage() {
+  const id = parentCrumb.value?.id
+  if (id == null) return
+  runAsyncAction(() => workspace.selectNote(id), '页面打开失败')
+}
 const saveLabel = computed(() => {
   if (!activeNote.value) return ''
   switch (props.saveStatus) {
@@ -100,6 +124,10 @@ function copyShareLink() {
       <button type="button" class="toolbar-icon toolbar-list-button" aria-label="打开笔记列表" @click="emit('notes')">
         <el-icon><List /></el-icon>
       </button>
+      <nav v-if="parentCrumb" class="toolbar-path" aria-label="页面路径">
+        <button type="button" class="toolbar-path__crumb" @click="openParentPage">{{ parentCrumb.label }}</button>
+        <span class="toolbar-path__sep" aria-hidden="true">/</span>
+      </nav>
       <div class="toolbar-title" :title="title">
         <span v-if="pageEmoji" class="toolbar-title__emoji" aria-hidden="true">{{ pageEmoji }}</span>
         <span class="toolbar-title__text">{{ title }}</span>
@@ -109,6 +137,7 @@ function copyShareLink() {
         type="button"
         class="share-status toolbar-share-status"
         :class="{ 'share-status--public': publicShareUrl }"
+        aria-label="已公开分享，打开分享设置"
         @click="emit('share')"
       >
         已公开分享
@@ -125,7 +154,8 @@ function copyShareLink() {
       >{{ saveLabel }}</button>
       <button
         type="button"
-        class="toolbar-button toolbar-share-button"
+        class="toolbar-button toolbar-share-button toolbar-button--ghost"
+        aria-label="分享"
         :disabled="!activeNote || shareLoading"
         @click="emit('share')"
       >
@@ -375,6 +405,54 @@ function copyShareLink() {
   .toolbar-button span {
     display: none;
   }
+}
+
+.toolbar-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: min(28vw, 220px);
+  color: var(--lb-text-faint);
+  font-size: 12px;
+}
+
+.toolbar-path__crumb {
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  padding: 2px 4px;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toolbar-path__crumb:hover,
+.toolbar-path__crumb:focus-visible {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.toolbar-path__sep {
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.toolbar-button--ghost {
+  color: var(--lb-text-faint);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.toolbar-button--ghost:hover,
+.toolbar-button--ghost:focus-visible {
+  color: var(--lb-text-strong);
+  background: var(--lb-surface-hover);
 }
 </style>
 
