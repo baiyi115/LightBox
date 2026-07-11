@@ -29,6 +29,7 @@ import {
   type AgentMessageRecord,
 } from '@/api/agent'
 import { confirmAction } from '@/composables/useConfirm'
+import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { copyText } from '@/utils/clipboard'
 import { isHttpStatus } from '@/api/http'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
@@ -98,6 +99,8 @@ const actionErrors = ref<Record<string, string>>({})
 const renaming = ref(false)
 const renameSaving = ref(false)
 const renameCancelled = ref(false)
+const moreMenuRef = ref<HTMLDetailsElement | null>(null)
+const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 const expandedSources = ref<Set<string>>(new Set())
 const includeCurrentNote = ref(true)
 const renameValue = ref('')
@@ -854,20 +857,20 @@ function regenerate(messageIndex: number) {
         <button type="button" title="新对话" aria-label="新对话" @click="createConversation">
           <el-icon><Plus /></el-icon>
         </button>
-        <details class="agent-more-menu">
+        <details ref="moreMenuRef" class="agent-more-menu">
           <summary title="更多" aria-label="更多对话操作"><el-icon><MoreFilled /></el-icon></summary>
           <div>
-            <button type="button" :disabled="!currentConversation" @click="startRename">
+            <button type="button" :disabled="!currentConversation" @click="closeMoreMenu(); startRename()">
               <el-icon><EditPen /></el-icon>重命名
             </button>
-            <button type="button" @click="emit('toggle-fullscreen')">
+            <button type="button" @click="closeMoreMenu(); emit('toggle-fullscreen')">
               <el-icon><FullScreen /></el-icon>切换全屏
             </button>
             <button
               type="button"
               class="danger"
               :disabled="!currentConversation"
-              @click="currentConversation && removeConversation(currentConversation)"
+              @click="closeMoreMenu(); currentConversation && removeConversation(currentConversation)"
             >
               <el-icon><Delete /></el-icon>删除对话
             </button>

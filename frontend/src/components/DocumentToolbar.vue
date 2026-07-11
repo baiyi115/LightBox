@@ -1,5 +1,6 @@
 ﻿<script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { storeToRefs } from 'pinia'
 import {
   Clock,
@@ -41,6 +42,7 @@ const emit = defineEmits<{
 const workspace = useWorkspaceStore()
 const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
 const moreMenuRef = ref<HTMLDetailsElement | null>(null)
+const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 
 const title = computed(() => activeNote.value?.title || '未命名笔记')
 const updatedAt = computed(() => formatTime(activeNote.value?.updatedAt))
@@ -80,9 +82,6 @@ function formatTime(value?: string | null) {
   return value ? value.replace('T', ' ').slice(5, 16) : '尚未编辑'
 }
 
-function closeMoreMenu() {
-  if (moreMenuRef.value) moreMenuRef.value.open = false
-}
 </script>
 
 <template>
@@ -376,3 +375,4 @@ function closeMoreMenu() {
   }
 }
 </style>
+
