@@ -27,6 +27,7 @@ import com.natsu.lightbox.vo.TagResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 class AgentServiceTest {
 
@@ -76,7 +78,7 @@ class AgentServiceTest {
 
     @Test
     void shouldPersistConversationTurnAndKeepLegacySessionCompatibility() {
-        when(aiClient.chatWithTools(any(), any())).thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         List<AgentEvent> events = new ArrayList<>();
 
         agentService.execute(7L, "continue", "session-1", events::add);
@@ -90,9 +92,9 @@ class AgentServiceTest {
 
     @Test
     void getNoteContentShouldUseNoteDetailInsteadOfSearchIndex() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("get_note_content", "{\"note_id\":100}"))
-            .thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Source")
@@ -114,7 +116,7 @@ class AgentServiceTest {
         CountDownLatch enteredModel = new CountDownLatch(1);
         CountDownLatch releaseModel = new CountDownLatch(1);
         AtomicReference<Throwable> backgroundFailure = new AtomicReference<>();
-        when(aiClient.chatWithTools(any(), any())).thenAnswer(invocation -> {
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> {
             enteredModel.countDown();
             if (!releaseModel.await(5, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("test timed out");
@@ -143,9 +145,9 @@ class AgentServiceTest {
 
     @Test
     void executeShouldSendCompletedToolResultToNextChatRound() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("get_note_content", "{\"note_id\":100}"))
-            .thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Source")
@@ -157,7 +159,7 @@ class AgentServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient, org.mockito.Mockito.times(2)).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient, org.mockito.Mockito.times(2)).chatStream(messagesCaptor.capture(), any(), any());
         List<AgentMessage> secondRoundMessages = messagesCaptor.getAllValues().get(1);
         AgentMessage toolMessage = secondRoundMessages.stream()
             .filter(message -> "tool".equals(message.getRole()))
@@ -170,9 +172,9 @@ class AgentServiceTest {
     @Test
     void executeShouldLimitToolResultBeforeNextChatRound() throws Exception {
         aiProperties.getContext().setMaxToolResultTokens(128);
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("get_note_content", "{\"note_id\":100}"))
-            .thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Large note")
@@ -184,7 +186,7 @@ class AgentServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient, times(2)).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient, times(2)).chatStream(messagesCaptor.capture(), any(), any());
         AgentMessage toolMessage = messagesCaptor.getAllValues().get(1).stream()
             .filter(message -> "tool".equals(message.getRole()))
             .findFirst()
@@ -195,9 +197,9 @@ class AgentServiceTest {
 
     @Test
     void listFoldersShouldReturnUserFolderIdsAndPaths() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("list_folders", "{}"))
-            .thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("list_folders", "{}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         FolderTreeNodeResponse child = FolderTreeNodeResponse.builder()
             .id(11L)
             .name("Spring")
@@ -217,15 +219,16 @@ class AgentServiceTest {
             && event.data().contains("[10] Java 学习")
             && event.data().contains("[11] Java 学习 / Spring"));
         verify(folderService).getFolderTree();
-        verify(aiClient, org.mockito.Mockito.times(2)).chatWithTools(any(),
-            org.mockito.ArgumentMatchers.argThat(tools -> tools.toString().contains("list_folders")));
+        verify(aiClient, org.mockito.Mockito.times(2)).chatStream(any(),
+            org.mockito.ArgumentMatchers.argThat(tools -> tools != null && tools.toString().contains("list_folders")),
+            any());
     }
 
     @Test
     void searchNotesShouldExposeReferencesAndTopNoteContent() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("search_notes", "{\"query\":\"roadmap\"}"))
-            .thenReturn("The deployment plan is documented in [100].");
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "The deployment plan is documented in [100]."));
         when(noteSearchService.searchNotes("roadmap", 1L)).thenReturn(List.of(
             new AiSearchReference(100L, "Roadmap", "Deployment excerpt")));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
@@ -248,14 +251,14 @@ class AgentServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient, org.mockito.Mockito.times(2)).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient, org.mockito.Mockito.times(2)).chatStream(messagesCaptor.capture(), any(), any());
         assertThat(messagesCaptor.getAllValues().get(0).get(0).getRole()).isEqualTo("system");
         assertThat(messagesCaptor.getAllValues().get(0).get(0).getContent()).contains("exact ID");
     }
 
     @Test
     void executeShouldIncludeCurrentNoteContextForThisTurn() {
-        when(aiClient.chatWithTools(any(), any())).thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Project Plan")
@@ -267,7 +270,7 @@ class AgentServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient).chatStream(messagesCaptor.capture(), any(), any());
         assertThat(messagesCaptor.getValue()).extracting(AgentMessage::getContent)
             .anyMatch(content -> content != null
                 && content.contains("Current note context")
@@ -277,9 +280,10 @@ class AgentServiceTest {
 
     @Test
     void updateNoteShouldCreatePendingActionWithoutWritingNote() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("update_note", "{\"note_id\":100,\"content\":\"new body\"}"))
-            .thenReturn("done");
+        long startedAt = System.currentTimeMillis();
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("update_note", "{\"note_id\":100,\"content\":\"new body\"}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         List<AgentEvent> events = new ArrayList<>();
 
         agentService.execute(1L, "update note", null, events::add);
@@ -287,13 +291,50 @@ class AgentServiceTest {
         assertThat(events).anyMatch(event -> "action_request".equals(event.type())
             && "update_note".equals(event.name())
             && event.data().contains("new body"));
+        assertThat(events).anyMatch(event -> "tool_call".equals(event.type())
+            && "call-1".equals(event.id()));
+        assertThat(events).anyMatch(event -> "tool_result".equals(event.type())
+            && "call-1".equals(event.id()));
+        AgentEvent actionEvent = events.stream()
+            .filter(event -> "action_request".equals(event.type()))
+            .findFirst()
+            .orElseThrow();
+        var actionJson = objectMapper.readTree(actionEvent.data());
+        assertThat(actionJson.path("toolCallId").asText()).isEqualTo("call-1");
+        assertThat(actionJson.path("expiresAt").asLong()).isGreaterThan(startedAt);
         verify(noteService, never()).updateNote(any(), any());
         verify(valueOperations).set(eq("agent:action:1:" + actionIdFrom(events)), any(String.class), any(Duration.class));
     }
 
     @Test
+    void writeToolsShouldRequireAConfirmationCardInsteadOfProseConfirmation() {
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
+
+        agentService.execute(1L, "update my note", null, event -> {});
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Map<String, Object>>> toolsCaptor = ArgumentCaptor.forClass(List.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(aiClient).chatStream(messagesCaptor.capture(), toolsCaptor.capture(), any());
+        String systemPrompt = messagesCaptor.getValue().get(0).getContent();
+        assertThat(systemPrompt)
+            .contains("MUST call create_note or update_note")
+            .contains("Do not ask for confirmation only in prose");
+
+        Map<String, Object> updateTool = toolsCaptor.getValue().stream()
+            .map(tool -> (Map<String, Object>) tool.get("function"))
+            .filter(function -> "update_note".equals(function.get("name")))
+            .findFirst()
+            .orElseThrow();
+        assertThat(updateTool.get("description").toString())
+            .contains("does not modify")
+            .contains("confirmation card");
+    }
+
+    @Test
     void executeShouldDropOldHistoryWhenFullRequestBudgetIsExceeded() {
-        when(aiClient.chatWithTools(any(), any())).thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         when(conversationService.loadModelContext(any(), any())).thenReturn(List.of(
             AgentMessage.user("oldest-" + "旧".repeat(5000)),
             AgentMessage.assistant("recent-" + "新".repeat(5000)),
@@ -303,7 +344,7 @@ class AgentServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient).chatStream(messagesCaptor.capture(), any(), any());
         assertThat(messagesCaptor.getValue()).extracting(AgentMessage::getContent)
             .noneMatch(content -> content != null && content.startsWith("oldest-"))
             .anyMatch(content -> "current question".equals(content));
@@ -311,14 +352,14 @@ class AgentServiceTest {
 
     @Test
     void executeShouldCompactOversizedCurrentQuestionBeforeCallingModel() {
-        when(aiClient.chatWithTools(any(), any())).thenReturn("done");
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
         String oversizedQuery = "问题".repeat(6000);
 
         agentService.execute(1L, oversizedQuery, null, event -> {});
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(aiClient).chatWithTools(messagesCaptor.capture(), any());
+        verify(aiClient).chatStream(messagesCaptor.capture(), any(), any());
         AgentMessage sentQuestion = messagesCaptor.getValue().stream()
             .filter(message -> "user".equals(message.getRole()))
             .reduce((first, second) -> second)
@@ -329,8 +370,8 @@ class AgentServiceTest {
 
     @Test
     void executeShouldEmitErrorAfterMaximumToolCallRounds() throws Exception {
-        when(aiClient.chatWithTools(any(), any()))
-            .thenReturn(toolCall("search_notes", "{\"query\":\"roadmap\"}"));
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")));
         when(noteSearchService.searchNotes("roadmap", 1L)).thenReturn(List.of());
         List<AgentEvent> events = new ArrayList<>();
 
@@ -340,7 +381,7 @@ class AgentServiceTest {
             && event.data().contains("maximum tool-call rounds"));
         verify(conversationService).failAssistant(eq(102L),
             org.mockito.ArgumentMatchers.contains("maximum tool-call rounds"), any(String.class));
-        verify(aiClient, org.mockito.Mockito.times(5)).chatWithTools(any(), any());
+        verify(aiClient, org.mockito.Mockito.times(5)).chatStream(any(), any(), any());
     }
 
     @Test
@@ -353,7 +394,7 @@ class AgentServiceTest {
             .noteId(100L)
             .contentMd("new body")
             .build();
-        when(valueOperations.getAndDelete("agent:action:1:" + actionId))
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
@@ -370,7 +411,7 @@ class AgentServiceTest {
 
         ArgumentCaptor<UpdateNoteRequest> requestCaptor = ArgumentCaptor.forClass(UpdateNoteRequest.class);
         verify(noteService).updateNote(eq(100L), requestCaptor.capture());
-        verify(valueOperations).getAndDelete("agent:action:1:" + actionId);
+        verify(redisTemplate).execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId)));
         assertThat(response.getNoteId()).isEqualTo(100L);
         UpdateNoteRequest request = requestCaptor.getValue();
         assertThat(request.getTitle()).isEqualTo("Original title");
@@ -392,7 +433,7 @@ class AgentServiceTest {
             .noteId(100L)
             .contentMd("")
             .build();
-        when(valueOperations.getAndDelete("agent:action:1:" + actionId))
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
         when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
@@ -411,6 +452,7 @@ class AgentServiceTest {
     @Test
     void approveActionShouldAtomicallyClaimPendingAction() throws Exception {
         String actionId = "action-once";
+        String actionKey = "agent:action:1:" + actionId;
         AgentPendingAction action = AgentPendingAction.builder()
             .actionId(actionId)
             .userId(1L)
@@ -418,7 +460,7 @@ class AgentServiceTest {
             .title("Created once")
             .contentMd("body")
             .build();
-        when(valueOperations.getAndDelete("agent:action:1:" + actionId))
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(actionKey))))
             .thenReturn(objectMapper.writeValueAsString(action))
             .thenReturn(null);
         when(noteService.createNote(any())).thenReturn(200L);
@@ -429,6 +471,12 @@ class AgentServiceTest {
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("expired or not found");
         verify(noteService, times(1)).createNote(any());
+        ArgumentCaptor<RedisScript<String>> scriptCaptor = ArgumentCaptor.forClass(RedisScript.class);
+        verify(redisTemplate, times(2)).execute(scriptCaptor.capture(), eq(List.of(actionKey)));
+        assertThat(scriptCaptor.getValue().getScriptAsString())
+            .contains("redis.call('GET'")
+            .contains("redis.call('DEL'");
+        verify(valueOperations, never()).getAndDelete(any());
     }
 
     @Test
@@ -441,7 +489,7 @@ class AgentServiceTest {
             .title("Retry later")
             .contentMd("body")
             .build();
-        when(valueOperations.getAndDelete("agent:action:1:" + actionId))
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
         when(noteService.createNote(any())).thenThrow(new IllegalStateException("database unavailable"));
 
@@ -454,13 +502,17 @@ class AgentServiceTest {
             eq(Duration.ofMinutes(10)));
     }
 
-    private String toolCall(String name, String arguments) throws Exception {
-        return objectMapper.writeValueAsString(java.util.Map.of(
-            "tool_calls", List.of(java.util.Map.of(
-                "id", "call-1",
-                "function", java.util.Map.of(
-                    "name", name,
-                    "arguments", arguments)))));
+    private String toolCall(String name, String arguments) {
+        try {
+            return objectMapper.writeValueAsString(java.util.Map.of(
+                "tool_calls", List.of(java.util.Map.of(
+                    "id", "call-1",
+                    "function", java.util.Map.of(
+                        "name", name,
+                        "arguments", arguments)))));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private String actionIdFrom(List<AgentEvent> events) throws Exception {
@@ -469,5 +521,42 @@ class AgentServiceTest {
             .findFirst()
             .orElseThrow();
         return objectMapper.readTree(event.data()).get("actionId").asText();
+    }
+
+    @Test
+    void finalAnswerShouldStreamAsAnswerDeltas() {
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "ABCDEFGHI"));
+        List<AgentEvent> events = new ArrayList<>();
+
+        agentService.execute(1L, "hello", null, events::add);
+
+        List<String> deltas = events.stream()
+            .filter(event -> "answer_delta".equals(event.type()))
+            .map(AgentEvent::data)
+            .toList();
+        assertThat(deltas).isNotEmpty();
+        assertThat(String.join("", deltas)).isEqualTo("ABCDEFGHI");
+        assertThat(events).anyMatch(event -> "answer".equals(event.type()) && "ABCDEFGHI".equals(event.data()));
+        verify(conversationService).completeAssistant(eq(102L), eq("ABCDEFGHI"), any(String.class));
+    }
+
+    private void stubChatStream(String first, String... rest) {
+        org.mockito.stubbing.OngoingStubbing<String> stubbing = when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), first));
+        for (String value : rest) {
+            stubbing = stubbing.thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), value));
+        }
+    }
+
+    private String emitStreamAnswer(java.util.function.Consumer<String> onChunk, String answer) {
+        if (answer != null && !answer.isBlank() && !answer.trim().startsWith("{") && onChunk != null) {
+            // Stream final answers in small chunks so answer_delta is exercised.
+            int size = Math.max(1, answer.length() / 3);
+            for (int i = 0; i < answer.length(); i += size) {
+                onChunk.accept(answer.substring(i, Math.min(answer.length(), i + size)));
+            }
+        }
+        return answer;
     }
 }

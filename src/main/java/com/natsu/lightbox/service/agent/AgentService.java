@@ -32,6 +32,7 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -44,6 +45,13 @@ public class AgentService {
     private static final int MIN_REQUEST_TOKEN_BUDGET = 12000;
     private static final int TOOL_SCHEMA_TOKEN_RESERVE = 1200;
     private static final java.time.Duration ACTION_TTL = java.time.Duration.ofMinutes(10);
+    private static final DefaultRedisScript<String> CLAIM_ACTION_SCRIPT = new DefaultRedisScript<>("""
+        local value = redis.call('GET', KEYS[1])
+        if value then
+            redis.call('DEL', KEYS[1])
+        end
+        return value
+        """, String.class);
     private static final String SYSTEM_PROMPT = """
         You are the controlled AI assistant for the user's LightBox notes.
         Use tools to inspect the user's notes and folders instead of inventing their contents or IDs.
@@ -51,6 +59,8 @@ public class AgentService {
         When answering from note search results or note content, cite the supporting note with its exact ID in
         square brackets, for example [123]. Do not use result positions such as [1] unless 1 is the actual note ID.
         Create and update actions require user approval; never claim they completed before approval.
+        When the user asks to create or modify a note, you MUST call create_note or update_note to prepare the
+        confirmation card. Calling these tools does not write data immediately. Do not ask for confirmation only in prose.
         """;
 
     private final AiClient aiClient;
@@ -121,7 +131,12 @@ public class AgentService {
             for (int round = 0; round < MAX_ROUNDS; round++) {
                 List<AgentMessage> requestMessages = fitRequestBudget(
                     turnMessages, userMessage, contextMessage);
-                String answer = aiClient.chatWithTools(requestMessages, tools);
+                String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
+                    if (!StringUtils.hasText(chunk)) {
+                        return;
+                    }
+                    eventConsumer.accept(AgentEvent.answerDelta(chunk));
+                });
 
                 if (!StringUtils.hasText(answer)) {
                     String fallback = "I couldn't process your request. Please try again.";
@@ -135,13 +150,15 @@ public class AgentService {
                 if (toolCalls != null && !toolCalls.isEmpty()) {
                     List<AgentToolCall> completedToolCalls = new ArrayList<>(toolCalls.size());
                     for (AgentToolCall tc : toolCalls) {
-                        eventConsumer.accept(AgentEvent.toolCall(tc.name(), tc.arguments()));
+                        eventConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
                         String result = executeTool(tc, userId, eventConsumer, runMetadata, turn);
                         result = limitToTokenBudget(result, maxToolResultTokens());
                         AgentToolCall completedToolCall = tc.withResult(result);
                         completedToolCalls.add(completedToolCall);
-                        runMetadata.addToolStep(completedToolCall.name(), result);
-                        eventConsumer.accept(AgentEvent.toolResult(completedToolCall.name(), result));
+                        runMetadata.addToolStep(
+                            completedToolCall.id(), completedToolCall.name(), completedToolCall.arguments(), result);
+                        eventConsumer.accept(AgentEvent.toolResult(
+                            completedToolCall.id(), completedToolCall.name(), result));
                     }
                     toolCalls = completedToolCalls;
 
@@ -236,7 +253,7 @@ public class AgentService {
             "type", "function",
             "function", Map.of(
                 "name", "create_note",
-                "description", "Create a new note with the given title and content. Returns the new note ID.",
+                "description", "Prepare a pending create-note action and show a confirmation card. This tool does not modify data until the user approves the card. Call it instead of asking for confirmation in prose.",
                 "parameters", Map.of(
                     "type", "object",
                     "properties", Map.of(
@@ -253,7 +270,7 @@ public class AgentService {
             "type", "function",
             "function", Map.of(
                 "name", "update_note",
-                "description", "Update an existing note's title and/or content. Always read the note first with get_note_content.",
+                "description", "Prepare a pending note update and show a confirmation card. This tool does not modify data until the user approves the card. Always read the note first and call this tool instead of asking for confirmation in prose.",
                 "parameters", Map.of(
                     "type", "object",
                     "properties", Map.of(
@@ -368,12 +385,12 @@ public class AgentService {
                     String content = (String) args.get("content");
                     Long folderId = readLong(args, "folder_id");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, "create_note", null, folderId, title, content);
+                        userId, turn, toolCall.id(), "create_note", null, folderId, title, content);
                     savePendingAction(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
-                        action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
                     return "Create note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 case "update_note": {
@@ -384,12 +401,12 @@ public class AgentService {
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, "update_note", noteId, null, title, content);
+                        userId, turn, toolCall.id(), "update_note", noteId, null, title, content);
                     savePendingAction(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
-                        action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
                     return "Update note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 default:
@@ -403,6 +420,7 @@ public class AgentService {
 
     private AgentPendingAction pendingAction(Long userId,
                                              AgentConversationService.AgentTurn turn,
+                                             String toolCallId,
                                              String type,
                                              Long noteId,
                                              Long folderId,
@@ -410,6 +428,7 @@ public class AgentService {
                                              String content) {
         return AgentPendingAction.builder()
             .actionId(UUID.randomUUID().toString())
+            .toolCallId(toolCallId)
             .userId(userId)
             .type(type)
             .conversationId(turn.conversationId())
@@ -418,6 +437,7 @@ public class AgentService {
             .folderId(folderId)
             .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
             .contentMd("create_note".equals(type) && content == null ? "" : content)
+            .expiresAt(System.currentTimeMillis() + ACTION_TTL.toMillis())
             .build();
     }
 
@@ -690,7 +710,9 @@ public class AgentService {
 
     private AgentPendingAction claimPendingAction(Long userId, String actionId) {
         try {
-            String json = redisTemplate.opsForValue().getAndDelete(actionKey(userId, actionId));
+            String json = redisTemplate.execute(
+                CLAIM_ACTION_SCRIPT,
+                List.of(actionKey(userId, actionId)));
             if (StringUtils.hasText(json)) {
                 return objectMapper.readValue(json, AgentPendingAction.class);
             }
@@ -785,11 +807,14 @@ public class AgentService {
         private final List<AiSearchReference> references = new ArrayList<>();
         private final List<AgentActionRequestResponse> actions = new ArrayList<>();
 
-        void addToolStep(String name, String result) {
+        void addToolStep(String id, String name, String arguments, String result) {
             Map<String, Object> step = new LinkedHashMap<>();
+            step.put("id", id);
             step.put("name", name);
             step.put("status", result != null && result.startsWith("Tool execution error") ? "failed" : "completed");
             step.put("summary", summarize(result));
+            step.put("input", detail(arguments));
+            step.put("output", detail(result));
             tools.add(step);
         }
 
@@ -819,6 +844,13 @@ public class AgentService {
             }
             String normalized = value.replaceAll("\\s+", " ").trim();
             return normalized.length() > 240 ? normalized.substring(0, 240) + "…" : normalized;
+        }
+
+        private static String detail(String value) {
+            if (value == null || value.isBlank()) {
+                return "";
+            }
+            return value.length() > 1200 ? value.substring(0, 1200) + "..." : value;
         }
     }
 }

@@ -30,6 +30,7 @@ import {
 } from '@/api/agent'
 import { confirmAction } from '@/composables/useConfirm'
 import { copyText } from '@/utils/clipboard'
+import { isHttpStatus } from '@/api/http'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
 
 const props = withDefaults(defineProps<{
@@ -58,8 +59,10 @@ interface AgentSource {
 interface ToolStep {
   id: string
   name: string
-  status: 'running' | 'completed' | 'failed'
+  status: 'running' | 'completed' | 'failed' | 'waiting_confirmation' | 'cancelled' | 'expired'
   summary: string
+  input?: string
+  output?: string
 }
 
 interface ChatMessage {
@@ -264,21 +267,39 @@ function parseMetadata(raw?: string | null) {
   if (!raw) return fallback
   try {
     const value = JSON.parse(raw) as {
-      tools?: Array<{ name?: string; status?: string; summary?: string }>
+      tools?: Array<{ id?: string; name?: string; status?: string; summary?: string; input?: string; output?: string }>
       references?: Array<Partial<AgentSource>>
       actions?: AgentActionRequest[]
     }
+    const actions = Array.isArray(value.actions)
+      ? value.actions.filter((action) => action.actionId
+        && (!action.status || action.status === 'pending')
+        && !isActionExpired(action))
+      : []
+    const pendingToolIds = new Set(
+      actions
+        .map((action) => action.toolCallId)
+        .filter((id): id is string => Boolean(id)),
+    )
     return {
-      tools: Array.isArray(value.tools) ? value.tools.map((step, index) => ({
-        id: `stored-tool-${index}`,
-        name: step.name || 'unknown',
-        status: step.status === 'failed' ? 'failed' as const : 'completed' as const,
-        summary: step.summary || '',
-      })) : [],
+      tools: Array.isArray(value.tools) ? value.tools.map((step, index) => {
+        const id = step.id || ('stored-tool-' + index)
+        const waiting = pendingToolIds.has(id)
+        return {
+          id,
+          name: step.name || 'unknown',
+          status: step.status === 'failed'
+            ? 'failed' as const
+            : waiting
+              ? 'waiting_confirmation' as const
+              : 'completed' as const,
+          summary: waiting ? '等待你确认后执行' : (step.summary || ''),
+          input: step.input || '',
+          output: step.output || '',
+        }
+      }) : [],
       sources: normalizeSources(value.references),
-      actions: Array.isArray(value.actions)
-        ? value.actions.filter((action) => action.actionId && (!action.status || action.status === 'pending'))
-        : [],
+      actions,
     }
   } catch {
     return fallback
@@ -458,25 +479,36 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
     }
     case 'thinking':
       message.tools.push({
-        id: crypto.randomUUID(),
+        id: event.id || `thinking-${crypto.randomUUID()}`,
         name: 'thinking',
         status: 'running',
         summary: event.data,
       })
       break
     case 'tool_call':
+      completeThinkingSteps(message)
+      // A tool round supersedes any speculative prose streamed before tool_calls arrived.
+      if (message.status === 'generating' && message.content) {
+        message.content = ''
+      }
       message.tools.push({
-        id: crypto.randomUUID(),
+        id: event.id || crypto.randomUUID(),
         name: event.name || 'unknown',
         status: 'running',
         summary: toolLabel(event.name || 'unknown'),
+        input: event.data,
       })
       break
     case 'tool_result': {
-      const running = [...message.tools].reverse().find((step) => step.name === event.name && step.status === 'running')
+      const running = [...message.tools].reverse().find((step) =>
+        (event.id && step.id === event.id) || (step.name === event.name && step.status === 'running'))
       if (running) {
-        running.status = event.data.startsWith('Tool execution error') ? 'failed' : 'completed'
-        running.summary = summarizeToolResult(event.name, event.data)
+        const pendingAction = message.actions.find((action) => action.toolCallId === running.id && !isActionExpired(action))
+        running.status = event.data.startsWith('Tool execution error')
+          ? 'failed'
+          : pendingAction ? 'waiting_confirmation' : 'completed'
+        running.summary = pendingAction ? '等待你确认后执行' : summarizeToolResult(event.name, event.data)
+        running.output = event.data
       }
       break
     }
@@ -485,20 +517,49 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       break
     case 'action_request': {
       const action = parseAction(event.data)
-      if (action) message.actions.push(action)
+      if (action) {
+        action.toolCallId ||= event.id
+        if (isActionExpired(action)) action.status = 'expired'
+        message.actions.push(action)
+        const step = message.tools.find((item) => item.id === action.toolCallId)
+        if (step) {
+          step.status = action.status === 'expired' ? 'expired' : 'waiting_confirmation'
+          step.summary = action.status === 'expired' ? '确认操作已过期' : '等待你确认后执行'
+        }
+      }
       break
     }
+    case 'answer_delta':
+      completeThinkingSteps(message)
+      message.content = `${message.content || ''}${event.data || ''}`
+      message.status = 'generating'
+      break
     case 'answer':
-      message.content = event.data
+      completeThinkingSteps(message)
+      if (event.data) {
+        message.content = event.data
+      }
       message.status = 'completed'
       break
     case 'error':
+      completeThinkingSteps(message)
+      message.tools.filter((step) => step.status === 'running').forEach((step) => {
+        step.status = 'failed'
+      })
       message.status = 'failed'
       message.content ||= event.data
       errorMessage.value = event.data
       break
   }
   scrollToBottom(false)
+}
+
+function completeThinkingSteps(message: ChatMessage) {
+  message.tools
+    .filter((step) => step.name === 'thinking' && step.status === 'running')
+    .forEach((step) => {
+      step.status = 'completed'
+    })
 }
 
 function stopGenerating() {
@@ -511,13 +572,20 @@ async function approveAction(action: AgentActionRequest) {
   actionBusy.value = { ...actionBusy.value, [action.actionId]: true }
   try {
     const result = await approveAgentAction(action.actionId)
+    updateActionStep(action, 'completed', action.type === 'create_note' ? '页面已创建' : '页面已更新')
     removeActionFromMessages(action.actionId)
     ElMessage.success(action.type === 'create_note' ? '页面已创建' : '页面已更新')
     emit('open-note', result.noteId)
-  } catch {
+  } catch (error) {
+    if (isHttpStatus(error, 404)) {
+      action.status = 'expired'
+      updateActionStep(action, 'expired', '确认操作已过期，请重新发起请求')
+      actionErrors.value = { ...actionErrors.value, [action.actionId]: '该操作已过期，请重新让 Agent 准备修改。' }
+      return
+    }
     actionErrors.value = {
       ...actionErrors.value,
-      [action.actionId]: '执行失败，操作可能已过期。可以重试或取消。',
+      [action.actionId]: '执行失败，操作仍保留，可以重试或取消。',
     }
   } finally {
     clearActionBusy(action.actionId)
@@ -530,12 +598,25 @@ async function rejectAction(action: AgentActionRequest) {
   actionBusy.value = { ...actionBusy.value, [action.actionId]: true }
   try {
     await rejectAgentAction(action.actionId)
+    updateActionStep(action, 'cancelled', '操作已取消')
     removeActionFromMessages(action.actionId)
     ElMessage.info('已取消 AI 操作')
   } catch {
     actionErrors.value = { ...actionErrors.value, [action.actionId]: '取消失败，请重试。' }
   } finally {
     clearActionBusy(action.actionId)
+  }
+}
+
+function updateActionStep(action: AgentActionRequest, status: ToolStep['status'], summary: string) {
+  if (!action.toolCallId) return
+  for (const message of messages.value) {
+    const step = message.tools.find((item) => item.id === action.toolCallId)
+    if (step) {
+      step.status = status
+      step.summary = summary
+      return
+    }
   }
 }
 
@@ -564,6 +645,39 @@ function parseAction(raw: string) {
   } catch {
     return null
   }
+}
+
+function isActionExpired(action: AgentActionRequest) {
+  if (action.status === 'expired') return true
+  return typeof action.expiresAt === 'number' && action.expiresAt <= Date.now()
+}
+
+function actionsForTool(message: ChatMessage, toolCallId: string) {
+  return message.actions.filter((action) => action.toolCallId === toolCallId)
+}
+
+function unmatchedActions(message: ChatMessage) {
+  const toolIds = new Set(message.tools.map((step) => step.id))
+  return message.actions.filter((action) => !action.toolCallId || !toolIds.has(action.toolCallId))
+}
+
+function toolStatusLabel(status: ToolStep['status']) {
+  const labels: Record<ToolStep['status'], string> = {
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败',
+    waiting_confirmation: '等待确认',
+    cancelled: '已取消',
+    expired: '已过期',
+  }
+  return labels[status]
+}
+
+function toolTraceLabel(message: ChatMessage) {
+  if (message.tools.some((step) => step.status === 'running')) return 'Agent 正在执行'
+  if (message.tools.some((step) => step.status === 'waiting_confirmation')) return '等待你的确认'
+  if (message.tools.some((step) => step.status === 'failed')) return '部分步骤失败'
+  return '执行过程'
 }
 
 function parseSources(raw: string) {
@@ -865,21 +979,66 @@ function regenerate(messageIndex: number) {
               <small v-else-if="message.status === 'cancelled'">已停止</small>
             </div>
 
-            <details v-if="message.tools.length" class="tool-trace">
-              <summary>
-                <span>{{ message.tools.every((step) => step.status !== 'running') ? '已完成' : '处理中' }}</span>
-                {{ message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length }} 个执行步骤
-              </summary>
+            <section v-if="message.tools.length" class="tool-trace" aria-label="Agent 执行过程">
+              <header class="tool-trace__header">
+                <strong>{{ toolTraceLabel(message) }}</strong>
+                <small>{{ message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length }} 个步骤</small>
+              </header>
               <ol>
                 <li v-for="step in message.tools" :key="step.id" :class="`tool-step--${step.status}`">
                   <span class="tool-step__dot" />
-                  <div>
-                    <strong>{{ toolLabel(step.name) }}</strong>
+                  <div class="tool-step__body">
+                    <div class="tool-step__heading">
+                      <strong>{{ toolLabel(step.name) }}</strong>
+                      <small>{{ toolStatusLabel(step.status) }}</small>
+                    </div>
                     <p v-if="step.summary">{{ step.summary }}</p>
+                    <details v-if="step.input || step.output" class="tool-step__details">
+                      <summary>查看调用详情</summary>
+                      <div v-if="step.input">
+                        <span>输入</span>
+                        <pre>{{ step.input }}</pre>
+                      </div>
+                      <div v-if="step.output">
+                        <span>结果</span>
+                        <pre>{{ step.output }}</pre>
+                      </div>
+                    </details>
+
+                    <article
+                      v-for="action in actionsForTool(message, step.id)"
+                      :key="action.actionId"
+                      class="action-card action-card--embedded"
+                      :class="{ 'action-card--expired': isActionExpired(action) }"
+                    >
+                      <span class="action-card__eyebrow">
+                        {{ isActionExpired(action) ? '操作已过期' : '需要确认' }}
+                      </span>
+                      <h3>{{ actionTitle(action) }}</h3>
+                      <p class="action-card__target">{{ actionTarget(action) }}</p>
+                      <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
+                      <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
+                        {{ actionErrors[action.actionId] }}
+                      </p>
+                      <footer v-if="!isActionExpired(action)">
+                        <button
+                          type="button"
+                          class="action-secondary"
+                          :disabled="actionBusy[action.actionId]"
+                          @click="rejectAction(action)"
+                        >取消</button>
+                        <button
+                          type="button"
+                          class="action-primary"
+                          :disabled="actionBusy[action.actionId]"
+                          @click="approveAction(action)"
+                        >{{ actionBusy[action.actionId] ? '处理中…' : actionErrors[action.actionId] ? '重试执行' : '确认执行' }}</button>
+                      </footer>
+                    </article>
                   </div>
                 </li>
               </ol>
-            </details>
+            </section>
 
             <div class="assistant-content">
               <AgentMarkdown
@@ -926,8 +1085,8 @@ function regenerate(messageIndex: number) {
               </button>
             </section>
 
-            <section v-if="message.actions.length" class="message-actions">
-              <article v-for="action in message.actions" :key="action.actionId" class="action-card">
+            <section v-if="unmatchedActions(message).length" class="message-actions">
+              <article v-for="action in unmatchedActions(message)" :key="action.actionId" class="action-card">
                 <span class="action-card__eyebrow">需要确认</span>
                 <h3>{{ actionTitle(action) }}</h3>
                 <p class="action-card__target">{{ actionTarget(action) }}</p>
@@ -1539,42 +1698,46 @@ function regenerate(messageIndex: number) {
 
 .tool-trace {
   margin: 0 0 12px;
-  border: 0;
-  border-left: 2px solid var(--lb-border-strong);
-  border-radius: 0;
-  background: var(--lb-surface-subtle);
+  border-top: 1px solid var(--lb-border);
+  border-bottom: 1px solid var(--lb-border);
+  background: transparent;
 }
 
-.tool-trace summary {
-  padding: 6px 8px;
-  color: var(--lb-text-muted);
+.tool-trace__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 2px 6px;
+}
+
+.tool-trace__header strong {
+  color: var(--lb-text-strong);
   font-size: 11px;
-  cursor: pointer;
+  font-weight: 680;
 }
 
-.tool-trace summary span {
-  margin-right: 5px;
-  color: var(--lb-green-text);
-  font-weight: 650;
+.tool-trace__header small {
+  color: var(--lb-text-muted);
+  font-size: 9px;
 }
 
 .tool-trace ol {
   margin: 0;
-  padding: 2px 10px 10px;
+  padding: 0 2px 8px;
   list-style: none;
 }
 
 .tool-trace li {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr);
-  gap: 7px;
-  padding: 5px 0;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 0;
 }
 
 .tool-step__dot {
-  width: 6px;
-  height: 6px;
-  margin-top: 5px;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--lb-green-text);
 }
@@ -1588,13 +1751,48 @@ function regenerate(messageIndex: number) {
   background: var(--lb-danger);
 }
 
-.tool-trace strong {
+.tool-step--waiting_confirmation .tool-step__dot {
+  background: var(--lb-yellow-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lb-yellow-text) 14%, transparent);
+}
+
+.tool-step--cancelled .tool-step__dot,
+.tool-step--expired .tool-step__dot {
+  background: var(--lb-text-muted);
+}
+
+.tool-step__body {
+  min-width: 0;
+}
+
+.tool-step__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tool-step__heading strong {
   color: var(--lb-text);
   font-size: 11px;
   font-weight: 620;
 }
 
-.tool-trace p {
+.tool-step__heading small {
+  flex: 0 0 auto;
+  color: var(--lb-text-muted);
+  font-size: 9px;
+}
+
+.tool-step--failed .tool-step__heading small {
+  color: var(--lb-danger);
+}
+
+.tool-step--waiting_confirmation .tool-step__heading small {
+  color: var(--lb-yellow-text);
+}
+
+.tool-step__body > p {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
@@ -1603,6 +1801,44 @@ function regenerate(messageIndex: number) {
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.tool-step__details {
+  margin-top: 5px;
+}
+
+.tool-step__details > summary {
+  width: max-content;
+  color: var(--lb-text-muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.tool-step__details > div {
+  margin-top: 6px;
+}
+
+.tool-step__details span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--lb-text-muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.tool-step__details pre {
+  max-height: 150px;
+  margin: 0;
+  overflow: auto;
+  border-left: 2px solid var(--lb-border-strong);
+  background: var(--lb-surface-subtle);
+  padding: 7px 8px;
+  color: var(--lb-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .message-sources {
@@ -1699,6 +1935,20 @@ function regenerate(messageIndex: number) {
   border-radius: 8px;
   background: var(--lb-yellow-bg);
   padding: 12px;
+}
+
+.action-card--embedded {
+  margin-top: 9px;
+}
+
+.action-card--expired {
+  border-color: var(--lb-border);
+  background: var(--lb-surface-subtle);
+  opacity: 0.78;
+}
+
+.action-card--expired .action-card__eyebrow {
+  color: var(--lb-text-muted);
 }
 
 .action-card__eyebrow {

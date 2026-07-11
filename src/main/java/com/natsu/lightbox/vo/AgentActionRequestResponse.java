@@ -9,22 +9,26 @@ import lombok.Data;
 public class AgentActionRequestResponse {
 
     private String actionId;
+    private String toolCallId;
     private String type;
     private String status;
     private Long noteId;
     private Long folderId;
     private String title;
     private String contentPreview;
+    private Long expiresAt;
 
     public static AgentActionRequestResponse from(AgentPendingAction action) {
         return AgentActionRequestResponse.builder()
             .actionId(action.getActionId())
+            .toolCallId(action.getToolCallId())
             .type(action.getType())
             .status("pending")
             .noteId(action.getNoteId())
             .folderId(action.getFolderId())
             .title(action.getTitle())
             .contentPreview(preview(action.getContentMd()))
+            .expiresAt(action.getExpiresAt())
             .build();
     }
 

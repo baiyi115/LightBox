@@ -35,6 +35,10 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
 }
 
+export function isHttpStatus(error: unknown, status: number): boolean {
+  return axios.isAxiosError(error) && error.response?.status === status
+}
+
 export function setAuthExpiredRedirect(handler: () => unknown): void {
   authExpiredRedirect = handler
 }

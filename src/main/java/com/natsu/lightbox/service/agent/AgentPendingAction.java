@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 public class AgentPendingAction {
 
     private String actionId;
+    private String toolCallId;
     private Long userId;
     private String type;
     private Long conversationId;
@@ -19,4 +20,5 @@ public class AgentPendingAction {
     private Long folderId;
     private String title;
     private String contentMd;
+    private Long expiresAt;
 }

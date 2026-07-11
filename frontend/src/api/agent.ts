@@ -13,22 +13,25 @@ function normalizeBaseUrl(raw: string | undefined): string {
 
 const AGENT_BASE = normalizeBaseUrl(API_BASE)
 
-export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'references' | 'action_request' | 'answer' | 'conversation_id' | 'session_id' | 'error'
+export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'references' | 'action_request' | 'answer_delta' | 'answer' | 'conversation_id' | 'session_id' | 'error'
 
 export interface AgentEvent {
   type: AgentEventType
+  id: string | null
   name: string | null
   data: string
 }
 
 export interface AgentActionRequest {
   actionId: string
+  toolCallId?: string | null
   type: 'create_note' | 'update_note'
-  status?: 'pending' | 'approved' | 'rejected'
+  status?: 'pending' | 'approved' | 'rejected' | 'expired'
   noteId?: number | null
   folderId?: number | null
   title?: string | null
   contentPreview?: string | null
+  expiresAt?: number | null
 }
 
 export interface AgentActionApproveResponse {
