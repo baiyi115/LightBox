@@ -8,6 +8,7 @@ import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -24,6 +25,14 @@ const title = computed(() => {
   }
   return '全部笔记'
 })
+
+function noteDisplayTitle(title?: string | null) {
+  return displayNoteTitle(title, '未命名笔记')
+}
+
+function noteEmoji(title?: string | null) {
+  return splitNoteTitle(title).emoji
+}
 
 function findFolderName(folderId: number): string | null {
   const stack = [...workspace.folders]
@@ -68,7 +77,7 @@ function moveToTrash(note: NoteSummary, event?: Event) {
   runAsyncAction(async () => {
     await workspace.moveNoteToTrash(note.id)
     showUndoToast({
-      message: `“${note.title || '未命名笔记'}”已移入回收站`,
+      message: `“${noteDisplayTitle(note.title)}”已移入回收站`,
       undo: () => workspace.restoreFromTrash(note.id),
     })
   }, '移入回收站失败')
@@ -105,7 +114,7 @@ function formatDate(value: string) {
       >
         <el-icon class="switcher-row__icon"><Document /></el-icon>
         <div class="switcher-row__main">
-          <h3>{{ note.title || '未命名笔记' }}</h3>
+          <h3 class="note-title"><span v-if="noteEmoji(note.title)" class="note-title__emoji" aria-hidden="true">{{ noteEmoji(note.title) }}</span><span>{{ noteDisplayTitle(note.title) }}</span></h3>
           <p>{{ formatDate(note.updatedAt) }}<span v-if="note.parentId"> · 子页面</span></p>
         </div>
         <button
@@ -281,5 +290,16 @@ function formatDate(value: string) {
   .note-switcher {
     width: min(380px, calc(100vw - 232px - 36px));
   }
+}
+
+.note-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.note-title__emoji {
+  flex: 0 0 auto;
+  line-height: 1;
 }
 </style>

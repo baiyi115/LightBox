@@ -93,7 +93,7 @@ function purge(note: NoteSummary) {
   justify-content: space-between;
   gap: 12px;
   padding: 0 16px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid var(--lb-border-soft);
 }
 
 .trash-list__header h2 {
@@ -146,7 +146,7 @@ function purge(note: NoteSummary) {
   place-items: center;
   align-content: center;
   min-height: 180px;
-  border-radius: 12px;
+  border-radius: var(--lb-radius-xl);
   color: var(--lb-text-muted);
   text-align: center;
 }
@@ -166,7 +166,7 @@ function purge(note: NoteSummary) {
 .trash-card {
   padding: 10px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   transition: background-color var(--lb-motion-fast);
 }

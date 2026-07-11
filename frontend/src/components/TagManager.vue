@@ -239,7 +239,7 @@ async function cleanUnusedTags() {
   position: fixed;
   inset: 0;
   z-index: var(--lb-z-panel);
-  background: rgba(30, 32, 34, 0.18);
+  background: rgba(30, 32, 34, 0.18); /* modal backdrop */
 }
 
 .tag-panel {
@@ -251,7 +251,7 @@ async function cleanUnusedTags() {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border-strong);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   overflow: hidden;
@@ -267,7 +267,7 @@ async function cleanUnusedTags() {
   justify-content: space-between;
   gap: 12px;
   padding: 0 20px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  border-bottom: 1px solid var(--lb-border-soft);
 }
 
 .tag-head h2 {

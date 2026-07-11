@@ -4,6 +4,7 @@ import { Clock, Close, Delete, FolderOpened, MagicStick, Plus, Search, StarFille
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -222,7 +223,7 @@ function escapeHtml(value: string) {
               <div class="command-section__label"><el-icon><Clock /></el-icon>最近页面</div>
               <button v-for="note in recentNotes" :key="note.id" type="button" @click="openNote(note.id)">
                 <el-icon><StarFilled v-if="note.pinned" /><Clock v-else /></el-icon>
-                <span>{{ note.title || '未命名笔记' }}</span>
+                <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
                 <small>{{ note.updatedAt?.replace('T', ' ').slice(5, 16) }}</small>
               </button>
             </section>

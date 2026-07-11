@@ -563,8 +563,9 @@ function handleWindowPointerDown(event: PointerEvent) {
 
 <style scoped>
 .workspace-shell {
+  position: relative;
   display: grid;
-  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) 0;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   height: 100vh;
   min-width: 0;
   overflow: hidden;
@@ -578,7 +579,7 @@ function handleWindowPointerDown(event: PointerEvent) {
 }
 
 .workspace-shell--side-panel {
-  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) var(--side-panel-width);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
 }
 
 .workspace-main {
@@ -618,11 +619,18 @@ function handleWindowPointerDown(event: PointerEvent) {
 }
 
 .workspace-agent {
-  position: relative;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--lb-z-panel);
+  width: var(--side-panel-width);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  border-left: 1px solid var(--lb-border);
   background: var(--lb-surface);
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.04);
 }
 
 .side-panel-enter-active,
@@ -659,7 +667,6 @@ function handleWindowPointerDown(event: PointerEvent) {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-left: 1px solid var(--lb-border);
   background: var(--lb-surface);
 }
 
@@ -780,11 +787,16 @@ function handleWindowPointerDown(event: PointerEvent) {
 
 @media (max-width: 860px) {
   .workspace-shell {
-    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) 0;
+    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   }
 
   .workspace-shell--side-panel {
-    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) minmax(340px, 42vw);
+    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+  }
+
+  .workspace-agent {
+    width: min(var(--side-panel-width), 42vw);
+    min-width: 340px;
   }
 }
 
@@ -796,6 +808,13 @@ function handleWindowPointerDown(event: PointerEvent) {
 
   .workspace-shell--side-panel {
     grid-template-columns: 1fr;
+  }
+
+  .workspace-agent {
+    width: 100%;
+    min-width: 0;
+    border-left: 0;
+    box-shadow: none;
   }
 
   .workspace-sidebar-host {

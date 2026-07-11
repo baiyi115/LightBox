@@ -33,6 +33,7 @@ import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { copyText } from '@/utils/clipboard'
 import { isHttpStatus } from '@/api/http'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
+import { displayNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -1136,7 +1137,7 @@ function regenerate(messageIndex: number) {
       <div class="composer-surface">
         <div v-if="currentNoteId && includeCurrentNote" class="context-chip">
           <span>当前页面</span>
-          <strong>{{ currentNoteTitle || `#${currentNoteId}` }}</strong>
+          <strong>{{ currentNoteTitle ? displayNoteTitle(currentNoteTitle) : (currentNoteId != null ? `#${currentNoteId}` : '') }}</strong>
           <button type="button" aria-label="移除当前页面上下文" @click="includeCurrentNote = false">×</button>
         </div>
         <button
@@ -1313,7 +1314,7 @@ function regenerate(messageIndex: number) {
   border-radius: 8px;
   background: var(--lb-surface);
   padding: 5px;
-  box-shadow: 0 10px 28px rgba(30, 31, 33, 0.14);
+  box-shadow: var(--lb-shadow-popover);
   transform-origin: top right;
   animation: lb-menu-in var(--lb-motion-fast);
 }
@@ -1716,7 +1717,7 @@ function regenerate(messageIndex: number) {
 .tool-trace__header strong {
   color: var(--lb-text-strong);
   font-size: 11px;
-  font-weight: 680;
+  font-weight: 600;
 }
 
 .tool-trace__header small {
@@ -1957,7 +1958,7 @@ function regenerate(messageIndex: number) {
 .action-card__eyebrow {
   color: var(--lb-yellow-text);
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 650;
   letter-spacing: 0.08em;
 }
 
@@ -2198,7 +2199,7 @@ function regenerate(messageIndex: number) {
 }
 
 .stop-button {
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .composer-hint {
@@ -2206,7 +2207,7 @@ function regenerate(messageIndex: number) {
   min-height: 14px;
   padding: 0 8px 5px;
   color: var(--lb-text-faint, var(--lb-text-muted));
-  font-size: 9px;
+  font-size: 11px;
   text-align: right;
   opacity: 0;
   transition: opacity var(--lb-motion-fast);

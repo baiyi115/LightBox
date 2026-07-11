@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { storeToRefs } from 'pinia'
@@ -20,6 +20,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { buildPublicShareUrl } from '@/utils/shareUrl'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   saveStatus?: 'saved' | 'saving' | 'dirty' | 'error'
@@ -44,7 +45,8 @@ const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
 const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 
-const title = computed(() => activeNote.value?.title || '未命名笔记')
+const title = computed(() => displayNoteTitle(activeNote.value?.title))
+const pageEmoji = computed(() => splitNoteTitle(activeNote.value?.title).emoji)
 const saveLabel = computed(() => {
   if (!activeNote.value) return ''
   switch (props.saveStatus) {
@@ -98,7 +100,10 @@ function copyShareLink() {
       <button type="button" class="toolbar-icon toolbar-list-button" aria-label="打开笔记列表" @click="emit('notes')">
         <el-icon><List /></el-icon>
       </button>
-      <div class="toolbar-title" :title="title">{{ title }}</div>
+      <div class="toolbar-title" :title="title">
+        <span v-if="pageEmoji" class="toolbar-title__emoji" aria-hidden="true">{{ pageEmoji }}</span>
+        <span class="toolbar-title__text">{{ title }}</span>
+      </div>
       <button
         v-if="publicShareUrl"
         type="button"
@@ -179,12 +184,25 @@ function copyShareLink() {
 
 .toolbar-title {
   max-width: min(48vw, 520px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   overflow: hidden;
   color: var(--lb-text-muted);
   font-size: 13px;
   font-weight: 500;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.toolbar-title__emoji {
+  flex: 0 0 auto;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.toolbar-title__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .share-status,

@@ -22,6 +22,7 @@ import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
 import { confirmAction } from '@/composables/useConfirm'
 import type { NoteDetail, TagResponse } from '@/types/api'
+import { joinNoteTitle, PAGE_EMOJI_OPTIONS, splitNoteTitle } from '@/utils/noteTitle'
 
 const AUTO_SAVE_DELAY_MS = 1200
 const DRAFT_SAVE_DELAY_MS = 2500
@@ -78,6 +79,14 @@ interface NoteDraft {
 const editorEl = ref<HTMLElement>()
 const detail = ref<NoteDetail | null>(null)
 const title = ref('')
+const pageEmoji = ref<string | null>(null)
+const titleText = ref('')
+const emojiPickerOpen = ref(false)
+const emojiPickerEl = ref<HTMLElement>()
+const blockPlusPosition = ref({ left: 0, top: 0 })
+const blockPlusVisible = ref(false)
+const hoveredParagraph = ref<HTMLElement | null>(null)
+const pageEmojiOptions = PAGE_EMOJI_OPTIONS
 const saving = ref(false)
 const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
@@ -309,6 +318,10 @@ const activeTableRowIsHeader = computed(() => Boolean(activeTableCell.value?.clo
 const blockHandleStyle = computed(() => ({
   left: `${blockHandlePosition.value.left}px`,
   top: `${blockHandlePosition.value.top}px`,
+}))
+const blockPlusStyle = computed(() => ({
+  left: `${blockPlusPosition.value.left}px`,
+  top: `${blockPlusPosition.value.top}px`,
 }))
 const activeBlock = computed(() => selectedBlock.value ?? hoveredBlock.value)
 const activeSelectableType = computed<SelectableBlockType | null>(() => {
@@ -611,10 +624,11 @@ function onEditorShellPointerMove(event: PointerEvent) {
 
   if (selectedBlockMeta.value) {
     syncSelectedBlockFromDom()
+    clearParagraphHover()
     return
   }
 
-  if (target?.closest('.block-handle') || selectionMode.value === 'text') {
+  if (target?.closest('.block-handle, .block-plus') || selectionMode.value === 'text') {
     cancelHoverClear()
     return
   }
@@ -624,19 +638,32 @@ function onEditorShellPointerMove(event: PointerEvent) {
     cancelHoverClear()
     hoveredBlock.value = block
     positionBlockHandle(block)
+    clearParagraphHover()
+    return
+  }
+
+  const paragraph = findParagraphBlock(target)
+  if (paragraph) {
+    cancelHoverClear()
+    hoveredBlock.value = null
+    hoveredParagraph.value = paragraph
+    positionBlockPlus(paragraph)
+    blockPlusVisible.value = true
     return
   }
 
   scheduleHoverClear()
+  clearParagraphHover()
 }
 
 function onEditorShellPointerLeave(event: PointerEvent) {
   const next = event.relatedTarget
-  if (next instanceof Element && next.closest('.block-handle')) {
+  if (next instanceof Element && next.closest('.block-handle, .block-plus')) {
     cancelHoverClear()
     return
   }
   if (!selectedBlockMeta.value) scheduleHoverClear()
+  clearParagraphHover()
 }
 
 function clearBlockSelection() {
@@ -1526,6 +1553,11 @@ async function offerDraftRestore(note: NoteDetail) {
   }
   syncingState = true
   title.value = draft.title
+  {
+    const parts = splitNoteTitle(draft.title)
+    pageEmoji.value = parts.emoji
+    titleText.value = parts.text
+  }
   pendingContent = draft.contentMd
   if (detail.value) {
     detail.value = { ...detail.value, title: draft.title, contentMd: draft.contentMd }
@@ -1563,6 +1595,11 @@ function syncSameNoteFromActiveNote(note: NoteDetail) {
 
   syncingState = true
   const localTitle = dirty ? title.value : note.title
+  if (!dirty) {
+    const parts = splitNoteTitle(note.title)
+    pageEmoji.value = parts.emoji
+    titleText.value = parts.text
+  }
   detail.value = {
     ...cloneNote(note),
     title: localTitle,
@@ -1583,6 +1620,11 @@ function syncFromActiveNote(note: NoteDetail | null) {
   }
   detail.value = note ? cloneNote(note) : null
   title.value = note?.title ?? ''
+  {
+    const parts = splitNoteTitle(note?.title ?? '')
+    pageEmoji.value = parts.emoji
+    titleText.value = parts.text
+  }
   pendingContent = note?.contentMd ?? ''
   lastSavedFingerprint = note
     ? buildFingerprint(note.title, note.contentMd || '', note.tags || [])
@@ -1770,6 +1812,114 @@ function createFirstPage() {
   void workspace.createNote()
 }
 
+
+function composeTitleFromParts() {
+  title.value = joinNoteTitle(pageEmoji.value, titleText.value)
+}
+
+function onTitleTextInput() {
+  composeTitleFromParts()
+  scheduleSave()
+}
+
+function setPageEmoji(emoji: string | null) {
+  pageEmoji.value = emoji
+  composeTitleFromParts()
+  emojiPickerOpen.value = false
+  scheduleSave()
+  void flushPendingSave(true)
+}
+
+function toggleEmojiPicker() {
+  emojiPickerOpen.value = !emojiPickerOpen.value
+}
+
+function findParagraphBlock(target: Element | null): HTMLElement | null {
+  if (!target || !editorEl.value) return null
+  const block = target.closest('[data-block="0"]')
+  if (!(block instanceof HTMLElement) || !editorEl.value.contains(block)) return null
+  if (block.matches('table, thead, tbody, tr, td, th')) return null
+  if (block.getAttribute('data-type') === 'code-block') return null
+  if (block.querySelector('table, [data-type="code-block"]')) return null
+  return block
+}
+
+function isVisuallyEmptyParagraph(block: HTMLElement) {
+  const text = (block.textContent || '').replace(/[\u200B\uFEFF\s]/g, '')
+  return text.length === 0
+}
+
+function positionBlockPlus(block: HTMLElement) {
+  const rect = block.getBoundingClientRect()
+  blockPlusPosition.value = {
+    left: Math.max(8, rect.left - 30),
+    top: Math.max(8, rect.top + Math.max(0, (Math.min(rect.height, 28) - 24) / 2)),
+  }
+}
+
+function clearParagraphHover() {
+  hoveredParagraph.value = null
+  blockPlusVisible.value = false
+}
+
+function openSlashAtParagraph(block: HTMLElement) {
+  if (!vditor || !detail.value) return
+  hideSelectionToolbar()
+  hideTableToolbar()
+  clearBlockSelection()
+  clearParagraphHover()
+
+  // Place caret at start of the block and insert `/` trigger for slash menu.
+  const selection = window.getSelection()
+  const range = document.createRange()
+  range.selectNodeContents(block)
+  range.collapse(true)
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+
+  const empty = isVisuallyEmptyParagraph(block)
+  if (empty) {
+    // Replace empty paragraph content with slash trigger.
+    vditor.focus()
+    // Prefer DOM insert so slash detection sees the caret line as `/`.
+    try {
+      document.execCommand('insertText', false, '/')
+    } catch {
+      vditor.insertValue('/')
+    }
+  } else {
+    // Insert a new empty line above current paragraph, then open slash.
+    const prefix = document.createRange()
+    prefix.selectNodeContents(block)
+    prefix.collapse(true)
+    selection?.removeAllRanges()
+    selection?.addRange(prefix)
+    vditor.focus()
+    try {
+      document.execCommand('insertText', false, '/\n')
+    } catch {
+      vditor.insertValue('/\n')
+    }
+  }
+  pendingContent = vditor.getValue()
+  scheduleSave()
+  scheduleSlashSelectionUpdate()
+  // Force open if detection lags
+  window.requestAnimationFrame(() => {
+    if (!updateSlashFromSelection()) {
+      slashQuery.value = ''
+      slashVisible.value = true
+      positionSlashMenu(null)
+    }
+  })
+}
+
+function onBlockPlusClick() {
+  const block = hoveredParagraph.value
+  if (!block) return
+  openSlashAtParagraph(block)
+}
+
 function formatMetaTime(value?: string | null) {
   if (!value) return ''
   return value.replace('T', ' ').slice(5, 16)
@@ -1777,6 +1927,9 @@ function formatMetaTime(value?: string | null) {
 
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
+  if (emojiPickerOpen.value && !target?.closest('.page-icon, .emoji-picker')) {
+    emojiPickerOpen.value = false
+  }
   if (selectedBlockMeta.value) {
     const keepSelection =
       Boolean(target?.closest('.block-handle, .table-toolbar')) ||
@@ -1906,15 +2059,49 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
     <template v-if="detail">
       <article class="document-body">
         <header class="editor-head">
-          <input
-            v-model="title"
-            class="title-input"
-            name="note-title"
-            aria-label="笔记标题"
-            autocomplete="off"
-            placeholder="未命名笔记"
-            @blur="flushPendingSave(true)"
-          />
+          <div class="title-row">
+            <div class="page-icon" :class="{ 'page-icon--empty': !pageEmoji }">
+              <button
+                type="button"
+                class="page-icon__trigger"
+                :aria-label="pageEmoji ? '更换页面图标' : '添加页面图标'"
+                :aria-expanded="emojiPickerOpen"
+                :title="pageEmoji ? '更换图标' : '添加图标'"
+                @click.stop="toggleEmojiPicker"
+              >
+                <span v-if="pageEmoji" class="page-icon__emoji">{{ pageEmoji }}</span>
+                <span v-else class="page-icon__placeholder" aria-hidden="true">📄</span>
+              </button>
+              <div v-if="emojiPickerOpen" ref="emojiPickerEl" class="emoji-picker" role="listbox" aria-label="页面图标">
+                <div class="emoji-picker__head">
+                  <span>选择图标</span>
+                  <button type="button" class="emoji-picker__clear" @click.stop="setPageEmoji(null)">清除</button>
+                </div>
+                <div class="emoji-picker__grid">
+                  <button
+                    v-for="emoji in pageEmojiOptions"
+                    :key="emoji"
+                    type="button"
+                    class="emoji-picker__item"
+                    :class="{ 'emoji-picker__item--active': pageEmoji === emoji }"
+                    role="option"
+                    :aria-selected="pageEmoji === emoji"
+                    @click.stop="setPageEmoji(emoji)"
+                  >{{ emoji }}</button>
+                </div>
+              </div>
+            </div>
+            <input
+              v-model="titleText"
+              class="title-input"
+              name="note-title"
+              aria-label="笔记标题"
+              autocomplete="off"
+              placeholder="未命名笔记"
+              @input="onTitleTextInput"
+              @blur="flushPendingSave(true)"
+            />
+          </div>
           <div class="editor-meta" aria-label="页面信息">
             <span v-if="detail.updatedAt" class="editor-meta__time">更新于 {{ formatMetaTime(detail.updatedAt) }}</span>
             <span
@@ -1945,6 +2132,21 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
               <i v-for="dot in 6" :key="dot" />
             </span>
           </button>
+        </Teleport>
+
+        <Teleport to="body">
+          <button
+            v-show="blockPlusVisible && !blockHandleVisible"
+            type="button"
+            class="block-plus"
+            :style="blockPlusStyle"
+            aria-label="插入块"
+            title="插入块"
+            @mousedown.prevent.stop
+            @pointerdown.stop
+            @pointerenter="cancelHoverClear()"
+            @click="onBlockPlusClick"
+          >+</button>
         </Teleport>
 
         <div
@@ -2162,6 +2364,105 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   padding-bottom: 8px;
 }
 
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.page-icon {
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 6px;
+}
+
+.page-icon__trigger {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  color: var(--lb-text-strong);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--lb-motion-fast);
+}
+
+.page-icon--empty .page-icon__trigger {
+  color: var(--lb-text-faint);
+  opacity: 0.55;
+}
+
+.page-icon__trigger:hover,
+.page-icon__trigger:focus-visible {
+  outline: 0;
+  background: var(--lb-surface-hover);
+  opacity: 1;
+}
+
+.emoji-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  width: 280px;
+  padding: 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow-popover);
+}
+
+.emoji-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+
+.emoji-picker__clear {
+  border: 0;
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.emoji-picker__clear:hover {
+  color: var(--lb-text-strong);
+}
+
+.emoji-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.emoji-picker__item {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 18px;
+}
+
+.emoji-picker__item:hover,
+.emoji-picker__item:focus-visible,
+.emoji-picker__item--active {
+  outline: 0;
+  background: var(--lb-surface-hover);
+}
+
 .title-input {
   width: 100%;
   border: none;
@@ -2213,6 +2514,39 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   position: relative;
   min-height: 480px;
   contain: layout;
+}
+
+.block-plus {
+  position: fixed;
+  z-index: 40;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow-handle);
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  opacity: 0.9;
+  transition:
+    opacity var(--lb-motion-fast),
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
+}
+
+.block-plus:hover,
+.block-plus:focus-visible {
+  outline: 0;
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+  opacity: 1;
+  box-shadow: var(--lb-shadow-handle-hover);
 }
 
 .block-handle {

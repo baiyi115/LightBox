@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -8,6 +8,7 @@ import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
+import { displayNoteTitle, joinNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 import PageTreeItem from './PageTreeItem.vue'
 
 const workspace = useWorkspaceStore()
@@ -118,7 +119,8 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
 
 function startRename(node: NoteTreeNode) {
   renamingId.value = node.id
-  renameDraft.value = node.title || '未命名笔记'
+  // Draft is display text only; emoji is re-joined on confirm.
+  renameDraft.value = displayNoteTitle(node.title)
 }
 
 function updateRenameDraft(value: string) {
@@ -130,12 +132,26 @@ function cancelRename() {
   renameDraft.value = ''
 }
 
+function findNodeTitle(nodes: NoteTreeNode[], noteId: number): string | null {
+  for (const node of nodes) {
+    if (node.id === noteId) return node.title
+    if (node.children?.length) {
+      const hit = findNodeTitle(node.children, noteId)
+      if (hit != null) return hit
+    }
+  }
+  return null
+}
+
 function confirmRename(noteId: number) {
-  const title = renameDraft.value.trim()
-  if (!title) {
+  const draft = renameDraft.value.trim()
+  if (!draft) {
     cancelRename()
     return
   }
+  const current = findNodeTitle(noteTree.value, noteId) ?? ''
+  const { emoji } = splitNoteTitle(current)
+  const title = joinNoteTitle(emoji, draft)
   runAsyncAction(async () => {
     await workspace.renameNote(noteId, title)
     cancelRename()

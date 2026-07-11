@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -9,6 +9,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
 const workspace = useWorkspaceStore()
 const { notes, notesLoading, activeNoteId, noteTotal } = storeToRefs(workspace)
@@ -24,6 +25,14 @@ const title = computed(() => {
   }
   return '全部笔记'
 })
+
+function noteDisplayTitle(title?: string | null) {
+  return displayNoteTitle(title, '未命名笔记')
+}
+
+function noteEmoji(title?: string | null) {
+  return splitNoteTitle(title).emoji
+}
 
 function findFolderName(folderId: number): string | null {
   const stack = [...workspace.folders]
@@ -46,7 +55,7 @@ function handleCreate() {
 async function moveToTrash(note: NoteSummary) {
   await workspace.moveNoteToTrash(note.id)
   showUndoToast({
-    message: `“${note.title || '未命名笔记'}”已移入回收站`,
+    message: `“${noteDisplayTitle(note.title)}”已移入回收站`,
     undo: () => workspace.restoreFromTrash(note.id),
   })
 }
@@ -102,7 +111,7 @@ function openNote(noteId: number) {
       >
         <div class="note-card__head">
           <el-icon class="note-card__doc"><Document /></el-icon>
-          <h3>{{ note.title || '未命名笔记' }}</h3>
+          <h3 class="note-title"><span v-if="noteEmoji(note.title)" class="note-title__emoji" aria-hidden="true">{{ noteEmoji(note.title) }}</span><span>{{ noteDisplayTitle(note.title) }}</span></h3>
           <button
             type="button"
             class="note-card__pin"
@@ -309,5 +318,16 @@ function openNote(noteId: number) {
 .note-card:hover .note-card__delete {
   visibility: visible;
   opacity: 1;
+}
+
+.note-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.note-title__emoji {
+  flex: 0 0 auto;
+  line-height: 1;
 }
 </style>

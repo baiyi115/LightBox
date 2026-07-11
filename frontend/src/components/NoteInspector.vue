@@ -520,8 +520,8 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .property-section--focused {
-  background: rgba(234, 247, 239, 0.52);
-  box-shadow: 0 0 0 8px rgba(234, 247, 239, 0.52);
+  background: color-mix(in srgb, var(--lb-green-bg) 70%, transparent);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--lb-green-bg) 52%, transparent);
 }
 
 .property-row {

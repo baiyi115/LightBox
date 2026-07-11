@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
 import type { NoteTreeNode } from '@/types/api'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
 defineOptions({ name: 'PageTreeItem' })
 
@@ -27,6 +28,9 @@ const emit = defineEmits<{
 const hasChildren = computed(() => props.node.children.length > 0)
 const expanded = computed(() => props.expandedIds.has(props.node.id))
 const editing = computed(() => props.renamingId === props.node.id)
+const titleParts = computed(() => splitNoteTitle(props.node.title))
+const displayTitle = computed(() => displayNoteTitle(props.node.title))
+const pageEmoji = computed(() => titleParts.value.emoji)
 const vFocus = {
   mounted(element: HTMLInputElement) {
     element.focus()
@@ -73,7 +77,10 @@ function onRowKeydown(event: KeyboardEvent) {
         </el-icon>
       </button>
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
-      <el-icon class="page-row__icon"><Document /></el-icon>
+      <span class="page-row__icon" aria-hidden="true">
+        <span v-if="pageEmoji" class="page-row__emoji">{{ pageEmoji }}</span>
+        <el-icon v-else><Document /></el-icon>
+      </span>
       <input
         v-if="editing"
         v-focus
@@ -86,7 +93,7 @@ function onRowKeydown(event: KeyboardEvent) {
         @keydown.esc.stop="emit('renameCancel')"
         @blur="emit('renameConfirm', node.id)"
       />
-      <span v-else class="page-row__title">{{ node.title || '未命名笔记' }}</span>
+      <span v-else class="page-row__title">{{ displayTitle }}</span>
       <button
         class="page-row__action"
         type="button"
@@ -205,8 +212,19 @@ function onRowKeydown(event: KeyboardEvent) {
 }
 
 .page-row__icon {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--lb-text-muted);
-  opacity: 0.82;
+  opacity: 0.9;
+}
+
+.page-row__emoji {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 1;
 }
 
 .page-row__title {
