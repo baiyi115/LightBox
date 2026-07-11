@@ -1,7 +1,7 @@
-export function formatTime(value?: string | null): string {
-  if (!value) return '-'
+function formatDateTime(value: string | null | undefined, empty: string): string {
+  if (!value) return empty
   const date = new Date(value)
-  if (isNaN(date.getTime())) return '-'
+  if (isNaN(date.getTime())) return empty
   return date.toLocaleString('zh-CN', {
     year: 'numeric',
     month: '2-digit',
@@ -12,16 +12,10 @@ export function formatTime(value?: string | null): string {
   })
 }
 
+export function formatTime(value?: string | null): string {
+  return formatDateTime(value, '-')
+}
+
 export function formatDate(value?: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  if (isNaN(date.getTime())) return ''
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  return formatDateTime(value, '')
 }

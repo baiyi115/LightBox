@@ -16,6 +16,7 @@ import {
   listNoteTree,
   listNotes,
   listTrash,
+  pinNote as pinNoteApi,
   purgeNote as purgeNoteApi,
   restoreNote as restoreNoteApi,
   updateNote as updateNoteApi,
@@ -394,6 +395,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     patchTreeTitle(noteTree.value, noteId, title)
   }
 
+  async function toggleNotePinned(noteId: number, pinned?: boolean) {
+    const summary = notes.value.find((item) => item.id === noteId)
+    const currentPinned = activeNote.value?.id === noteId
+      ? Boolean(activeNote.value.pinned)
+      : Boolean(summary?.pinned)
+    const nextPinned = pinned ?? !currentPinned
+    await pinNoteApi(noteId, nextPinned)
+    if (activeNote.value?.id === noteId) {
+      activeNote.value.pinned = nextPinned
+    }
+    if (summary) {
+      summary.pinned = nextPinned
+    }
+    await loadNotes(false, { activate: false })
+  }
+
   function selectFolder(folderId: number | null) {
     activeFolderId.value = folderId
     activeTagId.value = null
@@ -472,6 +489,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     createNote,
     createChildNote,
     renameNote,
+    toggleNotePinned,
     moveNoteToTrash,
     restoreFromTrash,
     purgeFromTrash,

@@ -3,11 +3,11 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
-import { pinNote } from '@/api/note'
 import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
+import { findFolderName } from '@/utils/folderTree'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 const emit = defineEmits<{ close: [] }>()
@@ -21,25 +21,13 @@ const title = computed(() => {
     return tag ? `# ${tag.name}` : '标签'
   }
   if (workspace.activeFolderId) {
-    return findFolderName(workspace.activeFolderId) ?? '文件夹笔记'
+    return findFolderName(workspace.folders, workspace.activeFolderId) ?? '文件夹笔记'
   }
   return '全部笔记'
 })
 
 function noteDisplayTitle(title?: string | null) {
   return displayNoteTitle(title, '未命名笔记')
-}
-
-
-function findFolderName(folderId: number): string | null {
-  const stack = [...workspace.folders]
-  while (stack.length) {
-    const current = stack.shift()
-    if (!current) continue
-    if (current.id === folderId) return current.name
-    stack.push(...(current.children ?? []))
-  }
-  return null
 }
 
 function createNote() {
@@ -59,14 +47,7 @@ function openNote(noteId: number) {
 
 function togglePin(note: NoteSummary, event?: Event) {
   event?.stopPropagation()
-  runAsyncAction(async () => {
-    const nextPinned = !note.pinned
-    await pinNote(note.id, nextPinned)
-    if (workspace.activeNoteId === note.id && workspace.activeNote) {
-      workspace.activeNote.pinned = nextPinned
-    }
-    await workspace.loadNotes(false, { activate: false })
-  }, '置顶状态更新失败')
+  runAsyncAction(() => workspace.toggleNotePinned(note.id, !note.pinned), '置顶状态更新失败')
 }
 
 function moveToTrash(note: NoteSummary, event?: Event) {

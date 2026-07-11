@@ -636,7 +636,6 @@ function handleWindowPointerDown(event: PointerEvent) {
   overflow: hidden;
   border-left: 1px solid var(--lb-border);
   background: var(--lb-surface);
-  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.04);
 }
 
 .side-panel-enter-active,

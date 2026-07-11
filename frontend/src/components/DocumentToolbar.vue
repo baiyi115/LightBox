@@ -15,7 +15,6 @@ import {
   StarFilled,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { pinNote } from '@/api/note'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
@@ -87,10 +86,7 @@ const publicShareUrl = computed(() => {
 function togglePin() {
   runAsyncAction(async () => {
     if (!activeNote.value) return
-    const nextPinned = !activeNote.value.pinned
-    await pinNote(activeNote.value.id, nextPinned)
-    activeNote.value.pinned = nextPinned
-    await workspace.loadNotes(false, { activate: false })
+    await workspace.toggleNotePinned(activeNote.value.id, !activeNote.value.pinned)
   }, '置顶状态更新失败')
 }
 

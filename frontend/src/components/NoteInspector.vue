@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -14,13 +14,14 @@ import {
   Star,
   StarFilled,
 } from '@element-plus/icons-vue'
-import { pinNote, updateNote } from '@/api/note'
+import { updateNote } from '@/api/note'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { formatTime } from '@/utils/formatTime'
+import { findFolderName } from '@/utils/folderTree'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
 import type { FolderTreeNode } from '@/types/api'
 
@@ -93,10 +94,7 @@ onBeforeUnmount(() => {
 function togglePin() {
   runAsyncAction(async () => {
     if (!activeNote.value) return
-    const nextPinned = !activeNote.value.pinned
-    await pinNote(activeNote.value.id, nextPinned)
-    activeNote.value.pinned = nextPinned
-    await workspace.loadNotes(false, { activate: false })
+    await workspace.toggleNotePinned(activeNote.value.id, !activeNote.value.pinned)
   }, '置顶状态更新失败')
 }
 
@@ -233,14 +231,6 @@ function copyShareLink() {
   }, '复制分享链接失败')
 }
 
-function findFolderName(nodes: FolderTreeNode[], folderId: number): string | null {
-  for (const node of nodes) {
-    if (node.id === folderId) return node.name
-    const child = findFolderName(node.children ?? [], folderId)
-    if (child) return child
-  }
-  return null
-}
 
 function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   return nodes.flatMap((node) => [

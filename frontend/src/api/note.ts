@@ -66,7 +66,6 @@ export function restoreNoteHistory(id: number, historyId: number) {
   return request<void>({ url: `/notes/${id}/histories/${historyId}/restore`, method: 'post' })
 }
 
-export const getNote = getNoteDetail
 export const listHistories = listNoteHistories
 export const getHistory = getNoteHistory
 export const restoreHistory = restoreNoteHistory

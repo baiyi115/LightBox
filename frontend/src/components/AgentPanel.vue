@@ -1280,7 +1280,6 @@ function regenerate(messageIndex: number) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-left: 1px solid var(--lb-border);
   background: var(--lb-surface);
   color: var(--lb-text);
 }
