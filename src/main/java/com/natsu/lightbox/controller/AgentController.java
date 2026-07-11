@@ -91,36 +91,10 @@ public class AgentController {
 
         aiTaskExecutor.execute(() -> {
             try {
-                String systemPrompt = switch (request.operation) {
-                    case "rewrite" ->
-                        "You are a professional text editor. Rewrite text to be clearer and more engaging. Preserve original meaning and language. Output ONLY the rewritten text.";
-                    case "translate" ->
-                        "You are a professional translator. Translate text accurately. Output ONLY the translated text.";
-                    case "expand" ->
-                        "You are a creative writer. Expand text with more detail and examples while keeping the same tone and language. Output ONLY the expanded text.";
-                    case "continue" ->
-                        "You are a creative writer. Continue writing from where the text leaves off, same style and language. Output ONLY the continuation.";
-                    case "summarize" ->
-                        "You are a professional editor. Summarize the text into a concise paragraph capturing its key points. Keep the same language. Output ONLY the summary.";
-                    default ->
-                        throw new IllegalArgumentException("Unknown operation: " + request.operation);
-                };
-
-                String userPrompt;
-                if ("translate".equals(request.operation)) {
-                    userPrompt = AiPrompts.translateSelection(
-                        request.text, request.targetLang != null ? request.targetLang : "English");
-                } else {
-                    userPrompt = switch (request.operation) {
-                        case "rewrite" -> AiPrompts.rewriteSelection(request.text);
-                        case "expand" -> AiPrompts.expandSelection(request.text);
-                        case "continue" -> AiPrompts.continueWriting(request.text);
-                        case "summarize" -> AiPrompts.summarizeSelection(request.text);
-                        default -> request.text;
-                    };
-                }
-
+                String systemPrompt = AiPrompts.operateSystemPrompt(request.operation);
+                String userPrompt = AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
                 String transformed = aiClient.transformText(systemPrompt, userPrompt);
+
                 if (transformed != null && !transformed.isEmpty()) {
                     sendEvent(emitter, "result", Map.of("text", transformed));
                 } else {

@@ -2,6 +2,7 @@ package com.natsu.lightbox.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.TextUtils;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -126,7 +127,7 @@ public class NoteSearchService {
 
     public void delete(Long noteId, Long userId) {
         try {
-            elasticsearchOperations.delete(buildDocumentId(noteId, userId), NoteDocument.class);
+            elasticsearchOperations.delete(NoteSearchDocuments.documentId(noteId, userId), NoteDocument.class);
         } catch (Exception ex) {
             log.warn("Skip note index delete because Elasticsearch is unavailable, noteId={}", noteId, ex);
         } finally {
@@ -172,7 +173,7 @@ public class NoteSearchService {
             .map(e -> NoteSearchResponse.builder()
                 .noteId(e.getId())
                 .title(e.getTitle())
-                .highlight(truncatePlainText(e.getContentPlain(), 120))
+                .highlight(TextUtils.summarize(e.getContentPlain(), 120))
                 .build())
             .toList();
         return PageResponse.<NoteSearchResponse>builder()
@@ -181,13 +182,6 @@ public class NoteSearchService {
             .total(noteMapper.countByLike(userId, request.getKeyword()))
             .records(records)
             .build();
-    }
-
-    private String truncatePlainText(String text, int maxLength) {
-        if (!StringUtils.hasText(text)) return "";
-        String normalized = text.replace('\n', ' ').trim();
-        return normalized.length() <= maxLength ? normalized
-            : normalized.substring(0, maxLength) + "...";
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
@@ -278,10 +272,6 @@ public class NoteSearchService {
         return response;
     }
 
-    public static String buildDocumentId(Long noteId, Long userId) {
-        return NoteSearchDocuments.documentId(noteId, userId);
-    }
-
     private List<AiSearchReference> recallExpandedReferences(Long userId, String question, List<String> keywords) {
         if (keywords.isEmpty()) {
             return List.of();
@@ -334,7 +324,7 @@ public class NoteSearchService {
         try {
             return noteMapper.searchByLike(userId, keyword, Math.min(limit, DB_LIKE_FALLBACK_MAX_PAGE_SIZE), 0)
                 .stream()
-                .map(note -> new AiSearchReference(note.getId(), note.getTitle(), summarizeText(note.getContentPlain(), 200)))
+                .map(note -> new AiSearchReference(note.getId(), note.getTitle(), TextUtils.summarize(note.getContentPlain(), 200)))
                 .toList();
         } catch (Exception ex) {
             log.warn("DB LIKE AI recall failed", ex);
@@ -416,7 +406,7 @@ public class NoteSearchService {
         List<String> contentHighlights = hit.getHighlightField("content_plain");
         String excerpt = contentHighlights != null && !contentHighlights.isEmpty()
             ? stripHighlightTags(contentHighlights.get(0))
-            : summarizeText(document.getContentPlain(), 160);
+            : TextUtils.summarize(document.getContentPlain(), 160);
 
         return new AiSearchReference(
             document.getNoteId(),
@@ -427,17 +417,6 @@ public class NoteSearchService {
 
     private String stripHighlightTags(String value) {
         return value.replace("<em>", "").replace("</em>", "");
-    }
-
-    private String summarizeText(String value, int maxLength) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        String normalized = value.replace('\n', ' ').trim();
-        if (normalized.length() <= maxLength) {
-            return normalized;
-        }
-        return normalized.substring(0, maxLength) + "...";
     }
 
     private void addKeywords(Set<String> target, List<String> keywords) {

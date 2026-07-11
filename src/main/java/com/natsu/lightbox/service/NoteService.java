@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.common.MarkdownUtils;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.PageResponse;
@@ -19,8 +18,6 @@ import com.natsu.lightbox.entity.NoteTagEntity;
 import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
-import com.natsu.lightbox.service.search.NoteDocument;
-import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
@@ -32,6 +29,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,33 +44,27 @@ public class NoteService {
     private final FolderMapper folderMapper;
     private final NoteTagMapper noteTagMapper;
     private final TagService tagService;
-    private final NoteSearchService noteSearchService;
     private final NoteRevisionService noteRevisionService;
     private final NoteShareService noteShareService;
-    private final AfterCommitExecutor afterCommitExecutor;
     private final NoteCacheService cacheService;
-    private final AIPipelineService aiPipelineService;
+    private final NoteMutationSideEffects mutationSideEffects;
 
     public NoteService(NoteMapper noteMapper,
                        FolderMapper folderMapper,
                        NoteTagMapper noteTagMapper,
                        TagService tagService,
-                       NoteSearchService noteSearchService,
                        NoteRevisionService noteRevisionService,
                        NoteShareService noteShareService,
-                       AfterCommitExecutor afterCommitExecutor,
                        NoteCacheService cacheService,
-                       AIPipelineService aiPipelineService) {
+                       NoteMutationSideEffects mutationSideEffects) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.noteTagMapper = noteTagMapper;
         this.tagService = tagService;
-        this.noteSearchService = noteSearchService;
         this.noteRevisionService = noteRevisionService;
         this.noteShareService = noteShareService;
-        this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
-        this.aiPipelineService = aiPipelineService;
+        this.mutationSideEffects = mutationSideEffects;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -96,9 +88,7 @@ public class NoteService {
         noteMapper.insert(noteEntity);
 
         tagService.replaceNoteTags(noteEntity.getId(), userId, request.getTagIds());
-        afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
+        mutationSideEffects.afterCreate(noteEntity);
         return noteEntity.getId();
     }
 
@@ -147,13 +137,9 @@ public class NoteService {
             tagService.replaceNoteTags(noteId, userId, nextTagIds, currentTagIds);
         }
         if (noteChanged) {
-            afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-            afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        }
-        if (noteChanged || tagChanged) {
-            afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-                NoteCacheService.noteDetailKey(userId, noteId)));
-            afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
+            mutationSideEffects.afterContentChange(noteEntity);
+        } else if (tagChanged) {
+            mutationSideEffects.afterTagChange(noteId, userId);
         }
         return toDetailResponse(noteEntity);
     }
@@ -167,10 +153,7 @@ public class NoteService {
         noteEntity.setUpdatedAt(now);
         noteMapper.updateById(noteEntity);
         noteShareService.disableShare(noteId, userId);
-        afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
-        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-            NoteCacheService.noteDetailKey(userId, noteId)));
-        afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
+        mutationSideEffects.afterDelete(noteId, userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -196,11 +179,7 @@ public class NoteService {
         noteMapper.update(null, updateWrapper);
         noteEntity.setDeletedAt(null);
         noteEntity.setUpdatedAt(now);
-        afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-            NoteCacheService.noteDetailKey(userId, noteId)));
-        afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
+        mutationSideEffects.afterContentChange(noteEntity);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -211,10 +190,7 @@ public class NoteService {
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getNoteId, noteId));
         noteRevisionService.deleteByNoteId(noteId);
         noteMapper.deleteById(noteId);
-        afterCommitExecutor.execute("note-search-delete", () -> noteSearchService.delete(noteId, userId));
-        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-            NoteCacheService.noteDetailKey(userId, noteId)));
-        afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
+        mutationSideEffects.afterDelete(noteId, userId);
     }
 
     public NoteDetailResponse getNoteDetail(Long noteId) {
@@ -314,18 +290,14 @@ public class NoteService {
     public void pinNote(Long noteId, boolean pinned) {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
+        if (Objects.equals(Boolean.TRUE.equals(noteEntity.getPinned()), pinned)) {
+            return;
+        }
         noteEntity.setPinned(pinned);
         noteEntity.setUpdatedAt(LocalDateTime.now());
         noteMapper.updateById(noteEntity);
-        afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-            NoteCacheService.noteDetailKey(userId, noteId)));
-        afterCommitExecutor.execute("cache-evict-note-list", () -> evictNoteLists(userId));
-    }
-
-    private void evictNoteLists(Long userId) {
-        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
+        // Pin is metadata for ranking/search, not content; skip AI pipeline.
+        mutationSideEffects.afterIndexMetadataChange(noteEntity);
     }
 
     private NoteDetailResponse toDetailResponse(NoteEntity noteEntity) {
@@ -443,13 +415,9 @@ public class NoteService {
         return !title.equals(noteEntity.getTitle())
             || !contentMd.equals(noteEntity.getContentMd())
             || !contentPlain.equals(noteEntity.getContentPlain())
-            || !java.util.Objects.equals(folderId, noteEntity.getFolderId())
-            || !java.util.Objects.equals(parentId, noteEntity.getParentId())
-            || !java.util.Objects.equals(sortOrder, noteEntity.getSortOrder())
-            || !java.util.Objects.equals(pinned, noteEntity.getPinned());
-    }
-
-    private NoteDocument toNoteDocument(NoteEntity noteEntity) {
-        return NoteSearchDocuments.from(noteEntity);
+            || !Objects.equals(folderId, noteEntity.getFolderId())
+            || !Objects.equals(parentId, noteEntity.getParentId())
+            || !Objects.equals(sortOrder, noteEntity.getSortOrder())
+            || !Objects.equals(pinned, noteEntity.getPinned());
     }
 }

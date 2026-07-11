@@ -46,8 +46,10 @@ class NoteRevisionServiceTest {
 
     @BeforeEach
     void setUp() {
+        NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
+            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
         noteRevisionService = new NoteRevisionService(
-            noteRevisionMapper, noteMapper, noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
+            noteRevisionMapper, noteMapper, mutationSideEffects);
 
         UserEntity user = new UserEntity();
         user.setId(1L);

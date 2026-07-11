@@ -62,9 +62,11 @@ class NoteServiceTest {
 
     @BeforeEach
     void setUp() {
+        NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
+            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
         noteService = new NoteService(
-            noteMapper, folderMapper, noteTagMapper, tagService, noteSearchService,
-            noteRevisionService, noteShareService, new AfterCommitExecutor(), cacheService, aiPipelineService);
+            noteMapper, folderMapper, noteTagMapper, tagService,
+            noteRevisionService, noteShareService, cacheService, mutationSideEffects);
         lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
             Supplier<?> loader = invocation.getArgument(2);
             return loader.get();

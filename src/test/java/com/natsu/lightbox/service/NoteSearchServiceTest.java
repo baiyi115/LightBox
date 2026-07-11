@@ -20,6 +20,7 @@ import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -271,7 +272,7 @@ class NoteSearchServiceTest {
 
     @Test
     void deleteShouldInvalidateAiCachesWhenElasticsearchIsUnavailable() {
-        when(elasticsearchOperations.delete(NoteSearchService.buildDocumentId(100L, 1L), NoteDocument.class))
+        when(elasticsearchOperations.delete(NoteSearchDocuments.documentId(100L, 1L), NoteDocument.class))
             .thenThrow(new RuntimeException("Connection refused"));
 
         noteSearchService.delete(100L, 1L);

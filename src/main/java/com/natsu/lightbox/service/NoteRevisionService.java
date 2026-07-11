@@ -2,24 +2,21 @@ package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.TextUtils;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.security.SecurityUtils;
-import com.natsu.lightbox.service.search.NoteDocument;
-import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 @Service
 public class NoteRevisionService {
@@ -30,23 +27,14 @@ public class NoteRevisionService {
 
     private final NoteRevisionMapper noteRevisionMapper;
     private final NoteMapper noteMapper;
-    private final NoteSearchService noteSearchService;
-    private final AIPipelineService aiPipelineService;
-    private final AfterCommitExecutor afterCommitExecutor;
-    private final NoteCacheService cacheService;
+    private final NoteMutationSideEffects mutationSideEffects;
 
     public NoteRevisionService(NoteRevisionMapper noteRevisionMapper,
                                NoteMapper noteMapper,
-                               NoteSearchService noteSearchService,
-                               AIPipelineService aiPipelineService,
-                               AfterCommitExecutor afterCommitExecutor,
-                               NoteCacheService cacheService) {
+                               NoteMutationSideEffects mutationSideEffects) {
         this.noteRevisionMapper = noteRevisionMapper;
         this.noteMapper = noteMapper;
-        this.noteSearchService = noteSearchService;
-        this.aiPipelineService = aiPipelineService;
-        this.afterCommitExecutor = afterCommitExecutor;
-        this.cacheService = cacheService;
+        this.mutationSideEffects = mutationSideEffects;
     }
 
     public void saveSnapshot(NoteEntity noteEntity) {
@@ -149,12 +137,7 @@ public class NoteRevisionService {
         noteEntity.setUpdatedAt(LocalDateTime.now());
         noteMapper.updateById(noteEntity);
 
-        afterCommitExecutor.execute("note-search-sync", () -> noteSearchService.sync(toNoteDocument(noteEntity)));
-        afterCommitExecutor.execute("ai-pipeline", () -> aiPipelineService.afterNoteSaved(noteEntity));
-        afterCommitExecutor.execute("cache-evict-note", () -> cacheService.evict(
-            NoteCacheService.noteDetailKey(userId, noteId)));
-        afterCommitExecutor.execute("cache-evict-note-list", () ->
-            cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId)));
+        mutationSideEffects.afterContentChange(noteEntity);
     }
 
     public void deleteByNoteId(Long noteId) {
@@ -292,7 +275,7 @@ public class NoteRevisionService {
             .id(entity.getId())
             .versionNo(entity.getVersionNo())
             .title(entity.getTitle())
-            .excerpt(summarizeText(entity.getContentPlain(), 120))
+            .excerpt(TextUtils.summarize(entity.getContentPlain(), 120))
             .createdAt(entity.getCreatedAt())
             .build();
     }
@@ -302,7 +285,7 @@ public class NoteRevisionService {
             .id(entity.getId())
             .versionNo(entity.getVersionNo())
             .title(entity.getTitle())
-            .excerpt(summarizeText(entity.getContentPlain(), 120))
+            .excerpt(TextUtils.summarize(entity.getContentPlain(), 120))
             .contentMd(entity.getContentMd())
             .contentPlain(entity.getContentPlain())
             .folderId(entity.getFolderId())
@@ -311,20 +294,5 @@ public class NoteRevisionService {
             .pinned(entity.getPinned())
             .createdAt(entity.getCreatedAt())
             .build();
-    }
-
-    private String summarizeText(String value, int maxLength) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        String normalized = value.replace('\n', ' ').trim();
-        if (normalized.length() <= maxLength) {
-            return normalized;
-        }
-        return normalized.substring(0, maxLength) + "...";
-    }
-
-    private NoteDocument toNoteDocument(NoteEntity noteEntity) {
-        return NoteSearchDocuments.from(noteEntity);
     }
 }

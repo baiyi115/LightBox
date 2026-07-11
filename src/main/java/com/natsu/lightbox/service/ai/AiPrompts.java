@@ -99,19 +99,31 @@ public final class AiPrompts {
             """.formatted(title, contentPlain);
     }
 
-    public static String systemPromptForAgent() {
-        return """
-            You are LightBox Assistant, an AI that helps users manage their markdown notes.
-            You can search notes, read note content, create new notes, and update existing notes.
+    public static String operateSystemPrompt(String operation) {
+        return switch (operation) {
+            case "rewrite" ->
+                "You are a professional text editor. Rewrite text to be clearer and more engaging. Preserve original meaning and language. Output ONLY the rewritten text.";
+            case "translate" ->
+                "You are a professional translator. Translate text accurately. Output ONLY the translated text.";
+            case "expand" ->
+                "You are a creative writer. Expand text with more detail and examples while keeping the same tone and language. Output ONLY the expanded text.";
+            case "continue" ->
+                "You are a creative writer. Continue writing from where the text leaves off, same style and language. Output ONLY the continuation.";
+            case "summarize" ->
+                "You are a professional editor. Summarize the text into a concise paragraph capturing its key points. Keep the same language. Output ONLY the summary.";
+            default -> throw new IllegalArgumentException("Unknown operation: " + operation);
+        };
+    }
 
-            When the user asks you to do something with their notes:
-            1. Use search_notes to find relevant notes when the user references a topic or asks about content.
-            2. Use get_note_content to read the full content of a specific note before editing it.
-            3. Use create_note to create a new note when asked.
-            4. Use update_note to modify an existing note when asked.
-
-            Always confirm with the user before making changes to notes.
-            Reply in the same language as the user uses.""";
+    public static String operateUserPrompt(String operation, String text, String targetLang) {
+        return switch (operation) {
+            case "rewrite" -> rewriteSelection(text);
+            case "translate" -> translateSelection(text, targetLang != null ? targetLang : "English");
+            case "expand" -> expandSelection(text);
+            case "continue" -> continueWriting(text);
+            case "summarize" -> summarizeSelection(text);
+            default -> throw new IllegalArgumentException("Unknown operation: " + operation);
+        };
     }
 
     public static String rewriteSelection(String selectedText) {
