@@ -160,17 +160,17 @@ function summarizeCodeBlock(code: string) {
 
 <template>
   <section class="history-panel" aria-label="历史版本">
-    <header class="panel-header">
+    <header class="panel-header lb-side-panel-header">
       <div>
         <h2>历史版本</h2>
         <p v-if="total">{{ total }} 个版本</p>
       </div>
-      <div class="panel-actions">
+      <div class="panel-actions lb-side-panel-actions">
         <button type="button" class="text-action" aria-label="刷新历史版本" @click="load">
           <el-icon><Refresh /></el-icon>
           刷新
         </button>
-        <button type="button" class="icon-action" aria-label="关闭历史版本" @click="emit('close')">
+        <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭历史版本" @click="emit('close')">
           <el-icon><Close /></el-icon>
         </button>
       </div>

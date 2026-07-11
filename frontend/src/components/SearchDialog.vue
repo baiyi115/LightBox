@@ -4,7 +4,7 @@ import { Clock, Close, Delete, FolderOpened, MagicStick, Plus, Search, StarFille
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
-import { displayNoteTitle } from '@/utils/noteTitle'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -31,6 +31,7 @@ const searchError = ref('')
 const searchResults = ref<NoteSearchItem[]>([])
 const inputRef = ref<HTMLInputElement | null>(null)
 const dialogRef = ref<HTMLElement | null>(null)
+const highlightedIndex = ref(-1)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let searchController: AbortController | null = null
 let searchSequence = 0
@@ -62,6 +63,7 @@ watch(
     searched.value = false
     searchError.value = ''
     searchResults.value = []
+    highlightedIndex.value = -1
     void nextTick(() => inputRef.value?.focus())
   },
 )
@@ -75,6 +77,7 @@ watch(keyword, (value) => {
     searched.value = false
     searchError.value = ''
     searchResults.value = []
+    highlightedIndex.value = -1
     return
   }
   searchTimer = setTimeout(() => void runSearch(query), 200)
@@ -138,6 +141,70 @@ function runCommand(name: 'new-note' | 'open-ai' | 'open-trash') {
   close()
 }
 
+
+function resultTitleParts(title: string) {
+  const { emoji, text } = splitNoteTitle(title.replace(/<\/?em>/gi, ''))
+  return { emoji, text: text || displayNoteTitle(title) }
+}
+
+function titleHighlightHtml(title: string) {
+  // Keep server highlight markup on full title string, strip leading emoji for display text only.
+  const raw = title || ''
+  const { emoji } = splitNoteTitle(raw.replace(/<\/?em>/gi, ''))
+  if (!emoji) return safeHighlightHtml(raw)
+  // Remove first emoji chars from highlighted html when present as plain prefix
+  const plain = raw.replace(/<\/?em>/gi, '')
+  const split = splitNoteTitle(plain)
+  if (!split.emoji) return safeHighlightHtml(raw)
+  // Best-effort: if title is plain emoji + space + rest without nested tags around emoji
+  const re = new RegExp('^' + split.emoji.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*')
+  const stripped = raw.replace(re, '')
+  return safeHighlightHtml(stripped)
+}
+
+const navigableItems = computed(() => {
+  const notes = searchResults.value.map((item) => ({ kind: 'note' as const, id: item.noteId }))
+  const folders = folderResults.value.map((folder) => ({ kind: 'folder' as const, id: folder.id }))
+  if (notes.length || folders.length) return [...notes, ...folders]
+  if (!searched.value && !keyword.value.trim()) {
+    const cmds: Array<{ kind: 'command'; id: 'new-note' | 'open-ai' | 'open-trash' }> = [
+      { kind: 'command', id: 'new-note' },
+      { kind: 'command', id: 'open-ai' },
+      { kind: 'command', id: 'open-trash' },
+    ]
+    const recents = recentNotes.value.map((note) => ({ kind: 'note' as const, id: note.id }))
+    return [...cmds, ...recents]
+  }
+  return []
+})
+
+function onSearchKeydown(event: KeyboardEvent) {
+  const items = navigableItems.value
+  if (!items.length) {
+    if (event.key === 'Enter') void runSearch()
+    return
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    highlightedIndex.value = (highlightedIndex.value + 1) % items.length
+    return
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    highlightedIndex.value = highlightedIndex.value <= 0 ? items.length - 1 : highlightedIndex.value - 1
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    const idx = highlightedIndex.value >= 0 ? highlightedIndex.value : 0
+    const item = items[idx]
+    if (!item) return
+    if (item.kind === 'note') openNote(item.id)
+    else if (item.kind === 'folder') openFolder(item.id)
+    else runCommand(item.id)
+  }
+}
+
 function safeHighlightHtml(value: string) {
   return value
     .split(/(<\/?em>)/gi)
@@ -174,7 +241,7 @@ function escapeHtml(value: string) {
             autocomplete="off"
             aria-label="搜索笔记"
             placeholder="搜索页面、段落和关键词…"
-            @keyup.enter="runSearch()"
+            @keydown="onSearchKeydown"
           />
           <kbd>Enter</kbd>
           <button type="button" aria-label="关闭搜索" @click="close">
@@ -192,17 +259,36 @@ function escapeHtml(value: string) {
             <section v-if="searchResults.length">
               <div class="command-section__label">页面</div>
               <ul class="search-results">
-                <li v-for="item in searchResults" :key="item.noteId">
-                  <button type="button" @click="openNote(item.noteId)">
-                    <span class="search-result__title" v-html="safeHighlightHtml(item.title)" />
-                    <span class="search-result__excerpt" v-html="safeHighlightHtml(item.highlight)" />
+                <li v-for="(item, index) in searchResults" :key="item.noteId">
+                  <button
+                    type="button"
+                    class="search-result"
+                    :class="{ 'is-active': highlightedIndex === index }"
+                    @mouseenter="highlightedIndex = index"
+                    @click="openNote(item.noteId)"
+                  >
+                    <span class="search-result__mark" aria-hidden="true">
+                      <span v-if="resultTitleParts(item.title).emoji">{{ resultTitleParts(item.title).emoji }}</span>
+                      <span v-else class="search-result__mark-fallback">□</span>
+                    </span>
+                    <span class="search-result__body">
+                      <span class="search-result__title" v-html="titleHighlightHtml(item.title)" />
+                      <span class="search-result__excerpt" v-html="safeHighlightHtml(item.highlight)" />
+                    </span>
                   </button>
                 </li>
               </ul>
             </section>
             <section v-if="folderResults.length" class="folder-results">
               <div class="command-section__label">文件夹</div>
-              <button v-for="folder in folderResults" :key="folder.id" type="button" @click="openFolder(folder.id)">
+              <button
+                v-for="(folder, folderIndex) in folderResults"
+                :key="folder.id"
+                type="button"
+                :class="{ 'is-active': highlightedIndex === searchResults.length + folderIndex }"
+                @mouseenter="highlightedIndex = searchResults.length + folderIndex"
+                @click="openFolder(folder.id)"
+              >
                 <el-icon><FolderOpened /></el-icon>
                 <span><strong>{{ folder.name }}</strong><small>{{ folder.path }}</small></span>
               </button>
@@ -224,8 +310,17 @@ function escapeHtml(value: string) {
             </section>
             <section v-if="recentNotes.length" class="command-section">
               <div class="command-section__label"><el-icon><Clock /></el-icon>最近页面</div>
-              <button v-for="note in recentNotes" :key="note.id" type="button" @click="openNote(note.id)">
-                <el-icon><StarFilled v-if="note.pinned" /><Clock v-else /></el-icon>
+              <button
+                v-for="note in recentNotes"
+                :key="note.id"
+                type="button"
+                @click="openNote(note.id)"
+              >
+                <span class="search-result__mark" aria-hidden="true">
+                  <span v-if="splitNoteTitle(note.title).emoji">{{ splitNoteTitle(note.title).emoji }}</span>
+                  <el-icon v-else-if="note.pinned"><StarFilled /></el-icon>
+                  <el-icon v-else><Clock /></el-icon>
+                </span>
                 <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
                 <small>{{ note.updatedAt?.replace('T', ' ').slice(5, 16) }}</small>
               </button>
@@ -256,7 +351,7 @@ function escapeHtml(value: string) {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--lb-border-strong);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: 0 18px 48px rgba(25, 26, 28, 0.18);
 }
@@ -288,7 +383,7 @@ function escapeHtml(value: string) {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
@@ -301,7 +396,7 @@ function escapeHtml(value: string) {
 
 kbd {
   border: 1px solid var(--lb-border);
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: var(--lb-surface-subtle);
   padding: 2px 6px;
   color: var(--lb-text-muted);
@@ -326,17 +421,48 @@ kbd {
   gap: 8px;
 }
 
-.search-results button {
+
+.search-result {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: flex-start;
+  gap: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   padding: 10px 12px;
   text-align: left;
   cursor: pointer;
+}
+
+.search-result__mark {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--lb-text-faint);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.search-result__mark-fallback {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.search-result__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.search-results button.is-active,
+.folder-results > button.is-active,
+.command-section > button.is-active {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
 }
 
 .search-results button:hover,
@@ -362,7 +488,7 @@ kbd {
 }
 
 :deep(em) {
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: var(--lb-yellow-bg);
   color: inherit;
   font-style: normal;
@@ -385,7 +511,7 @@ kbd {
 .search-status--error button {
   min-height: 36px;
   border: 1px solid var(--lb-border-strong);
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: var(--lb-surface);
   padding: 0 14px;
   color: var(--lb-text);
@@ -401,7 +527,7 @@ kbd {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   padding: 6px 12px;
   color: var(--lb-text-muted);
@@ -429,7 +555,7 @@ kbd {
 .folder-results small {
   overflow: hidden;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -446,7 +572,7 @@ kbd {
   gap: 5px;
   padding: 0 9px;
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -459,7 +585,7 @@ kbd {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   padding: 0 10px;
   color: var(--lb-text);
@@ -478,7 +604,7 @@ kbd {
 .command-section > button small,
 .command-section > button kbd {
   color: var(--lb-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {

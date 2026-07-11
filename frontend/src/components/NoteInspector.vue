@@ -253,13 +253,13 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 
 <template>
   <aside class="note-inspector">
-    <header class="panel-header">
+    <header class="panel-header lb-side-panel-header">
       <h2>页面属性</h2>
-      <div class="panel-actions">
+      <div class="panel-actions lb-side-panel-actions">
         <button
           v-if="activeNote"
           type="button"
-          class="icon-action"
+          class="icon-action lb-side-panel-icon"
           :aria-label="activeNote.pinned ? '取消置顶' : '置顶'"
           @click="togglePin"
         >
@@ -268,7 +268,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
             <Star v-else />
           </el-icon>
         </button>
-        <button type="button" class="icon-action" aria-label="关闭页面属性" @click="emit('close')">
+        <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭页面属性" @click="emit('close')">
           <el-icon><Close /></el-icon>
         </button>
       </div>

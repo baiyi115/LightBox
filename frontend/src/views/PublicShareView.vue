@@ -5,6 +5,7 @@ import Vditor from 'vditor'
 import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
 import { formatTime } from '@/utils/formatTime'
+import { displayNoteTitle, splitNoteTitle } from '@/utils/noteTitle'
 import type { PublicNoteResponse } from '@/types/api'
 
 const route = useRoute()
@@ -46,7 +47,10 @@ async function load() {
     <article v-if="note" class="share-document">
       <header class="share-head">
         <span class="share-brand">LightBox 分享</span>
-        <h1>{{ note.title || '未命名笔记' }}</h1>
+        <h1>
+          <span v-if="splitNoteTitle(note.title).emoji" class="share-emoji" aria-hidden="true">{{ splitNoteTitle(note.title).emoji }}</span>
+          {{ displayNoteTitle(note.title, '未命名笔记') }}
+        </h1>
         <div class="share-meta">
           <span>更新于 {{ formatTime(note.updatedAt) }}</span>
           <span v-if="note.tags.length">{{ note.tags.map((tag) => tag.name).join('、') }}</span>
@@ -65,15 +69,17 @@ async function load() {
 <style scoped>
 .public-share {
   min-height: 100vh;
-  background:
-    linear-gradient(180deg, rgba(246, 244, 239, 0.85), rgba(255, 255, 255, 0) 280px),
-    var(--lb-app-bg);
+  background: var(--lb-app-bg);
 }
 
 .share-document {
-  width: min(840px, calc(100% - 32px));
+  width: min(var(--lb-content-max-width), calc(100% - 32px));
   margin: 0 auto;
-  padding: 56px 0 80px;
+  padding: 48px 0 80px;
+}
+
+.share-emoji {
+  margin-right: 8px;
 }
 
 .share-head {
@@ -82,16 +88,18 @@ async function load() {
 }
 
 .share-brand {
-  color: var(--lb-accent);
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .share-head h1 {
   margin: 12px 0 10px;
   color: var(--lb-text-strong);
-  font-size: clamp(32px, 5vw, 48px);
-  line-height: 1.1;
+  font-size: clamp(30px, 4vw, 40px);
+  line-height: 1.15;
+  font-weight: 700;
 }
 
 .share-meta {

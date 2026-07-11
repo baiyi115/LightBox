@@ -458,7 +458,7 @@ function handleWindowPointerDown(event: PointerEvent) {
       />
     </div>
 
-    <main class="workspace-main">
+    <main class="workspace-main" :class="{ 'workspace-main--side-panel': sidePanelVisible && !agentFullscreen }">
       <DocumentToolbar
         :save-status="editorSaveStatus"
         :sidebar-collapsed="sidebarCollapsed"
@@ -590,6 +590,12 @@ function handleWindowPointerDown(event: PointerEvent) {
   min-height: 0;
   background: var(--lb-editor-bg);
 }
+
+.workspace-main--side-panel {
+  /* Keep editor geometry stable: reserve overlay width so body does not reflow into a third grid column. */
+  padding-right: var(--side-panel-width);
+}
+
 
 .workspace-sidebar-host {
   min-width: 0;
@@ -801,6 +807,10 @@ function handleWindowPointerDown(event: PointerEvent) {
 }
 
 @media (max-width: 768px) {
+  .workspace-main--side-panel {
+    padding-right: 0;
+  }
+
   .workspace-shell {
     grid-template-columns: 1fr;
     transition: none;

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -68,20 +68,21 @@ async function submit() {
       </div>
 
       <div class="login-tabs">
-        <button :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
-        <button :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
+        <button type="button" :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
+        <button type="button" :class="{ active: mode === 'register' }" @click="switchMode('register')">注册</button>
       </div>
 
       <form class="login-form" @submit.prevent="submit">
         <label>
           <span>用户名</span>
-          <input v-model="form.username" placeholder="输入用户名" autocomplete="username" />
+          <input v-model="form.username" name="username" placeholder="输入用户名" autocomplete="username" />
         </label>
         <label>
           <span>密码</span>
           <div class="password-field">
             <input
               v-model="form.password"
+              name="password"
               :type="passwordVisible ? 'text' : 'password'"
               placeholder="输入密码"
               :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
@@ -95,6 +96,7 @@ async function submit() {
           <span>邮箱</span>
           <input
             v-model="form.email"
+            name="email"
             type="email"
             placeholder="输入邮箱"
             autocomplete="email"
@@ -123,7 +125,8 @@ async function submit() {
   padding: 40px 32px;
   border: 1px solid var(--lb-border);
   background: var(--lb-surface);
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-xl);
+  box-shadow: var(--lb-shadow-soft);
 }
 
 .login-brand {
@@ -191,7 +194,7 @@ async function submit() {
   border-radius: var(--lb-radius-sm);
   font-size: 14px;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color var(--lb-motion-fast), box-shadow var(--lb-motion-fast);
 }
 
 .password-field {
@@ -208,7 +211,7 @@ async function submit() {
   right: 5px;
   bottom: 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   padding: 0 8px;
   color: var(--lb-text-muted);
@@ -221,8 +224,11 @@ async function submit() {
   color: var(--lb-text-strong);
 }
 
-.login-form input:focus {
-  border-color: var(--lb-text-strong);
+.login-form input:focus,
+.login-form input:focus-visible {
+  outline: 0;
+  border-color: var(--lb-border-focus);
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
 }
 
 .submit-btn {
@@ -234,7 +240,7 @@ async function submit() {
   border-radius: var(--lb-radius-sm);
   font-size: 14px;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity var(--lb-motion-fast);
 }
 
 @media (max-width: 480px) {

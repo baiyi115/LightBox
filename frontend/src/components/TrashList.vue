@@ -39,12 +39,12 @@ function purge(note: NoteSummary) {
 
 <template>
   <section class="trash-list">
-    <header class="trash-list__header">
+    <header class="trash-list__header lb-side-panel-header">
       <div>
         <h2>回收站</h2>
         <p>{{ trashTotal }} 个已删除页面</p>
       </div>
-      <button type="button" class="icon-action" aria-label="关闭回收站" @click="emit('close')">
+      <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭回收站" @click="emit('close')">
         <el-icon><Close /></el-icon>
       </button>
     </header>

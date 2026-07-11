@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
             @keydown.enter="submitRenameFolder(folder.id)"
             @keydown.esc="cancelRenameFolder"
           />
-          <button v-else type="button" class="folder-row__main" @click="selectFolder(folder.id)">
+          <button v-else type="button" class="folder-row__main" :aria-label="`打开文件夹 ${folder.name}`" @click="selectFolder(folder.id)">
             {{ folder.name }}
           </button>
           <div class="folder-row__actions">

@@ -340,6 +340,71 @@ a {
   height: 1em;
 }
 
+
+/* Shared side-panel chrome (inspector / history / trash / agent shell) */
+.lb-side-panel-header {
+  min-height: var(--lb-panel-header-height);
+  height: var(--lb-panel-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--lb-border-light);
+  flex: 0 0 auto;
+}
+
+.lb-side-panel-header h2 {
+  margin: 0;
+  color: var(--lb-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.lb-side-panel-header p {
+  margin: 2px 0 0;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.lb-side-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.lb-side-panel-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.lb-side-panel-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
+}
+
+.lb-side-panel-icon:hover,
+.lb-side-panel-icon:focus-visible {
+  outline: 0;
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

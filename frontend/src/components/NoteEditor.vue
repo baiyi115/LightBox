@@ -30,6 +30,7 @@ const DRAFT_MAX_CONTENT_LENGTH = 500_000
 const DRAFT_MAX_COUNT = 8
 const DRAFT_INDEX_KEY = 'lightbox_note_draft_index'
 const DRAFT_KEY_PREFIX = 'lightbox_note_draft_'
+const COVER_KEY_PREFIX = 'lightbox_note_cover_'
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
 const SELECTION_TOOLBAR_WIDTH = 280
@@ -87,6 +88,22 @@ const blockPlusPosition = ref({ left: 0, top: 0 })
 const blockPlusVisible = ref(false)
 const hoveredParagraph = ref<HTMLElement | null>(null)
 const pageEmojiOptions = PAGE_EMOJI_OPTIONS
+
+const COVER_PRESETS = [
+  { id: 'slate', label: 'slate', value: 'linear-gradient(135deg, #d7dbe2 0%, #eef1f5 55%, #f7f7f5 100%)' },
+  { id: 'sand', label: 'sand', value: 'linear-gradient(135deg, #e8dfd0 0%, #f4eee4 55%, #faf7f2 100%)' },
+  { id: 'mist', label: 'mist', value: 'linear-gradient(135deg, #c9d7ea 0%, #e4edf8 55%, #f5f8fc 100%)' },
+  { id: 'sage', label: 'sage', value: 'linear-gradient(135deg, #c9ddd0 0%, #e4f0e8 55%, #f4faf6 100%)' },
+  { id: 'blush', label: 'blush', value: 'linear-gradient(135deg, #ebcfcf 0%, #f6e8e8 55%, #fcf6f6 100%)' },
+  { id: 'lavender', label: 'lavender', value: 'linear-gradient(135deg, #d8d0ea 0%, #ece7f7 55%, #f8f6fc 100%)' },
+  { id: 'amber', label: 'amber', value: 'linear-gradient(135deg, #ecd7ad 0%, #f7ebcf 55%, #fcf7ea 100%)' },
+  { id: 'solid-soft', label: 'soft', value: '#f0f0ed' },
+] as const
+
+const pageCover = ref<string | null>(null)
+const coverPickerOpen = ref(false)
+const coverPickerEl = ref<HTMLElement>()
+const coverPresets = COVER_PRESETS
 const saving = ref(false)
 const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
@@ -1859,6 +1876,41 @@ function createFirstPage() {
 }
 
 
+
+function coverKey(noteId: number) {
+  return `${COVER_KEY_PREFIX}${noteId}`
+}
+
+function loadPageCover(noteId: number | null | undefined) {
+  if (noteId == null) {
+    pageCover.value = null
+    return
+  }
+  try {
+    pageCover.value = localStorage.getItem(coverKey(noteId))
+  } catch {
+    pageCover.value = null
+  }
+}
+
+function setPageCover(value: string | null) {
+  pageCover.value = value
+  coverPickerOpen.value = false
+  const noteId = detail.value?.id ?? activeNote.value?.id
+  if (noteId == null) return
+  try {
+    if (value) localStorage.setItem(coverKey(noteId), value)
+    else localStorage.removeItem(coverKey(noteId))
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function toggleCoverPicker() {
+  coverPickerOpen.value = !coverPickerOpen.value
+  if (coverPickerOpen.value) emojiPickerOpen.value = false
+}
+
 function composeTitleFromParts() {
   title.value = joinNoteTitle(pageEmoji.value, titleText.value)
 }
@@ -1974,8 +2026,11 @@ function formatMetaTime(value?: string | null) {
 
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
-  if (emojiPickerOpen.value && !target?.closest('.page-icon, .emoji-picker')) {
+  if (emojiPickerOpen.value && !target?.closest('.page-icon, .emoji-picker, .page-cover, .cover-picker')) {
     emojiPickerOpen.value = false
+  }
+  if (coverPickerOpen.value && !target?.closest('.page-cover, .cover-picker, .page-icon')) {
+    coverPickerOpen.value = false
   }
   if (selectedBlockMeta.value) {
     const keepSelection =
@@ -2012,6 +2067,15 @@ watch(title, () => {
   }
   scheduleSave()
 })
+
+watch(
+  () => activeNote.value?.id,
+  (id) => {
+    loadPageCover(id)
+    coverPickerOpen.value = false
+  },
+  { immediate: true },
+)
 
 watch(
   activeNote,
@@ -2105,6 +2169,51 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   <section v-loading="noteLoading" class="editor-pane lb-scroll">
     <template v-if="detail">
       <article class="document-body">
+        <div class="page-cover" :class="{ 'page-cover--empty': !pageCover }">
+          <div
+            v-if="pageCover"
+            class="page-cover__banner"
+            :style="{ background: pageCover }"
+            aria-hidden="true"
+          />
+          <div class="page-cover__actions">
+            <button
+              type="button"
+              class="page-cover__btn"
+              :aria-expanded="coverPickerOpen"
+              :aria-label="pageCover ? 'change cover' : 'add cover'"
+              @click.stop="toggleCoverPicker"
+            >{{ pageCover ? '更换封面' : '添加封面' }}</button>
+            <button
+              v-if="pageCover"
+              type="button"
+              class="page-cover__btn"
+              aria-label="remove cover"
+              @click.stop="setPageCover(null)"
+            >移除</button>
+            <div v-if="coverPickerOpen" ref="coverPickerEl" class="cover-picker" role="listbox" aria-label="cover colors">
+              <div class="cover-picker__head">
+                <span>封面颜色</span>
+                <button type="button" class="cover-picker__clear" @click.stop="setPageCover(null)">清除</button>
+              </div>
+              <div class="cover-picker__grid">
+                <button
+                  v-for="preset in coverPresets"
+                  :key="preset.id"
+                  type="button"
+                  class="cover-picker__swatch"
+                  :class="{ 'cover-picker__swatch--active': pageCover === preset.value }"
+                  :style="{ background: preset.value }"
+                  role="option"
+                  :aria-selected="pageCover === preset.value"
+                  :aria-label="preset.label"
+                  :title="preset.label"
+                  @click.stop="setPageCover(preset.value)"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
         <header class="editor-head">
           <div class="title-row">
             <div class="page-icon" :class="{ 'page-icon--empty': !pageEmoji }">
@@ -2405,6 +2514,113 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   width: min(var(--lb-content-max-width), 100%);
   margin: 0 auto;
   padding: 48px 48px 120px;
+}
+
+
+.page-cover {
+  position: relative;
+  margin: -12px 0 8px;
+  min-height: 28px;
+}
+
+.page-cover__banner {
+  height: 120px;
+  margin: 0 0 10px;
+  border-radius: var(--lb-radius-lg);
+  border: 1px solid var(--lb-border-soft);
+}
+
+.page-cover__actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  opacity: 0;
+  transition: opacity var(--lb-motion-fast);
+}
+
+.page-cover:hover .page-cover__actions,
+.page-cover:focus-within .page-cover__actions,
+.page-cover--empty .page-cover__actions {
+  opacity: 1;
+}
+
+.page-cover__btn {
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-surface-hover);
+  padding: 4px 8px;
+  color: var(--lb-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.page-cover__btn:hover,
+.page-cover__btn:focus-visible {
+  outline: 0;
+  color: var(--lb-text-strong);
+  background: var(--lb-surface-active);
+}
+
+.cover-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  width: min(320px, 100%);
+  padding: 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface);
+  box-shadow: var(--lb-shadow-popover);
+}
+
+.cover-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+
+.cover-picker__clear {
+  border: 0;
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.cover-picker__clear:hover {
+  color: var(--lb-text-strong);
+}
+
+.cover-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cover-picker__swatch {
+  height: 40px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  cursor: pointer;
+  padding: 0;
+}
+
+.cover-picker__swatch--active,
+.cover-picker__swatch:hover,
+.cover-picker__swatch:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--lb-accent-ring);
+  border-color: var(--lb-accent);
 }
 
 .editor-head {
@@ -3145,6 +3361,14 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   .document-body {
     width: 100%;
     padding: 36px 20px 104px;
+  }
+
+  .page-cover__banner {
+    height: 88px;
+  }
+
+  .page-cover__actions {
+    opacity: 1;
   }
 
   .title-input {

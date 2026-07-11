@@ -833,7 +833,7 @@ function regenerate(messageIndex: number) {
 
 <template>
   <section v-if="modelValue" class="agent-panel" aria-label="LightBox AI 助手">
-    <header class="agent-header">
+    <header class="agent-header lb-side-panel-header">
       <div class="agent-header__identity">
         <el-icon class="agent-mark"><ChatDotRound /></el-icon>
         <div class="agent-title-wrap">
@@ -851,7 +851,7 @@ function regenerate(messageIndex: number) {
           <small v-if="generating">正在处理知识库</small>
         </div>
       </div>
-      <div class="agent-header__actions">
+      <div class="agent-header__actions lb-side-panel-actions">
         <button type="button" title="历史记录" aria-label="历史记录" @click="historyOpen = !historyOpen">
           <el-icon><Clock /></el-icon>
         </button>
