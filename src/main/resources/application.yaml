@@ -79,10 +79,6 @@ lightbox:
       capacity: 5
       refill-per-second: 2.0
       acquire-timeout: 10s
-  mq:
-    enabled: false
-    ai-tag-topic: lightbox-ai-tag-topic
-    ai-tag-consumer-group: lightbox-ai-tag-consumer-group
   security:
     login-rate-limit:
       enabled: true
@@ -100,17 +96,3 @@ lightbox:
       bucket: lightbox
       image-prefix: note-images
       max-file-size: 5242880
-  xxl-job:
-    enabled: false
-    admin-addresses: http://127.0.0.1:8088/xxl-job-admin
-    access-token:
-    executor-appname: lightbox-executor
-    executor-address:
-    executor-ip:
-    executor-port: 9999
-    log-path: ./logs/xxl-job
-    log-retention-days: 30
-
-rocketmq:
-  producer:
-    group: ${ROCKETMQ_PRODUCER_GROUP:lightbox-ai-tag-producer-group}

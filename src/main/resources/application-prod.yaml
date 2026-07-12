@@ -18,10 +18,6 @@ spring:
 lightbox:
   cors:
     allowed-origins: ${LIGHTBOX_CORS_ALLOWED_ORIGINS:http://localhost}
-  mq:
-    enabled: false
-  xxl-job:
-    enabled: false
   storage:
     minio:
       endpoint: ${MINIO_ENDPOINT:http://minio:9000}

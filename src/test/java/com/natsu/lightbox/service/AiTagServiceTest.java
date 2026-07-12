@@ -7,33 +7,14 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
-import com.natsu.lightbox.service.ai.mq.AiTagMessageProducer;
 import java.util.List;
 import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 
 class AiTagServiceTest {
 
     @Test
-    void shouldSendMqMessageWhenProducerExists() {
-        AiTagMessageProducer producer = mock(AiTagMessageProducer.class);
-        ObjectProvider<AiTagMessageProducer> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(producer);
-        AiProperties aiProperties = new AiProperties();
-        aiProperties.setAutoApplyTagsEnabled(true);
-
-        AiTagService service = new AiTagService(
-            provider, mock(AiClient.class), mock(TagService.class), Runnable::run, aiProperties);
-
-        service.sendRecommendationTask(buildNote());
-
-        verify(producer).sendQuietly(org.mockito.ArgumentMatchers.any());
-    }
-
-    @Test
-    void shouldApplyTagsDirectlyWhenMqDisabledAndAiEnabled() {
-        ObjectProvider<AiTagMessageProducer> provider = mock(ObjectProvider.class);
+    void shouldApplyTagsAsynchronouslyWhenAiEnabled() {
         AiClient aiClient = mock(AiClient.class);
         TagService tagService = mock(TagService.class);
         AiProperties aiProperties = new AiProperties();
@@ -44,7 +25,7 @@ class AiTagServiceTest {
         when(aiClient.recommendTags("Spring Boot", "search and ai"))
             .thenReturn(List.of("Java", "Spring Boot", "Elasticsearch"));
 
-        AiTagService service = new AiTagService(provider, aiClient, tagService, directExecutor, aiProperties);
+        AiTagService service = new AiTagService(aiClient, tagService, directExecutor, aiProperties);
         service.sendRecommendationTask(buildNote());
 
         verify(tagService).applyRecommendedTags(10L, 1L, List.of("Java", "Spring Boot", "Elasticsearch"));
@@ -52,13 +33,25 @@ class AiTagServiceTest {
 
     @Test
     void shouldSkipWhenAutoApplyTagsDisabled() {
-        ObjectProvider<AiTagMessageProducer> provider = mock(ObjectProvider.class);
         AiClient aiClient = mock(AiClient.class);
         TagService tagService = mock(TagService.class);
         AiProperties aiProperties = new AiProperties();
         aiProperties.setEnabled(true);
 
-        AiTagService service = new AiTagService(provider, aiClient, tagService, Runnable::run, aiProperties);
+        AiTagService service = new AiTagService(aiClient, tagService, Runnable::run, aiProperties);
+        service.sendRecommendationTask(buildNote());
+
+        org.mockito.Mockito.verifyNoInteractions(aiClient, tagService);
+    }
+
+    @Test
+    void shouldSkipWhenAiDisabled() {
+        AiClient aiClient = mock(AiClient.class);
+        TagService tagService = mock(TagService.class);
+        AiProperties aiProperties = new AiProperties();
+        aiProperties.setAutoApplyTagsEnabled(true);
+
+        AiTagService service = new AiTagService(aiClient, tagService, Runnable::run, aiProperties);
         service.sendRecommendationTask(buildNote());
 
         org.mockito.Mockito.verifyNoInteractions(aiClient, tagService);
