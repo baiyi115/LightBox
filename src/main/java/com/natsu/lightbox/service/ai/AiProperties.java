@@ -12,8 +12,8 @@ public class AiProperties {
     private boolean autoApplyTagsEnabled;
     private Duration answerCacheTtl = Duration.ofMinutes(10);
     private Duration connectTimeout = Duration.ofSeconds(3);
-    private Duration readTimeout = Duration.ofSeconds(15);
-    private Duration taskTimeout = Duration.ofSeconds(15);
+    private Duration readTimeout = Duration.ofSeconds(120);
+    private Duration taskTimeout = Duration.ofSeconds(30);
     private String baseUrl;
     private String apiKey;
     private String model;

@@ -68,8 +68,9 @@ lightbox:
     auto-apply-tags-enabled: false
     answer-cache-ttl: 10m
     connect-timeout: 3s
-    read-timeout: 15s
-    task-timeout: 15s
+    # Agent SSE streams need a long idle read timeout; short values force non-stream fallback.
+    read-timeout: 120s
+    task-timeout: 30s
     base-url: ${AI_BASEURL}
     api-key: ${AI_APIKEY}
     model: ${AI_MODEL}

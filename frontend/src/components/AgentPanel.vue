@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   ChatDotRound,
   Clock,
@@ -296,7 +296,7 @@ async function loadOlderMessages() {
 function toChatMessage(record: AgentMessageRecord): ChatMessage {
   const metadata = parseMetadata(record.metadataJson)
   const interrupted = record.status === 'generating'
-  return {
+  return reactive({
     id: `server-${record.id}`,
     role: record.role as 'user' | 'assistant',
     content: interrupted && !record.content ? '上次生成未正常完成。' : record.content,
@@ -304,7 +304,7 @@ function toChatMessage(record: AgentMessageRecord): ChatMessage {
     tools: metadata.tools,
     sources: metadata.sources,
     actions: metadata.actions,
-  }
+  })
 }
 
 function parseMetadata(raw?: string | null) {
@@ -454,7 +454,7 @@ async function sendMessage(raw?: string) {
       currentConversationId.value = created.id
     }
 
-    const userMessage: ChatMessage = {
+    const userMessage = reactive<ChatMessage>({
       id: crypto.randomUUID(),
       role: 'user',
       content: query,
@@ -462,8 +462,8 @@ async function sendMessage(raw?: string) {
       tools: [],
       sources: [],
       actions: [],
-    }
-    assistantMessage = {
+    })
+    assistantMessage = reactive<ChatMessage>({
       id: crypto.randomUUID(),
       role: 'assistant',
       content: '',
@@ -471,11 +471,12 @@ async function sendMessage(raw?: string) {
       tools: [],
       sources: [],
       actions: [],
-    }
+    })
     messages.value.push(userMessage, assistantMessage)
     messageTotal.value += 2
     abortController = new AbortController()
     scrollToBottom(true)
+    // Hold the reactive proxy so answer_delta / tool updates re-render during SSE.
     const streamMessage = assistantMessage
 
     const resolvedId = await streamAgentChat(
@@ -523,12 +524,12 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       break
     }
     case 'thinking':
-      message.tools.push({
+      message.tools.push(reactive({
         id: event.id || `thinking-${crypto.randomUUID()}`,
         name: 'thinking',
-        status: 'running',
+        status: 'running' as const,
         summary: event.data,
-      })
+      }))
       break
     case 'tool_call':
       completeThinkingSteps(message)
@@ -536,13 +537,13 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       if (message.status === 'generating' && message.content) {
         message.content = ''
       }
-      message.tools.push({
+      message.tools.push(reactive({
         id: event.id || crypto.randomUUID(),
         name: event.name || 'unknown',
-        status: 'running',
+        status: 'running' as const,
         summary: toolLabel(event.name || 'unknown'),
         input: event.data,
-      })
+      }))
       break
     case 'tool_result': {
       const running = [...message.tools].reverse().find((step) =>
@@ -1074,64 +1075,71 @@ function regenerate(messageIndex: number) {
             </div>
 
             <section v-if="message.tools.length" class="tool-trace" aria-label="Agent 执行过程">
-              <header class="tool-trace__header">
-                <strong>{{ toolTraceLabel(message) }}</strong>
-                <small>{{ message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length }} 个步骤</small>
-              </header>
-              <ol>
-                <li v-for="step in message.tools" :key="step.id" :class="`tool-step--${step.status}`">
-                  <span class="tool-step__dot" />
-                  <div class="tool-step__body">
-                    <div class="tool-step__heading">
-                      <strong>{{ toolLabel(step.name) }}</strong>
-                      <small>{{ toolStatusLabel(step.status) }}</small>
-                    </div>
-                    <p v-if="step.summary">{{ step.summary }}</p>
-                    <details v-if="step.input || step.output" class="tool-step__details">
-                      <summary>查看调用详情</summary>
-                      <div v-if="step.input">
-                        <span>输入</span>
-                        <pre>{{ step.input }}</pre>
+              <details class="tool-trace__shell" :open="message.status === 'generating' || message.tools.some((s) => s.status === 'running' || s.status === 'waiting_confirmation')">
+                <summary class="tool-trace__header">
+                  <span class="tool-trace__title">
+                    <span class="tool-trace__pulse" :class="{ 'is-active': message.status === 'generating' }" aria-hidden="true" />
+                    <strong>{{ toolTraceLabel(message) }}</strong>
+                  </span>
+                  <small>{{ message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length }} 步</small>
+                </summary>
+                <ol class="tool-trace__list">
+                  <li v-for="step in message.tools" :key="step.id" class="tool-step" :class="`tool-step--${step.status}`">
+                    <span class="tool-step__rail" aria-hidden="true">
+                      <span class="tool-step__dot" />
+                    </span>
+                    <div class="tool-step__body">
+                      <div class="tool-step__heading">
+                        <strong>{{ toolLabel(step.name) }}</strong>
+                        <small>{{ toolStatusLabel(step.status) }}</small>
                       </div>
-                      <div v-if="step.output">
-                        <span>结果</span>
-                        <pre>{{ step.output }}</pre>
-                      </div>
-                    </details>
+                      <p v-if="step.summary">{{ step.summary }}</p>
+                      <details v-if="step.input || step.output" class="tool-step__details">
+                        <summary>详情</summary>
+                        <div v-if="step.input">
+                          <span>输入</span>
+                          <pre>{{ step.input }}</pre>
+                        </div>
+                        <div v-if="step.output">
+                          <span>结果</span>
+                          <pre>{{ step.output }}</pre>
+                        </div>
+                      </details>
 
-                    <article
-                      v-for="action in actionsForTool(message, step.id)"
-                      :key="action.actionId"
-                      class="action-card action-card--embedded"
-                      :class="{ 'action-card--expired': isActionExpired(action) }"
-                    >
-                      <span class="action-card__eyebrow">
-                        {{ isActionExpired(action) ? '操作已过期' : '需要确认' }}
-                      </span>
-                      <h3>{{ actionTitle(action) }}</h3>
-                      <p class="action-card__target">{{ actionTarget(action) }}</p>
-                      <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
-                      <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
-                        {{ actionErrors[action.actionId] }}
-                      </p>
-                      <footer v-if="!isActionExpired(action)">
-                        <button
-                          type="button"
-                          class="action-secondary"
-                          :disabled="actionBusy[action.actionId]"
-                          @click="rejectAction(action)"
-                        >取消</button>
-                        <button
-                          type="button"
-                          class="action-primary"
-                          :disabled="actionBusy[action.actionId]"
-                          @click="approveAction(action)"
-                        >{{ actionBusy[action.actionId] ? '处理中…' : actionErrors[action.actionId] ? '重试执行' : '确认执行' }}</button>
-                      </footer>
-                    </article>
-                  </div>
-                </li>
-              </ol>
+                      <article
+                        v-for="action in actionsForTool(message, step.id)"
+                        :key="action.actionId"
+                        class="action-card action-card--embedded"
+                        :class="{ 'action-card--expired': isActionExpired(action) }"
+                      >
+                        <span class="action-card__eyebrow">
+                          {{ isActionExpired(action) ? '操作已过期' : '需要确认' }}
+                        </span>
+                        <h3>{{ actionTitle(action) }}</h3>
+                        <p class="action-card__target">{{ actionTarget(action) }}</p>
+                        <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
+                        <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
+                          {{ actionErrors[action.actionId] }}
+                        </p>
+                        <footer v-if="!isActionExpired(action)">
+                          <button
+                            type="button"
+                            class="action-secondary"
+                            :disabled="actionBusy[action.actionId]"
+                            @click="rejectAction(action)"
+                          >取消</button>
+                          <button
+                            type="button"
+                            class="action-primary"
+                            :disabled="actionBusy[action.actionId]"
+                            @click="approveAction(action)"
+                          >{{ actionBusy[action.actionId] ? '处理中…' : actionErrors[action.actionId] ? '重试执行' : '确认执行' }}</button>
+                        </footer>
+                      </article>
+                    </div>
+                  </li>
+                </ol>
+              </details>
             </section>
 
             <div class="assistant-content">
@@ -1659,18 +1667,24 @@ function regenerate(messageIndex: number) {
 .message-list {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .agent-message {
   min-width: 0;
 }
 
+.agent-message--user {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .user-message {
-  margin-left: 22px;
-  border-radius: var(--lb-radius-lg) var(--lb-radius-lg) var(--lb-radius-sm) var(--lb-radius-lg);
+  max-width: min(92%, 34rem);
+  border-radius: 14px 14px 4px 14px;
   background: var(--lb-surface-hover);
-  padding: 10px 12px;
+  border: 1px solid var(--lb-border-soft);
+  padding: 10px 13px;
   color: var(--lb-text-strong);
   font-size: 13px;
   line-height: 1.65;
@@ -1682,7 +1696,7 @@ function regenerate(messageIndex: number) {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 9px;
+  margin-bottom: 8px;
   color: var(--lb-text-muted);
   font-size: 11px;
 }
@@ -1695,12 +1709,14 @@ function regenerate(messageIndex: number) {
 .assistant-heading strong {
   color: var(--lb-text-strong);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: 0.01em;
 }
 
 .assistant-heading small {
   margin-left: auto;
-  color: var(--lb-text-muted);
+  color: var(--lb-text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 .assistant-content {
@@ -1708,6 +1724,10 @@ function regenerate(messageIndex: number) {
   font-size: 13px;
   line-height: 1.75;
   word-break: break-word;
+}
+
+.assistant-content :deep(p + p) {
+  margin-top: 0.55em;
 }
 
 .agent-message--failed .assistant-content {
@@ -1740,26 +1760,77 @@ function regenerate(messageIndex: number) {
 
 .stream-caret {
   width: 2px;
-  height: 1em;
+  height: 1.05em;
   display: inline-block;
-  margin-left: 3px;
+  margin-left: 2px;
+  border-radius: 1px;
   background: var(--lb-accent);
-  vertical-align: -0.12em;
+  vertical-align: -0.15em;
   animation: caret-blink 0.9s step-end infinite;
 }
 
 .tool-trace {
   margin: 0 0 12px;
-  border-top: 1px solid var(--lb-border);
-  border-bottom: 1px solid var(--lb-border);
-  background: transparent;
+}
+
+.tool-trace__shell {
+  border: 1px solid var(--lb-border-soft);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface-subtle);
+  overflow: hidden;
 }
 
 .tool-trace__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 2px 6px;
+  gap: 10px;
+  list-style: none;
+  padding: 8px 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tool-trace__header::-webkit-details-marker {
+  display: none;
+}
+
+.tool-trace__header::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-right: 1.5px solid var(--lb-text-faint);
+  border-bottom: 1.5px solid var(--lb-text-faint);
+  transform: rotate(45deg);
+  transition: transform var(--lb-motion-fast);
+  opacity: 0.75;
+}
+
+.tool-trace__shell[open] > .tool-trace__header::after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+
+.tool-trace__title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-trace__pulse {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--lb-text-faint);
+}
+
+.tool-trace__pulse.is-active {
+  background: var(--lb-accent);
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
+  animation: agent-pulse 0.9s ease-in-out infinite alternate;
 }
 
 .tool-trace__header strong {
@@ -1769,38 +1840,53 @@ function regenerate(messageIndex: number) {
 }
 
 .tool-trace__header small {
+  margin-left: auto;
   color: var(--lb-text-muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.tool-trace ol {
+.tool-trace__list {
   margin: 0;
-  padding: 0 2px 8px;
+  padding: 0 10px 10px;
   list-style: none;
+  border-top: 1px solid var(--lb-border-soft);
 }
 
-.tool-trace li {
+.tool-step {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
   gap: 8px;
-  padding: 7px 0;
+  padding: 9px 0 2px;
+}
+
+.tool-step + .tool-step {
+  border-top: 1px solid var(--lb-border-soft);
+}
+
+.tool-step__rail {
+  display: flex;
+  justify-content: center;
+  padding-top: 5px;
 }
 
 .tool-step__dot {
   width: 7px;
   height: 7px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--lb-green-text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-green-text) 12%, transparent);
 }
 
 .tool-step--running .tool-step__dot {
   background: var(--lb-accent);
-  animation: agent-pulse 0.8s infinite alternate;
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
+  animation: agent-pulse 0.8s ease-in-out infinite alternate;
 }
 
 .tool-step--failed .tool-step__dot {
   background: var(--lb-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-danger) 14%, transparent);
 }
 
 .tool-step--waiting_confirmation .tool-step__dot {
@@ -1811,6 +1897,7 @@ function regenerate(messageIndex: number) {
 .tool-step--cancelled .tool-step__dot,
 .tool-step--expired .tool-step__dot {
   background: var(--lb-text-muted);
+  box-shadow: none;
 }
 
 .tool-step__body {
@@ -1826,8 +1913,8 @@ function regenerate(messageIndex: number) {
 
 .tool-step__heading strong {
   color: var(--lb-text);
-  font-size: 11px;
-  font-weight: 620;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .tool-step__heading small {
@@ -1846,7 +1933,7 @@ function regenerate(messageIndex: number) {
 
 .tool-step__body > p {
   display: -webkit-box;
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   overflow: hidden;
   color: var(--lb-text-muted);
   font-size: 12px;
@@ -1856,7 +1943,7 @@ function regenerate(messageIndex: number) {
 }
 
 .tool-step__details {
-  margin-top: 5px;
+  margin-top: 6px;
 }
 
 .tool-step__details > summary {
@@ -1864,6 +1951,10 @@ function regenerate(messageIndex: number) {
   color: var(--lb-text-muted);
   font-size: 11px;
   cursor: pointer;
+}
+
+.tool-step__details > summary:hover {
+  color: var(--lb-text-strong);
 }
 
 .tool-step__details > div {
@@ -1875,15 +1966,16 @@ function regenerate(messageIndex: number) {
   margin-bottom: 3px;
   color: var(--lb-text-muted);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .tool-step__details pre {
-  max-height: 150px;
+  max-height: 140px;
   margin: 0;
   overflow: auto;
-  border-left: 2px solid var(--lb-border-strong);
-  background: var(--lb-surface-subtle);
+  border: 1px solid var(--lb-border-soft);
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface);
   padding: 7px 8px;
   color: var(--lb-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -1894,9 +1986,11 @@ function regenerate(messageIndex: number) {
 }
 
 .message-sources {
-  margin-top: 14px;
-  border-top: 1px solid var(--lb-border);
-  padding-top: 10px;
+  margin-top: 12px;
+  border: 1px solid var(--lb-border-soft);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface-subtle);
+  padding: 8px;
 }
 
 .message-sources > header {
@@ -1983,10 +2077,11 @@ function regenerate(messageIndex: number) {
 }
 
 .action-card {
-  border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 22%, var(--lb-border));
+  border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 18%, var(--lb-border));
   border-radius: var(--lb-radius-lg);
-  background: var(--lb-yellow-bg);
-  padding: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lb-yellow-bg) 88%, #fff), var(--lb-yellow-bg));
+  padding: 11px 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .action-card--embedded {
@@ -1996,6 +2091,7 @@ function regenerate(messageIndex: number) {
 .action-card--expired {
   border-color: var(--lb-border);
   background: var(--lb-surface-subtle);
+  box-shadow: none;
   opacity: 0.78;
 }
 
@@ -2004,16 +2100,22 @@ function regenerate(messageIndex: number) {
 }
 
 .action-card__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--lb-yellow-text);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 650;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .action-card h3 {
-  margin: 5px 0 2px;
+  margin: 6px 0 2px;
   color: var(--lb-text-strong);
   font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .action-card__target {
@@ -2041,27 +2143,43 @@ function regenerate(messageIndex: number) {
 .action-card footer {
   display: flex;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
   margin-top: 12px;
 }
 
 .action-card footer button {
-  min-height: 40px;
+  min-height: 32px;
   border: 0;
-  border-radius: 6px;
-  padding: 0 10px;
-  font-size: 11px;
+  border-radius: var(--lb-radius-md);
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 550;
   cursor: pointer;
+  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast);
 }
 
 .action-secondary {
-  background: color-mix(in srgb, var(--lb-surface) 72%, transparent);
+  background: color-mix(in srgb, var(--lb-surface) 82%, transparent);
   color: var(--lb-text);
+  border: 1px solid var(--lb-border-soft) !important;
+}
+
+.action-secondary:hover:not(:disabled) {
+  background: var(--lb-surface);
 }
 
 .action-primary {
   background: var(--lb-text-strong);
   color: #fff;
+}
+
+.action-primary:hover:not(:disabled) {
+  background: #1f2427;
+}
+
+.action-card footer button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .message-utilities {
@@ -2125,17 +2243,18 @@ function regenerate(messageIndex: number) {
 }
 
 .composer-surface {
-  border: 1px solid var(--lb-border-strong);
-  border-radius: var(--lb-radius-lg);
+  border: 1px solid var(--lb-border-medium);
+  border-radius: 12px;
   background: var(--lb-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   transition:
     border-color var(--lb-motion-fast),
     box-shadow var(--lb-motion-fast);
 }
 
 .composer-surface:focus-within {
-  border-color: color-mix(in srgb, var(--lb-accent) 52%, var(--lb-border));
-  box-shadow: 0 0 0 2px var(--lb-accent-soft);
+  border-color: color-mix(in srgb, var(--lb-accent) 42%, var(--lb-border));
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
 }
 
 .context-chip {
@@ -2229,25 +2348,40 @@ function regenerate(messageIndex: number) {
 }
 
 .send-button {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: grid;
   flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: var(--lb-radius-md);
+  border-radius: 999px;
   background: var(--lb-text-strong);
   color: #fff;
   cursor: pointer;
+  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast), transform var(--lb-motion-fast);
+}
+
+.send-button:hover:not(:disabled) {
+  background: #1f2427;
+}
+
+.send-button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .send-button:disabled {
-  opacity: 0.3;
+  opacity: 0.28;
   cursor: not-allowed;
 }
 
 .stop-button {
-  font-size: 11px;
+  background: var(--lb-danger);
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+.stop-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lb-danger) 88%, #000);
 }
 
 .composer-hint {
