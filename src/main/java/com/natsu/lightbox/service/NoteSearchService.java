@@ -14,6 +14,7 @@ import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
+import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import com.natsu.lightbox.vo.AiSearchReferenceResponse;
@@ -72,6 +73,7 @@ public class NoteSearchService {
     private final ObjectMapper objectMapper;
     private final AiProperties aiProperties;
     private final NoteMapper noteMapper;
+    private final DemoAccessPolicy demoAccessPolicy;
     private final ConcurrentMap<String, CompletableFuture<AiSearchAnswerResponse>> inFlightAskRequests =
         new ConcurrentHashMap<>();
     private volatile boolean searchAvailable;
@@ -83,7 +85,8 @@ public class NoteSearchService {
                              StringRedisTemplate stringRedisTemplate,
                              ObjectMapper objectMapper,
                              AiProperties aiProperties,
-                             NoteMapper noteMapper) {
+                             NoteMapper noteMapper,
+                             DemoAccessPolicy demoAccessPolicy) {
         this.elasticsearchOperations = elasticsearchOperations;
         this.aiClient = aiClient;
         this.aiTaskExecutor = aiTaskExecutor;
@@ -91,6 +94,7 @@ public class NoteSearchService {
         this.objectMapper = objectMapper;
         this.aiProperties = aiProperties;
         this.noteMapper = noteMapper;
+        this.demoAccessPolicy = demoAccessPolicy;
     }
 
     public void sync(NoteDocument document) {
@@ -136,6 +140,9 @@ public class NoteSearchService {
     }
 
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {
+        if (demoAccessPolicy.isIsolatedWorkspace()) {
+            return searchByDbLike(request);
+        }
         try {
             ensureSearchAvailable();
         } catch (Exception ex) {
@@ -186,6 +193,7 @@ public class NoteSearchService {
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
+        boolean isolatedWorkspace = demoAccessPolicy.isIsolatedWorkspace();
         String cacheKey = buildAiAskCacheKey(userId, request.getQuestion());
         AiSearchAnswerResponse cached = getCachedAiAnswer(cacheKey);
         if (cached != null) {
@@ -200,7 +208,8 @@ public class NoteSearchService {
                 CompletableFuture<AiSearchAnswerResponse> registeredFuture = inFlight;
                 registeredFuture.whenComplete((ignored, throwable) ->
                     inFlightAskRequests.remove(cacheKey, registeredFuture));
-                aiTaskExecutor.execute(() -> completeAiAnswerFuture(registeredFuture, request, userId, cacheKey));
+                aiTaskExecutor.execute(() -> completeAiAnswerFuture(
+                    registeredFuture, request, userId, cacheKey, isolatedWorkspace));
             } else {
                 inFlight = existing;
             }
@@ -215,28 +224,33 @@ public class NoteSearchService {
     private void completeAiAnswerFuture(CompletableFuture<AiSearchAnswerResponse> future,
                                         AiSearchRequest request,
                                         Long userId,
-                                        String cacheKey) {
+                                        String cacheKey,
+                                        boolean isolatedWorkspace) {
         try {
-            future.complete(generateAiAnswer(request, userId, cacheKey));
+            future.complete(generateAiAnswer(request, userId, cacheKey, isolatedWorkspace));
         } catch (Throwable throwable) {
             future.completeExceptionally(throwable);
         }
     }
 
-    private AiSearchAnswerResponse generateAiAnswer(AiSearchRequest request, Long userId, String cacheKey) {
+    private AiSearchAnswerResponse generateAiAnswer(AiSearchRequest request,
+                                                    Long userId,
+                                                    String cacheKey,
+                                                    boolean isolatedWorkspace) {
         AiSearchAnswerResponse cached = getCachedAiAnswer(cacheKey);
         if (cached != null) {
             return cached;
         }
         CompletableFuture<List<AiSearchReference>> directRecallFuture = safeSupplyAsync("direct recall",
-            () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
+            () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT, isolatedWorkspace), List.of());
         CompletableFuture<List<String>> expandedKeywordsFuture = safeSupplyAsync("keyword expansion",
             () -> aiClient.expandSearchKeywords(request.getQuestion()), List.of());
         CompletableFuture<List<String>> topicKeywordsFuture = safeSupplyAsync("topic extraction",
             () -> aiClient.extractSearchTopics(request.getQuestion()), List.of());
         CompletableFuture<List<AiSearchReference>> expandedRecallFuture = withFallback(withTimeout(expandedKeywordsFuture
             .thenCombine(topicKeywordsFuture, this::mergeKeywords)
-            .thenApplyAsync(keywords -> recallExpandedReferences(userId, request.getQuestion(), keywords), aiTaskExecutor)),
+            .thenApplyAsync(keywords -> recallExpandedReferences(
+                userId, request.getQuestion(), keywords, isolatedWorkspace), aiTaskExecutor)),
             "expanded recall", List.of());
 
         List<AiSearchReference> references;
@@ -272,7 +286,10 @@ public class NoteSearchService {
         return response;
     }
 
-    private List<AiSearchReference> recallExpandedReferences(Long userId, String question, List<String> keywords) {
+    private List<AiSearchReference> recallExpandedReferences(Long userId,
+                                                             String question,
+                                                             List<String> keywords,
+                                                             boolean isolatedWorkspace) {
         if (keywords.isEmpty()) {
             return List.of();
         }
@@ -285,7 +302,8 @@ public class NoteSearchService {
             if (!StringUtils.hasText(keyword) || question.equalsIgnoreCase(keyword.trim())) {
                 continue;
             }
-            addReferences(merged, recallReferences(userId, keyword, AI_EXPANDED_KEYWORD_LIMIT));
+            addReferences(merged, recallReferences(
+                userId, keyword, AI_EXPANDED_KEYWORD_LIMIT, isolatedWorkspace));
         }
         return new ArrayList<>(merged.values());
     }
@@ -297,9 +315,15 @@ public class NoteSearchService {
         return new ArrayList<>(merged);
     }
 
-    private List<AiSearchReference> recallReferences(Long userId, String keyword, int limit) {
+    private List<AiSearchReference> recallReferences(Long userId,
+                                                     String keyword,
+                                                     int limit,
+                                                     boolean isolatedWorkspace) {
         if (!StringUtils.hasText(keyword)) {
             return List.of();
+        }
+        if (isolatedWorkspace) {
+            return recallReferencesByDbLike(userId, keyword, limit);
         }
         try {
             ensureSearchAvailable();
@@ -551,7 +575,7 @@ public class NoteSearchService {
     }
 
     public List<AiSearchReference> searchNotes(String query, Long userId) {
-        return recallReferences(userId, query, AI_REFERENCE_LIMIT);
+        return recallReferences(userId, query, AI_REFERENCE_LIMIT, demoAccessPolicy.isIsolatedWorkspace());
     }
 
     public Optional<String> getNoteContentById(Long noteId, Long userId) {

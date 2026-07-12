@@ -1,27 +1,48 @@
 package com.natsu.lightbox.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
+import com.natsu.lightbox.dto.ChangePasswordRequest;
+import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.UserProfileResponse;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
 
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+        this.userMapper = userMapper;
+        this.passwordEncoder = passwordEncoder;
+    }
+
     public UserProfileResponse getCurrentUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof LoginUser loginUser)) {
-            throw new BusinessException(ResultCode.UNAUTHORIZED);
-        }
+        LoginUser loginUser = SecurityUtils.getLoginUser();
         return UserProfileResponse.builder()
             .id(loginUser.getUserId())
             .username(loginUser.getUsername())
             .email(loginUser.getEmail())
+            .role(loginUser.getRole().name())
+            .accountType(loginUser.getAccountType().name())
             .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(ChangePasswordRequest request) {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        UserEntity user = userMapper.selectById(loginUser.getUserId());
+        if (user == null || !passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED, "Current password is incorrect");
+        }
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userMapper.updateById(user);
     }
 }
 

@@ -21,6 +21,7 @@ import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
+import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -65,6 +66,8 @@ class NoteSearchServiceTest {
     private IndexOperations indexOperations;
     @Mock
     private NoteMapper noteMapper;
+    @Mock
+    private DemoAccessPolicy demoAccessPolicy;
 
     private NoteSearchService noteSearchService;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -79,7 +82,7 @@ class NoteSearchServiceTest {
         lenient().when(indexOperations.exists()).thenReturn(true);
         noteSearchService = new NoteSearchService(
             elasticsearchOperations, aiClient, directExecutor,
-            stringRedisTemplate, objectMapper, aiProperties, noteMapper);
+            stringRedisTemplate, objectMapper, aiProperties, noteMapper, demoAccessPolicy);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -93,6 +96,26 @@ class NoteSearchServiceTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void isolatedWorkspaceSearchShouldUseDatabaseWithoutCheckingElasticsearch() {
+        when(demoAccessPolicy.isIsolatedWorkspace()).thenReturn(true);
+        NoteEntity note = new NoteEntity();
+        note.setId(10L);
+        note.setTitle("Demo note");
+        note.setContentPlain("Deployment checklist");
+        when(noteMapper.searchByLike(1L, "deployment", 20, 0)).thenReturn(List.of(note));
+        when(noteMapper.countByLike(1L, "deployment")).thenReturn(1L);
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("deployment");
+        request.setPageNum(1);
+        request.setPageSize(20);
+
+        var response = noteSearchService.search(request);
+
+        assertThat(response.getRecords()).hasSize(1);
+        verify(elasticsearchOperations, never()).search(any(Query.class), eq(NoteDocument.class));
     }
 
     @Test

@@ -29,6 +29,10 @@ spring:
     uris: http://127.0.0.1:9200
     connection-timeout: 3s
     socket-timeout: 10s
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
 
 mybatis-plus:
   configuration:

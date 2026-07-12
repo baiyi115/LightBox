@@ -18,6 +18,12 @@ import com.natsu.lightbox.vo.ImageUploadResponse;
 import io.minio.GetObjectArgs;
 import io.minio.GetObjectResponse;
 import io.minio.MinioClient;
+import io.minio.ListObjectsArgs;
+import io.minio.RemoveObjectsArgs;
+import io.minio.Result;
+import io.minio.messages.Item;
+import java.util.List;
+import org.mockito.ArgumentCaptor;
 import io.minio.PutObjectArgs;
 import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
@@ -85,6 +91,22 @@ class ImageServiceTest {
         assertThat(response.getUrl()).startsWith("http://cdn.lightbox.local/note-images/1/");
         assertThat(response.getMarkdown()).contains("![").contains(response.getUrl());
         verify(minioClient).putObject(any(PutObjectArgs.class));
+    }
+
+    @Test
+    void deleteUserImagesShouldDeleteOnlyUserPrefix() throws Exception {
+        Item item = org.mockito.Mockito.mock(Item.class);
+        when(item.objectName()).thenReturn("note-images/7/2026/07/image.png");
+        when(minioClient.listObjects(any(ListObjectsArgs.class)))
+            .thenReturn(List.of(new Result<>(item)));
+        when(minioClient.removeObjects(any(RemoveObjectsArgs.class))).thenReturn(List.of());
+
+        imageService.deleteUserImages(7L);
+
+        ArgumentCaptor<ListObjectsArgs> captor = ArgumentCaptor.forClass(ListObjectsArgs.class);
+        verify(minioClient).listObjects(captor.capture());
+        assertThat(captor.getValue().prefix()).isEqualTo("note-images/7/");
+        verify(minioClient).removeObjects(any(RemoveObjectsArgs.class));
     }
 
     @Test

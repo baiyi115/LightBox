@@ -15,6 +15,7 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -41,13 +42,15 @@ class NoteRevisionServiceTest {
     private AIPipelineService aiPipelineService;
     @Mock
     private NoteCacheService cacheService;
+    @Mock
+    private DemoAccessPolicy demoAccessPolicy;
 
     private NoteRevisionService noteRevisionService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
+            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
         noteRevisionService = new NoteRevisionService(
             noteRevisionMapper, noteMapper, mutationSideEffects);
 

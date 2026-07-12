@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.Date;
 import javax.crypto.SecretKey;
 import org.springframework.stereotype.Component;
@@ -19,19 +20,42 @@ public class JwtTokenProvider {
     }
 
     public String generateToken(LoginUser loginUser) {
+        return generateToken(loginUser, AuthTokenType.USER, jwtProperties.getAccessTokenTtl(),
+            loginUser.getUserId(), null);
+    }
+
+    public String generateToken(LoginUser loginUser,
+                                AuthTokenType tokenType,
+                                Duration ttl,
+                                Long actorUserId,
+                                String demoSessionId) {
         Instant now = Instant.now();
-        Instant expiry = now.plus(jwtProperties.getAccessTokenTtl());
-        return Jwts.builder()
+        Instant expiry = now.plus(ttl == null ? jwtProperties.getAccessTokenTtl() : ttl);
+        var builder = Jwts.builder()
             .subject(loginUser.getUsername())
             .claim("uid", loginUser.getUserId())
+            .claim("token_type", (tokenType == null ? AuthTokenType.USER : tokenType).name())
+            .claim("actor_uid", actorUserId == null ? loginUser.getUserId() : actorUserId)
             .issuedAt(Date.from(now))
-            .expiration(Date.from(expiry))
-            .signWith(getSigningKey())
-            .compact();
+            .expiration(Date.from(expiry));
+        if (StringUtils.hasText(demoSessionId)) {
+            builder.claim("demo_session_id", demoSessionId);
+        }
+        return builder.signWith(getSigningKey()).compact();
     }
 
     public String getUsernameFromToken(String token) {
         return parseClaims(token).getSubject();
+    }
+
+    public TokenContext getTokenContext(String token) {
+        Claims claims = parseClaims(token);
+        Number actorId = claims.get("actor_uid", Number.class);
+        return new TokenContext(
+            claims.getSubject(),
+            AuthTokenType.from(claims.get("token_type", String.class)),
+            actorId == null ? null : actorId.longValue(),
+            claims.get("demo_session_id", String.class));
     }
 
     public boolean validateToken(String token) {
@@ -57,4 +81,11 @@ public class JwtTokenProvider {
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtProperties.resolvedSecretBytes());
     }
+
+    public record TokenContext(
+        String username,
+        AuthTokenType tokenType,
+        Long actorUserId,
+        String demoSessionId
+    ) {}
 }

@@ -10,12 +10,15 @@ import com.natsu.lightbox.dto.SearchIndexRepairRequest;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.SearchIndexMaintenanceService;
 import com.natsu.lightbox.service.NoteSearchService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import com.natsu.lightbox.vo.NoteSearchResponse;
 import com.natsu.lightbox.vo.SearchIndexRepairResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,6 +47,7 @@ public class SearchController {
     }
 
     @RateLimit(permits = 10, windowSeconds = 60, key = "ai-ask")
+    @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping("/ask")
     public ApiResponse<AiSearchAnswerResponse> ask(@Valid @RequestBody AiSearchRequest request) {
         return ApiResponse.success(noteSearchService.ask(request));
@@ -52,6 +56,7 @@ public class SearchController {
     @OperationLog(module = "SEARCH", operationType = "REPAIR_INDEX", description = "Repair search index")
     @RateLimit(permits = 3, windowSeconds = 3600, key = "search-index-repair")
     @PostMapping("/index/repair")
+    @PreAuthorize("hasRole('USER')")
     public ApiResponse<SearchIndexRepairResponse> repairIndex(@RequestBody(required = false) SearchIndexRepairRequest request) {
         boolean rebuildAiIndex = request != null && Boolean.TRUE.equals(request.getRebuildAiIndex());
         return ApiResponse.success(searchIndexMaintenanceService.repairUserIndex(

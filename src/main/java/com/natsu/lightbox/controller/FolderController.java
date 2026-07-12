@@ -5,6 +5,8 @@ import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.dto.CreateFolderRequest;
 import com.natsu.lightbox.dto.UpdateFolderRequest;
 import com.natsu.lightbox.service.FolderService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,12 +32,14 @@ public class FolderController {
     }
 
     @PostMapping
+    @RequireDemoCapability(DemoCapability.FOLDER_MANAGE)
     @OperationLog(module = "FOLDER", operationType = "CREATE", description = "Create folder")
     public ApiResponse<Long> createFolder(@Valid @RequestBody CreateFolderRequest request) {
         return ApiResponse.success(folderService.createFolder(request));
     }
 
     @PutMapping("/{id}")
+    @RequireDemoCapability(DemoCapability.FOLDER_MANAGE)
     @OperationLog(module = "FOLDER", operationType = "UPDATE", description = "Update folder")
     public ApiResponse<Void> updateFolder(@PathVariable Long id, @Valid @RequestBody UpdateFolderRequest request) {
         folderService.updateFolder(id, request);
@@ -43,6 +47,7 @@ public class FolderController {
     }
 
     @DeleteMapping("/{id}")
+    @RequireDemoCapability(DemoCapability.FOLDER_MANAGE)
     @OperationLog(module = "FOLDER", operationType = "DELETE", description = "Delete folder")
     public ApiResponse<Void> deleteFolder(@PathVariable Long id) {
         folderService.deleteFolder(id);

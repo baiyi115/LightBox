@@ -1,0 +1,73 @@
+package com.natsu.lightbox.service.demo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.natsu.lightbox.entity.DemoConfigEntity;
+import com.natsu.lightbox.entity.DemoReleaseEntity;
+import com.natsu.lightbox.entity.DemoSessionEntity;
+import com.natsu.lightbox.mapper.DemoConfigMapper;
+import com.natsu.lightbox.mapper.DemoReleaseMapper;
+import com.natsu.lightbox.mapper.DemoSessionMapper;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class DemoSessionResetServiceTest {
+
+    @Mock private DemoAccessPolicy accessPolicy;
+    @Mock private DemoConfigMapper demoConfigMapper;
+    @Mock private DemoReleaseMapper demoReleaseMapper;
+    @Mock private DemoSessionMapper demoSessionMapper;
+    @Mock private DemoSnapshotAssembler snapshotAssembler;
+    @Mock private DemoSnapshotCodec snapshotCodec;
+    @Mock private DemoWorkspaceDataCleaner dataCleaner;
+    @Mock private DemoWorkspaceResourceCleaner resourceCleaner;
+    @Mock private DemoWorkspaceCloner workspaceCloner;
+
+    private DemoSessionResetService resetService;
+
+    @BeforeEach
+    void setUp() {
+        resetService = new DemoSessionResetService(
+            accessPolicy, demoConfigMapper, demoReleaseMapper, demoSessionMapper,
+            snapshotAssembler, snapshotCodec, dataCleaner, resourceCleaner, workspaceCloner);
+    }
+
+    @Test
+    void resetShouldRecloneSameReleaseWithoutDeletingSessionOrQuota() {
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId("session-1");
+        session.setUserId(10L);
+        session.setReleaseId(5L);
+        DemoConfigEntity config = new DemoConfigEntity();
+        config.setId(1L);
+        config.setDefaultNoteKey("welcome");
+        DemoReleaseEntity release = new DemoReleaseEntity();
+        release.setId(5L);
+        release.setSnapshotJson("snapshot");
+        release.setChecksum("checksum");
+        DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
+            1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        when(accessPolicy.requireActiveSession()).thenReturn(session);
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(demoReleaseMapper.selectById(5L)).thenReturn(release);
+        when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
+        when(dataCleaner.clearWorkspace(10L)).thenReturn(List.of(100L));
+        when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
+            new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
+
+        var response = resetService.reset();
+
+        verify(snapshotCodec).verify("snapshot", "checksum");
+        verify(resourceCleaner).cleanupWorkspace(10L, List.of(100L));
+        verify(demoSessionMapper).updateById(session);
+        assertThat(response.defaultNoteId()).isEqualTo(200L);
+    }
+}

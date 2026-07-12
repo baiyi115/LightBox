@@ -17,6 +17,15 @@ public class OperationLogEntity {
     @TableField("user_id")
     private Long userId;
 
+    @TableField("actor_user_id")
+    private Long actorUserId;
+
+    @TableField("subject_user_id")
+    private Long subjectUserId;
+
+    @TableField("demo_session_id")
+    private String demoSessionId;
+
     private String module;
 
     @TableField("operation_type")

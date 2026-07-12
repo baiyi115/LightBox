@@ -3,6 +3,7 @@ package com.natsu.lightbox.common.aop;
 import com.natsu.lightbox.entity.OperationLogEntity;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.common.ClientIpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +49,11 @@ public class OperationLogAspect {
     private void saveLog(OperationLog operationLog, HttpServletRequest request) {
         try {
             OperationLogEntity entity = new OperationLogEntity();
-            entity.setUserId(resolveUserId());
+            Long subjectUserId = resolveSubjectUserId();
+            entity.setUserId(subjectUserId);
+            entity.setActorUserId(resolveActorUserId());
+            entity.setSubjectUserId(subjectUserId);
+            entity.setDemoSessionId(resolveDemoSessionId());
             entity.setModule(operationLog.module());
             entity.setOperationType(operationLog.operationType());
             entity.setDescription(operationLog.description());
@@ -56,7 +61,7 @@ public class OperationLogAspect {
             if (request != null) {
                 entity.setRequestUri(request.getRequestURI());
                 entity.setRequestMethod(request.getMethod());
-                entity.setIp(resolveClientIp(request));
+                entity.setIp(ClientIpUtils.resolve(request));
             }
             operationLogMapper.insert(entity);
         } catch (Exception ex) {
@@ -72,7 +77,7 @@ public class OperationLogAspect {
         return null;
     }
 
-    private Long resolveUserId() {
+    private Long resolveSubjectUserId() {
         try {
             return SecurityUtils.getCurrentUserId();
         } catch (Exception ex) {
@@ -80,12 +85,21 @@ public class OperationLogAspect {
         }
     }
 
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
+    private Long resolveActorUserId() {
+        try {
+            return SecurityUtils.getActorUserId();
+        } catch (Exception ex) {
+            return null;
         }
-        return request.getRemoteAddr();
     }
+
+    private String resolveDemoSessionId() {
+        try {
+            return SecurityUtils.getDemoSessionId();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
 }
 

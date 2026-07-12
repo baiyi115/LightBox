@@ -4,6 +4,8 @@ import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.dto.UpdateNoteShareRequest;
 import com.natsu.lightbox.service.NoteShareService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.NoteShareResponse;
 import com.natsu.lightbox.vo.PublicNoteResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,6 +29,7 @@ public class NoteShareController {
     }
 
     @PostMapping("/notes/{id}/share")
+    @RequireDemoCapability(DemoCapability.SHARE)
     @OperationLog(module = "NOTE_SHARE", operationType = "ENABLE", description = "Enable note share")
     public ApiResponse<NoteShareResponse> enableShare(@PathVariable Long id,
                                                       @RequestBody(required = false) UpdateNoteShareRequest request) {
@@ -39,6 +42,7 @@ public class NoteShareController {
     }
 
     @DeleteMapping("/notes/{id}/share")
+    @RequireDemoCapability(DemoCapability.SHARE)
     @OperationLog(module = "NOTE_SHARE", operationType = "DISABLE", description = "Disable note share")
     public ApiResponse<Void> disableShare(@PathVariable Long id) {
         noteShareService.disableShare(id);

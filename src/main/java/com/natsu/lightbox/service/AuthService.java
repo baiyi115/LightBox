@@ -10,6 +10,9 @@ import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.JwtTokenProvider;
 import com.natsu.lightbox.security.LoginAttemptLimiter;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.security.UserAccountType;
+import com.natsu.lightbox.security.UserRole;
+import com.natsu.lightbox.security.UserStatus;
 import com.natsu.lightbox.vo.LoginResponse;
 import com.natsu.lightbox.vo.UserProfileResponse;
 import java.time.LocalDateTime;
@@ -23,18 +26,24 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final SiteConfigService siteConfigService;
 
     public AuthService(UserMapper userMapper,
                        PasswordEncoder passwordEncoder,
                        JwtTokenProvider jwtTokenProvider,
-                       LoginAttemptLimiter loginAttemptLimiter) {
+                       LoginAttemptLimiter loginAttemptLimiter,
+                       SiteConfigService siteConfigService) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.siteConfigService = siteConfigService;
     }
 
     public UserProfileResponse register(RegisterRequest request) {
+        if (!siteConfigService.isRegistrationEnabled()) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "Registration is disabled");
+        }
         boolean usernameExists = userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
             .eq(UserEntity::getUsername, request.getUsername())) > 0;
         if (usernameExists) {
@@ -51,6 +60,9 @@ public class AuthService {
         userEntity.setUsername(request.getUsername());
         userEntity.setPassword(passwordEncoder.encode(request.getPassword()));
         userEntity.setEmail(request.getEmail());
+        userEntity.setRole(UserRole.USER.name());
+        userEntity.setAccountType(UserAccountType.NORMAL.name());
+        userEntity.setStatus(UserStatus.ACTIVE.name());
         userEntity.setCreatedAt(LocalDateTime.now());
         userMapper.insert(userEntity);
         return toUserProfile(userEntity);
@@ -61,6 +73,11 @@ public class AuthService {
         UserEntity userEntity = userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
             .eq(UserEntity::getUsername, request.getUsername()));
         if (userEntity == null || !passwordEncoder.matches(request.getPassword(), userEntity.getPassword())) {
+            loginAttemptLimiter.recordFailure(request.getUsername());
+            throw new BusinessException(ResultCode.UNAUTHORIZED, "Username or password is incorrect");
+        }
+        if (UserAccountType.from(userEntity.getAccountType()) != UserAccountType.NORMAL
+            || UserStatus.from(userEntity.getStatus()) != UserStatus.ACTIVE) {
             loginAttemptLimiter.recordFailure(request.getUsername());
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Username or password is incorrect");
         }
@@ -79,6 +96,8 @@ public class AuthService {
             .id(userEntity.getId())
             .username(userEntity.getUsername())
             .email(userEntity.getEmail())
+            .role(UserRole.from(userEntity.getRole()).name())
+            .accountType(UserAccountType.from(userEntity.getAccountType()).name())
             .build();
     }
 }

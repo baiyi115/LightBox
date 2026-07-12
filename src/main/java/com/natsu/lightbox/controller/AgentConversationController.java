@@ -1,5 +1,8 @@
 package com.natsu.lightbox.controller;
 
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
+
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.aop.OperationLog;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Validated
 @RestController
+@RequireDemoCapability(DemoCapability.AGENT)
 @RequestMapping("/api/agent/conversations")
 public class AgentConversationController {
 

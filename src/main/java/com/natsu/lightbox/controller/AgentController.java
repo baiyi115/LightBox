@@ -6,6 +6,8 @@ import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
@@ -52,6 +54,7 @@ public class AgentController {
     }
 
     @OperationLog(module = "AGENT", operationType = "CHAT", description = "Agent chat")
+    @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@Valid @RequestBody AgentChatRequest request) {
         SseEmitter emitter = new SseEmitter(120_000L);
@@ -85,6 +88,7 @@ public class AgentController {
     }
 
     @OperationLog(module = "AI", operationType = "OPERATE_TEXT", description = "AI text operation")
+    @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter operate(@Valid @RequestBody AiOperateRequest request) {
         SseEmitter emitter = new SseEmitter(60_000L);
@@ -117,6 +121,7 @@ public class AgentController {
     }
 
     @OperationLog(module = "AGENT", operationType = "APPROVE_ACTION", description = "Approve agent action")
+    @RequireDemoCapability(DemoCapability.AGENT_WRITE)
     @PostMapping("/actions/{actionId}/approve")
     public ApiResponse<AgentActionApproveResponse> approveAction(@PathVariable String actionId) {
         Long userId = SecurityUtils.getCurrentUserId();
@@ -124,6 +129,7 @@ public class AgentController {
     }
 
     @OperationLog(module = "AGENT", operationType = "REJECT_ACTION", description = "Reject agent action")
+    @RequireDemoCapability(DemoCapability.AGENT)
     @DeleteMapping("/actions/{actionId}")
     public ApiResponse<Void> rejectAction(@PathVariable String actionId) {
         Long userId = SecurityUtils.getCurrentUserId();

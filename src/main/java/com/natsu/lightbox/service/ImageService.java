@@ -11,23 +11,33 @@ import io.minio.GetObjectArgs;
 import io.minio.GetObjectResponse;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
+import io.minio.ListObjectsArgs;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectsArgs;
+import io.minio.Result;
 import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
+import io.minio.messages.DeleteError;
+import io.minio.messages.DeleteObject;
+import io.minio.messages.Item;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+@Slf4j
 @Service
 public class ImageService {
 
@@ -104,6 +114,123 @@ public class ImageService {
         } catch (Exception ex) {
             throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
         }
+    }
+
+    public void deleteUserImages(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        deleteByPrefix(minioProperties.imagePrefix() + "/" + userId + "/");
+    }
+
+    public List<String> listByPrefix(String prefix) {
+        if (!StringUtils.hasText(prefix)) {
+            return List.of();
+        }
+        List<String> keys = new ArrayList<>();
+        try {
+            Iterable<Result<Item>> objects = minioClient.listObjects(ListObjectsArgs.builder()
+                .bucket(minioProperties.bucket())
+                .prefix(normalizePrefix(prefix))
+                .recursive(true)
+                .build());
+            for (Result<Item> result : objects) {
+                Item item = result.get();
+                if (item != null && !item.isDir() && StringUtils.hasText(item.objectName())) {
+                    keys.add(item.objectName());
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to list objects by prefix={}", prefix, ex);
+        }
+        return keys;
+    }
+
+    public void deleteByPrefix(String prefix) {
+        if (!StringUtils.hasText(prefix)) {
+            return;
+        }
+        try {
+            List<DeleteObject> batch = new ArrayList<>(1000);
+            for (String objectKey : listByPrefix(prefix)) {
+                batch.add(new DeleteObject(objectKey));
+                if (batch.size() == 1000) {
+                    removeObjects(batch);
+                }
+            }
+            removeObjects(batch);
+        } catch (Exception ex) {
+            log.warn("Failed to delete objects by prefix={}", prefix, ex);
+        }
+    }
+
+    public Map<String, String> copyByPrefix(String sourcePrefix, String targetPrefix) {
+        if (!StringUtils.hasText(sourcePrefix) || !StringUtils.hasText(targetPrefix)) {
+            return Map.of();
+        }
+        String from = normalizePrefix(sourcePrefix);
+        String to = normalizePrefix(targetPrefix);
+        Map<String, String> copied = new java.util.LinkedHashMap<>();
+        try {
+            for (String sourceKey : listByPrefix(from)) {
+                if (!sourceKey.startsWith(from)) {
+                    continue;
+                }
+                String targetKey = to + sourceKey.substring(from.length());
+                try (GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
+                    .bucket(minioProperties.bucket())
+                    .object(sourceKey)
+                    .build())) {
+                    StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
+                        .bucket(minioProperties.bucket())
+                        .object(sourceKey)
+                        .build());
+                    minioClient.putObject(PutObjectArgs.builder()
+                        .bucket(minioProperties.bucket())
+                        .object(targetKey)
+                        .stream(stream, stat.size(), -1)
+                        .contentType(stat.contentType())
+                        .build());
+                    copied.put(sourceKey, targetKey);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to copy objects from {} to {}", from, to, ex);
+        }
+        return Map.copyOf(copied);
+    }
+
+    public String publicUrlForObject(String objectKey) {
+        return buildFileUrl(objectKey);
+    }
+
+    public String imagePrefix() {
+        return minioProperties.imagePrefix();
+    }
+
+    private String normalizePrefix(String prefix) {
+        String normalized = prefix.replace('\\', '/');
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        if (!normalized.endsWith("/")) {
+            normalized = normalized + "/";
+        }
+        return normalized;
+    }
+
+    private void removeObjects(List<DeleteObject> objects) throws Exception {
+        if (objects.isEmpty()) {
+            return;
+        }
+        Iterable<Result<DeleteError>> results = minioClient.removeObjects(RemoveObjectsArgs.builder()
+            .bucket(minioProperties.bucket())
+            .objects(List.copyOf(objects))
+            .build());
+        for (Result<DeleteError> result : results) {
+            result.get();
+        }
+        objects.clear();
     }
 
     private void validateFile(MultipartFile file, String contentType) {

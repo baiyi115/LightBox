@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Select;
 
 public interface NoteMapper extends BaseMapper<NoteEntity> {
 
+    @Select("SELECT id FROM note WHERE user_id = #{userId}")
+    List<Long> selectIdsByUserId(@Param("userId") Long userId);
+
     @Select("SELECT * FROM note " +
             "WHERE user_id = #{userId} " +
             "AND deleted_at IS NULL " +

@@ -8,6 +8,8 @@ import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
@@ -43,18 +45,21 @@ public class NoteController {
     }
 
     @PostMapping
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
     @OperationLog(module = "NOTE", operationType = "CREATE", description = "Create note")
     public ApiResponse<Long> createNote(@Valid @RequestBody CreateNoteRequest request) {
         return ApiResponse.success(noteService.createNote(request));
     }
 
     @PutMapping("/{id}")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
     @OperationLog(module = "NOTE", operationType = "UPDATE", description = "Update note")
     public ApiResponse<NoteDetailResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
         return ApiResponse.success(noteService.updateNote(id, request));
     }
 
     @DeleteMapping("/{id}")
+    @RequireDemoCapability(DemoCapability.NOTE_DELETE)
     @OperationLog(module = "NOTE", operationType = "DELETE", description = "Delete note")
     public ApiResponse<Void> deleteNote(@PathVariable Long id) {
         noteService.deleteNote(id);
@@ -62,6 +67,7 @@ public class NoteController {
     }
 
     @PostMapping("/{id}/restore")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
     @OperationLog(module = "NOTE", operationType = "RESTORE", description = "Restore note")
     public ApiResponse<Void> restoreNote(@PathVariable Long id) {
         noteService.restoreNote(id);
@@ -69,6 +75,7 @@ public class NoteController {
     }
 
     @DeleteMapping("/{id}/purge")
+    @RequireDemoCapability(DemoCapability.NOTE_DELETE)
     @OperationLog(module = "NOTE", operationType = "PURGE", description = "Purge note")
     public ApiResponse<Void> purgeNote(@PathVariable Long id) {
         noteService.purgeNote(id);
@@ -112,6 +119,7 @@ public class NoteController {
     }
 
     @PostMapping("/{id}/histories/{historyId}/restore")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
     @OperationLog(module = "NOTE", operationType = "RESTORE", description = "Restore note revision")
     public ApiResponse<Void> restoreNoteHistory(@PathVariable Long id, @PathVariable Long historyId) {
         noteRevisionService.restoreRevision(id, historyId);
@@ -119,6 +127,7 @@ public class NoteController {
     }
 
     @PatchMapping("/{id}/pin")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
     @OperationLog(module = "NOTE", operationType = "PIN", description = "Pin note")
     public ApiResponse<Void> pinNote(@PathVariable Long id, @RequestParam boolean pinned) {
         noteService.pinNote(id, pinned);

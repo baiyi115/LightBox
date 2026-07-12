@@ -21,5 +21,13 @@ public final class SecurityUtils {
     public static Long getCurrentUserId() {
         return getLoginUser().getUserId();
     }
+
+    public static Long getActorUserId() {
+        return getLoginUser().getActorUserId();
+    }
+
+    public static String getDemoSessionId() {
+        return getLoginUser().getDemoSessionId();
+    }
 }
 

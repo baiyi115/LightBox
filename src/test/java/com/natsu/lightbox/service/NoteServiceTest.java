@@ -22,6 +22,7 @@ import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import java.time.LocalDateTime;
@@ -58,12 +59,14 @@ class NoteServiceTest {
     private NoteCacheService cacheService;
     @Mock
     private AIPipelineService aiPipelineService;
+    @Mock
+    private DemoAccessPolicy demoAccessPolicy;
     private NoteService noteService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService);
+            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService,
             noteRevisionService, noteShareService, cacheService, mutationSideEffects);

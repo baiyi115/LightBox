@@ -32,6 +32,8 @@ class AuthServiceTest {
     private UserMapper userMapper;
     @Mock
     private LoginAttemptLimiter loginAttemptLimiter;
+    @Mock
+    private SiteConfigService siteConfigService;
 
     private AuthService authService;
     private PasswordEncoder passwordEncoder;
@@ -42,11 +44,13 @@ class AuthServiceTest {
         jwtProperties.setSecret("lightboxtestsecretkeylightboxtestsecretkey123456");
         JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(jwtProperties);
         passwordEncoder = new BCryptPasswordEncoder();
-        authService = new AuthService(userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter);
+        authService = new AuthService(
+            userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter, siteConfigService);
     }
 
     @Test
     void registerShouldCreateUser() {
+        when(siteConfigService.isRegistrationEnabled()).thenReturn(true);
         RegisterRequest request = new RegisterRequest();
         request.setUsername("natsu");
         request.setPassword("123456");
@@ -77,6 +81,9 @@ class AuthServiceTest {
         userEntity.setUsername("natsu");
         userEntity.setEmail("natsu@test.com");
         userEntity.setPassword(passwordEncoder.encode("123456"));
+        userEntity.setRole("USER");
+        userEntity.setAccountType("NORMAL");
+        userEntity.setStatus("ACTIVE");
         when(userMapper.selectOne(any())).thenReturn(userEntity);
 
         LoginResponse response = authService.login(request);
@@ -96,6 +103,9 @@ class AuthServiceTest {
         userEntity.setId(1L);
         userEntity.setUsername("natsu");
         userEntity.setPassword(passwordEncoder.encode("123456"));
+        userEntity.setRole("USER");
+        userEntity.setAccountType("NORMAL");
+        userEntity.setStatus("ACTIVE");
         when(userMapper.selectOne(any())).thenReturn(userEntity);
 
         assertThatThrownBy(() -> authService.login(request))

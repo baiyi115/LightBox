@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.entity.OperationLogEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.OperationLogMapper;
+import com.natsu.lightbox.security.AuthTokenType;
 import com.natsu.lightbox.security.LoginUser;
 import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -51,7 +52,8 @@ class OperationLogAspectTest {
         user.setId(1L);
         user.setUsername("natsu");
         user.setPassword("pwd");
-        LoginUser loginUser = new LoginUser(user);
+        LoginUser loginUser = new LoginUser(user)
+            .withTokenContext(AuthTokenType.DEMO, 7L, "demo-session-id");
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
 
@@ -63,6 +65,9 @@ class OperationLogAspectTest {
         verify(operationLogMapper).insert(captor.capture());
         OperationLogEntity entity = captor.getValue();
         org.assertj.core.api.Assertions.assertThat(entity.getUserId()).isEqualTo(1L);
+        org.assertj.core.api.Assertions.assertThat(entity.getActorUserId()).isEqualTo(7L);
+        org.assertj.core.api.Assertions.assertThat(entity.getSubjectUserId()).isEqualTo(1L);
+        org.assertj.core.api.Assertions.assertThat(entity.getDemoSessionId()).isEqualTo("demo-session-id");
         org.assertj.core.api.Assertions.assertThat(entity.getModule()).isEqualTo("NOTE");
         org.assertj.core.api.Assertions.assertThat(entity.getRequestUri()).isEqualTo("/api/notes");
         org.assertj.core.api.Assertions.assertThat(entity.getRequestMethod()).isEqualTo("POST");

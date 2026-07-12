@@ -14,5 +14,8 @@ class SpaForwardControllerTest {
         assertThat(controller.login()).isEqualTo("forward:/index.html");
         assertThat(controller.note()).isEqualTo("forward:/index.html");
         assertThat(controller.share()).isEqualTo("forward:/index.html");
+        assertThat(controller.demo()).isEqualTo("forward:/index.html");
+        assertThat(controller.admin()).isEqualTo("forward:/index.html");
+        assertThat(controller.setup()).isEqualTo("forward:/index.html");
     }
 }

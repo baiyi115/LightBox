@@ -18,6 +18,19 @@ public class UserEntity {
     private String password;
     private String email;
 
+    private String role;
+
+    @TableField("account_type")
+    private String accountType;
+
+    private String status;
+
+    @TableField("expires_at")
+    private LocalDateTime expiresAt;
+
+    @TableField("created_by")
+    private Long createdBy;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 }

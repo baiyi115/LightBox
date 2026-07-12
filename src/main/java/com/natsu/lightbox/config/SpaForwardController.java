@@ -25,4 +25,19 @@ public class SpaForwardController {
     public String share() {
         return "forward:/index.html";
     }
+
+    @GetMapping({"/demo", "/demo/**"})
+    public String demo() {
+        return "forward:/index.html";
+    }
+
+    @GetMapping({"/admin", "/admin/**"})
+    public String admin() {
+        return "forward:/index.html";
+    }
+
+    @GetMapping("/setup")
+    public String setup() {
+        return "forward:/index.html";
+    }
 }

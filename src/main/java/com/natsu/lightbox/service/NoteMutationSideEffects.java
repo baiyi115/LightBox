@@ -3,6 +3,7 @@ package com.natsu.lightbox.service;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
+import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -12,36 +13,47 @@ public class NoteMutationSideEffects {
     private final AIPipelineService aiPipelineService;
     private final AfterCommitExecutor afterCommitExecutor;
     private final NoteCacheService cacheService;
+    private final DemoAccessPolicy demoAccessPolicy;
 
     public NoteMutationSideEffects(NoteSearchService noteSearchService,
                                    AIPipelineService aiPipelineService,
                                    AfterCommitExecutor afterCommitExecutor,
-                                   NoteCacheService cacheService) {
+                                   NoteCacheService cacheService,
+                                   DemoAccessPolicy demoAccessPolicy) {
         this.noteSearchService = noteSearchService;
         this.aiPipelineService = aiPipelineService;
         this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
+        this.demoAccessPolicy = demoAccessPolicy;
     }
 
     public void afterCreate(NoteEntity note) {
-        scheduleSearchSync(note);
-        scheduleAiPipeline(note);
+        if (!demoAccessPolicy.isIsolatedWorkspace()) {
+            scheduleSearchSync(note);
+            scheduleAiPipeline(note);
+        }
         scheduleListCacheEvict(note.getUserId());
     }
 
     public void afterContentChange(NoteEntity note) {
-        scheduleSearchSync(note);
-        scheduleAiPipeline(note);
+        if (!demoAccessPolicy.isIsolatedWorkspace()) {
+            scheduleSearchSync(note);
+            scheduleAiPipeline(note);
+        }
         scheduleNoteCachesEvict(note.getUserId(), note.getId());
     }
 
     public void afterIndexMetadataChange(NoteEntity note) {
-        scheduleSearchSync(note);
+        if (!demoAccessPolicy.isIsolatedWorkspace()) {
+            scheduleSearchSync(note);
+        }
         scheduleNoteCachesEvict(note.getUserId(), note.getId());
     }
 
     public void afterDelete(Long noteId, Long userId) {
-        scheduleSearchDelete(noteId, userId);
+        if (!demoAccessPolicy.isIsolatedWorkspace()) {
+            scheduleSearchDelete(noteId, userId);
+        }
         scheduleNoteCachesEvict(userId, noteId);
     }
 
