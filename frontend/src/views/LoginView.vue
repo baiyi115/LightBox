@@ -106,6 +106,7 @@ async function submit() {
           {{ loading ? '处理中…' : mode === 'login' ? '登录' : '注册' }}
         </button>
       </form>
+      <router-link class="demo-link" to="/demo">无需注册，试用演示</router-link>
     </div>
   </div>
 </template>
@@ -167,6 +168,15 @@ async function submit() {
   color: var(--lb-text-strong);
   font-weight: 600;
   border-bottom-color: var(--lb-text-strong);
+}
+
+.demo-link {
+  display: block;
+  margin-top: 18px;
+  text-align: center;
+  color: var(--lb-accent);
+  text-decoration: none;
+  font-size: 13px;
 }
 
 .login-form {

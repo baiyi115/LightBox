@@ -15,6 +15,132 @@ export interface UserProfile {
   id: number
   username: string
   email: string
+  role?: string
+}
+
+export type RuntimeMode = 'NORMAL' | 'ADMIN' | 'DEMO' | 'TEMPLATE'
+export type TokenScope = 'user' | 'demo' | 'template'
+
+export interface DemoCapabilities {
+  NOTE_EDIT?: boolean
+  NOTE_DELETE?: boolean
+  FOLDER_MANAGE?: boolean
+  TAG_MANAGE?: boolean
+  SHARE?: boolean
+  IMAGE_UPLOAD?: boolean
+  AGENT?: boolean
+  AGENT_WRITE?: boolean
+  [key: string]: boolean | undefined
+}
+
+export interface PublicDemoStatus {
+  available: boolean
+  title: string
+  notice: string
+  defaultNoteKey: string | null
+  suggestedPrompts: string[]
+  capabilities: DemoCapabilities
+  sessionTtlMinutes: number
+}
+
+export interface DemoSessionCreate {
+  sessionId: string
+  accessToken: string
+  tokenType: string
+  expiresAt: string
+  defaultNoteId: number | null
+  aiQuota: number
+  capabilities: DemoCapabilities
+}
+
+export interface DemoSessionStatus {
+  sessionId: string
+  status: string
+  lastSeenAt: string
+  expiresAt: string
+}
+
+export interface DemoQuota {
+  sessionLimit: number
+  sessionUsed: number
+  sessionRemaining: number
+  dailyLimit: number
+  dailyUsed: number
+  dailyRemaining: number
+}
+
+export interface DemoResetResult {
+  defaultNoteId: number | null
+}
+
+export interface DemoConfig {
+  enabled: boolean
+  available: boolean
+  templateUserId: number | null
+  publishedReleaseId: number | null
+  title: string
+  notice: string
+  defaultNoteKey: string | null
+  suggestedPrompts: string[]
+  capabilities: DemoCapabilities
+  sessionTtlMinutes: number
+  maxActiveSessions: number
+  sessionAiQuota: number
+  dailyAiQuota: number
+  updatedAt: string | null
+}
+
+export interface DemoConfigUpdate {
+  enabled: boolean
+  title: string
+  notice: string
+  defaultNoteKey?: string | null
+  suggestedPrompts: string[]
+  capabilities: DemoCapabilities
+  sessionTtlMinutes: number
+  maxActiveSessions: number
+  sessionAiQuota: number
+  dailyAiQuota: number
+}
+
+export interface DemoRelease {
+  id: number
+  version: number
+  snapshotSchemaVersion: number
+  checksum: string
+  status: string
+  createdBy: number | null
+  createdAt: string
+  publishedAt: string | null
+}
+
+export interface DemoMetrics {
+  enabled: boolean
+  publishedReleaseId: number | null
+  activeSessions: number
+  publicSessions: number
+  previewSessions: number
+  maxActiveSessions: number
+  dailyAiQuota: number
+  dailyAiUsed: number
+}
+
+export interface DemoPreviewCode {
+  code: string
+  expiresAt: string
+}
+
+export interface DemoWorkspaceToken {
+  accessToken: string
+  tokenType: string
+  userId: number
+  expiresAt: string
+}
+
+export interface SiteConfig {
+  registrationEnabled: boolean
+  updatedBy: number | null
+  updatedAt: string | null
 }
 
 export interface LoginResult {

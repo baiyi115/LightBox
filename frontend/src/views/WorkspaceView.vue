@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { useAuthStore } from '@/stores/auth'
+import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
@@ -15,10 +16,15 @@ import WorkspaceSidebar from '@/components/WorkspaceSidebar.vue'
 import UndoToastHost from '@/components/UndoToastHost.vue'
 
 const auth = useAuthStore()
+const runtime = useRuntimeContextStore()
 const workspace = useWorkspaceStore()
 const route = useRoute()
 const router = useRouter()
 const { activeNote, activeNoteId, folders, loadError, notes } = storeToRefs(workspace)
+const { bannerText, quota, mode, expiresAt, defaultNoteId } = storeToRefs(runtime)
+const canUseAgent = computed(() => runtime.can('AGENT'))
+const canShare = computed(() => runtime.can('SHARE'))
+const canResetDemo = computed(() => mode.value === 'DEMO')
 
 const AgentPanel = defineAsyncComponent(() => import('@/components/AgentPanel.vue'))
 const HistoryPanel = defineAsyncComponent(() => import('@/components/HistoryPanel.vue'))
@@ -62,20 +68,22 @@ let agentRestoreHandle: number | ReturnType<typeof setTimeout> | null = null
 onMounted(async () => {
   window.addEventListener('keydown', handleWindowKeydown)
   window.addEventListener('pointerdown', handleWindowPointerDown)
-  if (!auth.isAuthenticated()) {
+  const isolated = route.meta.demo || route.meta.template || runtime.isIsolated
+  if (!isolated && !auth.isAuthenticated()) {
     return
   }
   try {
-    if (!auth.user) {
+    if (!isolated && !auth.user) {
       await auth.fetchProfile()
     }
-    const routeNoteId = parseRouteNoteId()
+    const routeNoteId = parseRouteNoteId() ?? (isolated ? defaultNoteId.value : null)
     await Promise.allSettled([
       workspace.init(),
       routeNoteId == null ? Promise.resolve() : workspace.openNote(routeNoteId),
     ])
     workspaceInitialized.value = true
-    if (restoreAgentAfterInit) scheduleAgentRestore()
+    if (restoreAgentAfterInit && canUseAgent.value) scheduleAgentRestore()
+    if (mode.value === 'DEMO') void runtime.refreshQuota()
   } catch (error) {
     handleRequestFailure(error)
   }
@@ -99,12 +107,22 @@ watch(
 watch(activeNoteId, (noteId) => {
   if (!workspaceInitialized.value) return
   const routeNoteId = parseRouteNoteId()
+  const homeName = route.meta.demo
+    ? 'demo-workspace'
+    : route.meta.template
+      ? 'admin-template'
+      : 'workspace'
+  const noteName = route.meta.demo
+    ? 'demo-workspace-note'
+    : route.meta.template
+      ? 'admin-template-note'
+      : 'workspace-note'
   if (noteId == null) {
-    if (routeNoteId != null) void router.push({ name: 'workspace' })
+    if (routeNoteId != null) void router.push({ name: homeName })
     return
   }
   if (routeNoteId !== noteId) {
-    void router.push({ name: 'workspace-note', params: { noteId } })
+    void router.push({ name: noteName, params: { noteId } })
   }
 })
 
@@ -201,9 +219,40 @@ function createNoteFromCommand() {
 }
 
 function openAi() {
+  if (!canUseAgent.value) {
+    ElMessage.warning('当前演示未开放 AI 能力')
+    return
+  }
   mobileSidebarOpen.value = false
   closeActivePanel()
   agentVisible.value = true
+}
+
+async function resetDemoWorkspace() {
+  const confirmed = window.confirm('将工作区重置为发布快照？未保存更改会丢失。')
+  if (!confirmed) return
+  await runAsyncAction(async () => {
+    const result = await runtime.resetWorkspace()
+    await workspace.init()
+    if (result.defaultNoteId != null) {
+      await workspace.openNote(result.defaultNoteId)
+    } else {
+      workspace.closeNote()
+    }
+    ElMessage.success('演示工作区已重置')
+  }, '重置失败')
+}
+
+async function exitIsolatedMode() {
+  if (mode.value === 'DEMO') {
+    await runtime.endDemoSession()
+    await router.replace({ name: 'demo-entry' })
+    return
+  }
+  if (mode.value === 'TEMPLATE') {
+    runtime.endTemplateSession()
+    await router.replace({ name: 'admin-demo-content' })
+  }
 }
 
 async function openNoteFromAgent(noteId: number) {
@@ -325,6 +374,10 @@ function openInspector() {
 }
 
 function openShareSettings() {
+  if (!canShare.value) {
+    ElMessage.warning('当前演示未开放分享能力')
+    return
+  }
   agentVisible.value = false
   inspectorFocusSection.value = 'share'
   inspectorFocusRequest.value += 1
@@ -356,7 +409,26 @@ async function onHistoryRestored() {
 
 function handleRequestFailure(error: unknown) {
   if (getHttpStatus(error) === 401) {
+    if (mode.value === 'DEMO') {
+      void runtime.endDemoSession()
+      void router.replace({ name: 'demo-entry' })
+      return
+    }
+    if (mode.value === 'TEMPLATE') {
+      runtime.endTemplateSession()
+      void router.replace({ name: 'admin-demo-content' })
+      return
+    }
     auth.clear()
+  }
+}
+
+function formatExpires(value: string | null) {
+  if (!value) return ''
+  try {
+    return new Date(value).toLocaleString()
+  } catch {
+    return value
   }
 }
 
@@ -435,9 +507,23 @@ function handleWindowPointerDown(event: PointerEvent) {
     :class="{
       'workspace-shell--side-panel': sidePanelVisible && !agentFullscreen,
       'workspace-shell--sidebar-collapsed': sidebarCollapsed,
+      'workspace-shell--banner': Boolean(bannerText),
     }"
     :style="workspaceStyle"
   >
+    <div v-if="bannerText" class="runtime-banner">
+      <div class="runtime-banner__text">
+        <strong>{{ bannerText }}</strong>
+        <span v-if="expiresAt">到期 {{ formatExpires(expiresAt) }}</span>
+        <span v-if="quota">AI 配额 会话 {{ quota.sessionRemaining }}/{{ quota.sessionLimit }} · 日 {{ quota.dailyRemaining }}/{{ quota.dailyLimit }}</span>
+      </div>
+      <div class="runtime-banner__actions">
+        <button v-if="canResetDemo" type="button" @click="resetDemoWorkspace">重置</button>
+        <button v-if="mode === 'DEMO' || mode === 'TEMPLATE'" type="button" @click="exitIsolatedMode">
+          {{ mode === 'TEMPLATE' ? '退出模板' : '结束演示' }}
+        </button>
+      </div>
+    </div>
     <Transition name="workspace-backdrop">
       <button
         v-if="mobileSidebarOpen"
@@ -571,6 +657,46 @@ function handleWindowPointerDown(event: PointerEvent) {
   overflow: hidden;
   background: var(--lb-app-bg);
   transition: grid-template-columns var(--lb-motion-panel);
+}
+
+.workspace-shell--banner {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.runtime-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--lb-yellow-bg);
+  color: var(--lb-yellow-text);
+  border-bottom: 1px solid rgba(138, 90, 0, 0.12);
+  font-size: 13px;
+}
+
+.runtime-banner__text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.runtime-banner__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.runtime-banner__actions button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(138, 90, 0, 0.22);
+  border-radius: var(--lb-radius-sm);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--lb-yellow-text);
+  cursor: pointer;
 }
 
 .workspace-shell--side-panel .workspace-main :deep(.document-body) {

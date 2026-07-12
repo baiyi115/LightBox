@@ -1,16 +1,25 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { UserProfile } from '@/types/api'
 import { authApi } from '@/api/auth'
-import { AUTH_EXPIRED_EVENT, getToken as readToken, setToken as writeToken, clearToken } from '@/api/http'
+import {
+  AUTH_EXPIRED_EVENT,
+  clearToken,
+  getToken as readToken,
+  setToken as writeToken,
+  setTokenScope,
+} from '@/api/http'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string>(readToken() ?? '')
+  const token = ref<string>(readToken('user') ?? '')
   const user = ref<UserProfile | null>(null)
+
+  const isAdmin = computed(() => user.value?.role === 'ADMIN')
 
   function setToken(value: string) {
     token.value = value
-    writeToken(value)
+    writeToken(value, 'user')
+    setTokenScope('user')
   }
 
   function resetState() {
@@ -20,10 +29,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clear() {
     resetState()
-    clearToken()
+    clearToken('user')
   }
 
-  window.addEventListener(AUTH_EXPIRED_EVENT, resetState)
+  window.addEventListener(AUTH_EXPIRED_EVENT, ((event: CustomEvent<{ scope?: string }>) => {
+    if (!event.detail?.scope || event.detail.scope === 'user') {
+      resetState()
+    }
+  }) as EventListener)
 
   async function login(username: string, password: string) {
     const data = await authApi.login({ username, password })
@@ -37,15 +50,35 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function fetchProfile() {
+    setTokenScope('user')
     user.value = await authApi.getCurrentUser()
     return user.value
   }
 
   function isAuthenticated() {
-    return Boolean(token.value)
+    return Boolean(token.value || readToken('user'))
+  }
+
+  function hydrateFromStorage() {
+    const stored = readToken('user')
+    if (stored) {
+      token.value = stored
+    }
   }
 
   const logout = clear
 
-  return { token, user, setToken, clear, logout, login, register, fetchProfile, isAuthenticated }
+  return {
+    token,
+    user,
+    isAdmin,
+    setToken,
+    clear,
+    logout,
+    login,
+    register,
+    fetchProfile,
+    isAuthenticated,
+    hydrateFromStorage,
+  }
 })

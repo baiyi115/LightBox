@@ -19,6 +19,7 @@ import {
 import { confirmAction } from '@/composables/useConfirm'
 import { createFolder, deleteFolder, updateFolder } from '@/api/folder'
 import { useAuthStore } from '@/stores/auth'
+import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction, withAsyncAction } from '@/utils/asyncAction'
 import type { FolderTreeNode } from '@/types/api'
@@ -35,8 +36,13 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const auth = useAuthStore()
+const runtime = useRuntimeContextStore()
 const workspace = useWorkspaceStore()
 const { folders, tags, activeFolderId, activeTagId, activeSurface } = storeToRefs(workspace)
+const { mode } = storeToRefs(runtime)
+const canUseAgent = computed(() => runtime.can('AGENT'))
+const canManageFolders = computed(() => runtime.can('FOLDER_MANAGE'))
+const canManageTags = computed(() => runtime.can('TAG_MANAGE'))
 const sidebarEl = ref<HTMLElement>()
 const accountMenuOpen = ref(false)
 const creatingFolder = ref(false)
@@ -159,6 +165,16 @@ function onWindowPointerDown(event: PointerEvent) {
 
 function logout() {
   runAsyncAction(async () => {
+    if (mode.value === 'DEMO') {
+      await runtime.endDemoSession()
+      await router.replace({ name: 'demo-entry' })
+      return
+    }
+    if (mode.value === 'TEMPLATE') {
+      runtime.endTemplateSession()
+      await router.replace({ name: 'admin-demo-content' })
+      return
+    }
     const confirmed = await confirmAction({
       title: '退出登录',
       message: '确定退出当前账号吗？',
@@ -211,9 +227,17 @@ onBeforeUnmount(() => {
             <small>{{ userEmail }}</small>
           </span>
         </div>
+        <router-link
+          v-if="auth.isAdmin && mode === 'NORMAL'"
+          class="account-menu__item"
+          to="/admin"
+          @click="closeAccountMenu"
+        >
+          管理控制台
+        </router-link>
         <button type="button" class="account-menu__item danger" @click="logout">
           <el-icon><SwitchButton /></el-icon>
-          退出登录
+          {{ mode === 'DEMO' ? '结束演示' : mode === 'TEMPLATE' ? '退出模板' : '退出登录' }}
         </button>
       </div>
 
@@ -222,7 +246,14 @@ onBeforeUnmount(() => {
           <el-icon><Search /></el-icon>
           <span>搜索</span>
         </button>
-        <button type="button" class="quick-action quick-action--ai" title="AI 问答" aria-label="AI 问答" @click="$emit('ai')">
+        <button
+          type="button"
+          class="quick-action quick-action--ai"
+          title="AI 问答"
+          aria-label="AI 问答"
+          :disabled="!canUseAgent"
+          @click="$emit('ai')"
+        >
           <el-icon><MagicStick /></el-icon>
           <span>AI 问答</span>
         </button>
@@ -235,7 +266,13 @@ onBeforeUnmount(() => {
       <section class="sidebar-section">
         <div class="sidebar-section__title sidebar-section__title--action">
           <span>文件夹</span>
-          <button type="button" aria-label="新建文件夹" title="新建文件夹" @click="beginCreateFolder">
+          <button
+            v-if="canManageFolders"
+            type="button"
+            aria-label="新建文件夹"
+            title="新建文件夹"
+            @click="beginCreateFolder"
+          >
             <el-icon><Plus /></el-icon>
           </button>
         </div>
@@ -272,7 +309,7 @@ onBeforeUnmount(() => {
           <button v-else type="button" class="folder-row__main" :aria-label="`打开文件夹 ${folder.name}`" @click="selectFolder(folder.id)">
             {{ folder.name }}
           </button>
-          <div class="folder-row__actions">
+          <div v-if="canManageFolders" class="folder-row__actions">
             <button
               v-if="editingFolderId === folder.id"
               type="button"
@@ -297,7 +334,13 @@ onBeforeUnmount(() => {
       <section class="sidebar-section">
         <div class="sidebar-section__title sidebar-section__title--action">
           <span>标签</span>
-          <button type="button" aria-label="管理标签" title="管理标签" @click="$emit('manageTags')">
+          <button
+            v-if="canManageTags"
+            type="button"
+            aria-label="管理标签"
+            title="管理标签"
+            @click="$emit('manageTags')"
+          >
             管理
           </button>
         </div>

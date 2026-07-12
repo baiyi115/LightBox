@@ -1,12 +1,15 @@
 ﻿import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import type { ApiResponse } from '@/types/api'
+import type { ApiResponse, TokenScope } from '@/types/api'
 import { markHandledError } from '@/utils/handledError'
 
-const TOKEN_KEY = 'lightbox_token'
+const USER_TOKEN_KEY = 'lightbox_token'
+const DEMO_TOKEN_KEY = 'lightbox_demo_token'
+const TEMPLATE_TOKEN_KEY = 'lightbox_template_token'
 export const AUTH_EXPIRED_EVENT = 'lightbox:auth-expired'
 let authExpiredNotified = false
 let authExpiredRedirect: (() => unknown) | null = null
+let activeScope: TokenScope = 'user'
 
 function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
   const fallback = '/api'
@@ -22,17 +25,42 @@ function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
   return /\/api$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api`
 }
 
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+function storageFor(scope: TokenScope): Storage {
+  return scope === 'user' ? localStorage : sessionStorage
 }
 
-export function setToken(token: string): void {
+function keyFor(scope: TokenScope): string {
+  if (scope === 'demo') return DEMO_TOKEN_KEY
+  if (scope === 'template') return TEMPLATE_TOKEN_KEY
+  return USER_TOKEN_KEY
+}
+
+export function getTokenScope(): TokenScope {
+  return activeScope
+}
+
+export function setTokenScope(scope: TokenScope): void {
+  activeScope = scope
+}
+
+export function getToken(scope: TokenScope = activeScope): string | null {
+  return storageFor(scope).getItem(keyFor(scope))
+}
+
+export function setToken(token: string, scope: TokenScope = activeScope): void {
   authExpiredNotified = false
-  localStorage.setItem(TOKEN_KEY, token)
+  storageFor(scope).setItem(keyFor(scope), token)
+  activeScope = scope
 }
 
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY)
+export function clearToken(scope?: TokenScope): void {
+  if (scope) {
+    storageFor(scope).removeItem(keyFor(scope))
+    return
+  }
+  localStorage.removeItem(USER_TOKEN_KEY)
+  sessionStorage.removeItem(DEMO_TOKEN_KEY)
+  sessionStorage.removeItem(TEMPLATE_TOKEN_KEY)
 }
 
 export function isHttpStatus(error: unknown, status: number): boolean {
@@ -44,13 +72,19 @@ export function setAuthExpiredRedirect(handler: () => unknown): void {
 }
 
 export function expireAuthSession(): void {
-  clearToken()
-  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
-  if (!location.pathname.startsWith('/login') && !authExpiredNotified) {
-    authExpiredNotified = true
+  const scope = activeScope
+  clearToken(scope)
+  window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT, { detail: { scope } }))
+  if (authExpiredNotified) return
+  authExpiredNotified = true
+  if (scope === 'demo') {
+    ElMessage.error('演示会话已过期')
+  } else if (scope === 'template') {
+    ElMessage.error('模板会话已过期')
+  } else {
     ElMessage.error('登录已过期，请重新登录')
-    void Promise.resolve(authExpiredRedirect?.()).catch(() => undefined)
   }
+  void Promise.resolve(authExpiredRedirect?.()).catch(() => undefined)
 }
 
 const instance: AxiosInstance = axios.create({
