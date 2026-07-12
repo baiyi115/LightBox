@@ -2,6 +2,7 @@ package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.ClientIpUtils;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.service.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
@@ -36,11 +37,13 @@ public class PublicDemoController {
         return ApiResponse.success(PublicDemoStatusResponse.from(demoConfigService.getConfig()));
     }
 
+    @RateLimit(permits = 5, windowSeconds = 600, key = "public-demo-session")
     @PostMapping("/sessions")
     public ApiResponse<DemoSessionResponse> createSession(HttpServletRequest request) {
         return ApiResponse.success(demoSessionService.createPublicSession(ClientIpUtils.resolve(request)));
     }
 
+    @RateLimit(permits = 10, windowSeconds = 600, key = "public-demo-preview")
     @PostMapping("/preview/exchange")
     public ApiResponse<DemoSessionResponse> exchangePreview(@RequestBody Map<String, String> body,
                                                             HttpServletRequest request) {

@@ -172,7 +172,7 @@ export const useRuntimeContextStore = defineStore('runtimeContext', () => {
 
   function can(capability: string) {
     if (!isIsolated.value || mode.value === 'TEMPLATE') return true
-    return capabilities.value[capability] !== false
+    return capabilities.value[capability] === true
   }
 
   async function refreshQuota() {

@@ -5,6 +5,7 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.SetupAdminRequest;
 import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.mapper.SiteConfigMapper;
 import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.UserAccountType;
 import com.natsu.lightbox.security.UserRole;
@@ -18,11 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SetupService {
 
+    private static final long SITE_CONFIG_ID = 1L;
+
     private final UserMapper userMapper;
+    private final SiteConfigMapper siteConfigMapper;
     private final PasswordEncoder passwordEncoder;
 
-    public SetupService(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+    public SetupService(UserMapper userMapper,
+                        SiteConfigMapper siteConfigMapper,
+                        PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
+        this.siteConfigMapper = siteConfigMapper;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -32,6 +39,9 @@ public class SetupService {
 
     @Transactional
     public UserProfileResponse initializeAdmin(SetupAdminRequest request) {
+        if (siteConfigMapper.lockById(SITE_CONFIG_ID) == null) {
+            throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Site config not initialized");
+        }
         if (countAdmins() > 0) {
             throw new BusinessException(ResultCode.CONFLICT, "System already initialized");
         }

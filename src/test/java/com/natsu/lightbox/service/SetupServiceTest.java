@@ -11,6 +11,7 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.SetupAdminRequest;
 import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.mapper.SiteConfigMapper;
 import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.UserAccountType;
 import com.natsu.lightbox.security.UserRole;
@@ -29,13 +30,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class SetupServiceTest {
 
     @Mock private UserMapper userMapper;
+    @Mock private SiteConfigMapper siteConfigMapper;
     private PasswordEncoder passwordEncoder;
     private SetupService setupService;
 
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        setupService = new SetupService(userMapper, passwordEncoder);
+        setupService = new SetupService(userMapper, siteConfigMapper, passwordEncoder);
     }
 
     @Test
@@ -52,6 +54,7 @@ class SetupServiceTest {
 
     @Test
     void initializeAdminCreatesAdminUser() {
+        when(siteConfigMapper.lockById(1L)).thenReturn(1L);
         when(userMapper.selectCount(any())).thenReturn(0L);
         when(userMapper.insert(any(UserEntity.class))).thenAnswer(inv -> {
             UserEntity e = inv.getArgument(0);
@@ -77,10 +80,12 @@ class SetupServiceTest {
         assertThat(saved.getAccountType()).isEqualTo(UserAccountType.NORMAL.name());
         assertThat(saved.getStatus()).isEqualTo(UserStatus.ACTIVE.name());
         assertThat(passwordEncoder.matches("password12345", saved.getPassword())).isTrue();
+        verify(siteConfigMapper).lockById(1L);
     }
 
     @Test
     void initializeAdminRejectsWhenAdminExists() {
+        when(siteConfigMapper.lockById(1L)).thenReturn(1L);
         when(userMapper.selectCount(any())).thenReturn(1L);
         SetupAdminRequest request = new SetupAdminRequest();
         request.setUsername("admin");
@@ -96,6 +101,7 @@ class SetupServiceTest {
 
     @Test
     void initializeAdminRejectsDuplicateUsername() {
+        when(siteConfigMapper.lockById(1L)).thenReturn(1L);
         when(userMapper.selectCount(any())).thenReturn(0L, 1L);
         SetupAdminRequest request = new SetupAdminRequest();
         request.setUsername("admin");
@@ -106,6 +112,21 @@ class SetupServiceTest {
             .isInstanceOf(BusinessException.class)
             .extracting(ex -> ((BusinessException) ex).getCode())
             .isEqualTo(ResultCode.CONFLICT.getCode());
+        verify(userMapper, never()).insert(any(UserEntity.class));
+    }
+
+    @Test
+    void initializeAdminRejectsWhenSiteConfigMissing() {
+        when(siteConfigMapper.lockById(1L)).thenReturn(null);
+        SetupAdminRequest request = new SetupAdminRequest();
+        request.setUsername("admin");
+        request.setEmail("admin@example.com");
+        request.setPassword("password12345");
+
+        assertThatThrownBy(() -> setupService.initializeAdmin(request))
+            .isInstanceOf(BusinessException.class)
+            .extracting(ex -> ((BusinessException) ex).getCode())
+            .isEqualTo(ResultCode.INTERNAL_SERVER_ERROR.getCode());
         verify(userMapper, never()).insert(any(UserEntity.class));
     }
 }

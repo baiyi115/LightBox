@@ -1,6 +1,7 @@
 package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.dto.SetupAdminRequest;
 import com.natsu.lightbox.service.SetupService;
 import com.natsu.lightbox.vo.SetupStatusResponse;
@@ -27,6 +28,7 @@ public class PublicSetupController {
         return ApiResponse.success(new SetupStatusResponse(setupService.needsSetup()));
     }
 
+    @RateLimit(permits = 5, windowSeconds = 3600, key = "public-setup-admin")
     @PostMapping("/admin")
     public ApiResponse<UserProfileResponse> createAdmin(@Valid @RequestBody SetupAdminRequest request) {
         return ApiResponse.success(setupService.initializeAdmin(request));

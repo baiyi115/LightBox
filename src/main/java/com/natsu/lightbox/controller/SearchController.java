@@ -56,7 +56,7 @@ public class SearchController {
     @OperationLog(module = "SEARCH", operationType = "REPAIR_INDEX", description = "Repair search index")
     @RateLimit(permits = 3, windowSeconds = 3600, key = "search-index-repair")
     @PostMapping("/index/repair")
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasAnyRole('USER','ADMIN')")
     public ApiResponse<SearchIndexRepairResponse> repairIndex(@RequestBody(required = false) SearchIndexRepairRequest request) {
         boolean rebuildAiIndex = request != null && Boolean.TRUE.equals(request.getRebuildAiIndex());
         return ApiResponse.success(searchIndexMaintenanceService.repairUserIndex(
