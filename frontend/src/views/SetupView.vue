@@ -54,6 +54,7 @@ async function submit() {
   <div class="login-page">
     <div class="login-card">
       <div class="login-brand">
+        <img class="login-brand__logo" src="/favicon.svg" width="48" height="48" alt="LightBox" />
         <h1>初始化管理员</h1>
         <p>首次部署，请创建系统管理员账号</p>
       </div>
@@ -133,6 +134,15 @@ async function submit() {
 .login-brand {
   text-align: center;
   margin-bottom: 28px;
+}
+
+.login-brand__logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(47, 111, 237, 0.18);
 }
 
 .login-brand h1 {
