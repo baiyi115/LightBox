@@ -9,7 +9,7 @@ import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.dto.SearchIndexRepairRequest;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.SearchIndexMaintenanceService;
-import com.natsu.lightbox.service.NoteSearchService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;

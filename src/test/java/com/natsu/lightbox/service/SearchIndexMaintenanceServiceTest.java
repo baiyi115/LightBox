@@ -18,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.natsu.lightbox.service.ai.AIPipelineService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 
 @ExtendWith(MockitoExtension.class)
 class SearchIndexMaintenanceServiceTest {

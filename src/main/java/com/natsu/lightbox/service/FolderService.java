@@ -2,6 +2,7 @@ package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.natsu.lightbox.common.TreeBuilder;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.ResultCode;
@@ -15,9 +16,7 @@ import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,9 +77,9 @@ public class FolderService {
             .eq(FolderEntity::getUserId, userId)
             .orderByAsc(FolderEntity::getSortOrder, FolderEntity::getId));
 
-        Map<Long, FolderTreeNodeResponse> nodeMap = new LinkedHashMap<>();
+        List<FolderTreeNodeResponse> nodes = new ArrayList<>(folders.size());
         for (FolderEntity folder : folders) {
-            nodeMap.put(folder.getId(), FolderTreeNodeResponse.builder()
+            nodes.add(FolderTreeNodeResponse.builder()
                 .id(folder.getId())
                 .name(folder.getName())
                 .parentId(folder.getParentId())
@@ -88,30 +87,13 @@ public class FolderService {
                 .build());
         }
 
-        List<FolderTreeNodeResponse> roots = new ArrayList<>();
-        for (FolderTreeNodeResponse node : nodeMap.values()) {
-            if (node.getParentId() == null) {
-                roots.add(node);
-                continue;
-            }
-            FolderTreeNodeResponse parent = nodeMap.get(node.getParentId());
-            if (parent == null) {
-                roots.add(node);
-            } else {
-                parent.getChildren().add(node);
-            }
-        }
-
-        sortFolderTree(roots);
-        return roots;
-    }
-
-    private void sortFolderTree(List<FolderTreeNodeResponse> nodes) {
-        nodes.sort(Comparator.comparing(FolderTreeNodeResponse::getSortOrder)
-            .thenComparing(FolderTreeNodeResponse::getId));
-        for (FolderTreeNodeResponse node : nodes) {
-            sortFolderTree(node.getChildren());
-        }
+        return TreeBuilder.build(
+            nodes,
+            FolderTreeNodeResponse::getId,
+            FolderTreeNodeResponse::getParentId,
+            FolderTreeNodeResponse::getChildren,
+            Comparator.comparing(FolderTreeNodeResponse::getSortOrder)
+                .thenComparing(FolderTreeNodeResponse::getId));
     }
 
     private FolderEntity getFolderByUser(Long folderId, Long userId) {

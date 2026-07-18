@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service;
 import com.natsu.lightbox.service.ai.AIPipelineService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.natsu.lightbox.entity.NoteEntity;

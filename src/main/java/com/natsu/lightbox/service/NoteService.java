@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.natsu.lightbox.common.MarkdownUtils;
+import com.natsu.lightbox.common.TreeBuilder;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.ResultCode;
@@ -26,7 +27,6 @@ import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -262,9 +262,9 @@ public class NoteService {
             .isNull(NoteEntity::getDeletedAt)
             .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
 
-        Map<Long, NoteTreeNodeResponse> nodeMap = new LinkedHashMap<>();
+        List<NoteTreeNodeResponse> nodes = new ArrayList<>(notes.size());
         for (NoteEntity note : notes) {
-            nodeMap.put(note.getId(), NoteTreeNodeResponse.builder()
+            nodes.add(NoteTreeNodeResponse.builder()
                 .id(note.getId())
                 .title(note.getTitle())
                 .parentId(note.getParentId())
@@ -273,17 +273,13 @@ public class NoteService {
                 .build());
         }
 
-        List<NoteTreeNodeResponse> roots = new ArrayList<>();
-        for (NoteTreeNodeResponse node : nodeMap.values()) {
-            NoteTreeNodeResponse parent = node.getParentId() == null ? null : nodeMap.get(node.getParentId());
-            if (parent == null) {
-                roots.add(node);
-            } else {
-                parent.getChildren().add(node);
-            }
-        }
-        sortNoteTree(roots);
-        return roots;
+        return TreeBuilder.build(
+            nodes,
+            NoteTreeNodeResponse::getId,
+            NoteTreeNodeResponse::getParentId,
+            NoteTreeNodeResponse::getChildren,
+            Comparator.comparing(NoteTreeNodeResponse::getSortOrder)
+                .thenComparing(NoteTreeNodeResponse::getId));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -333,14 +329,6 @@ public class NoteService {
                 .deletedAt(note.getDeletedAt())
                 .build())
             .toList();
-    }
-
-    private void sortNoteTree(List<NoteTreeNodeResponse> nodes) {
-        nodes.sort(Comparator.comparing(NoteTreeNodeResponse::getSortOrder)
-            .thenComparing(NoteTreeNodeResponse::getId));
-        for (NoteTreeNodeResponse node : nodes) {
-            sortNoteTree(node.getChildren());
-        }
     }
 
     private NoteEntity getNoteByUser(Long noteId, Long userId) {

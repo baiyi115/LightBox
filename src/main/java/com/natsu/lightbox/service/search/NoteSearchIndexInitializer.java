@@ -29,7 +29,8 @@ public class NoteSearchIndexInitializer implements ApplicationRunner {
                 log.info("Created Elasticsearch {} with mapping", description);
             }
         } catch (Exception ex) {
-            log.warn("Skip Elasticsearch {} initialization because ES is unavailable", description, ex);
+            log.warn("Skip Elasticsearch {} initialization (ES unavailable: {})",
+                description, ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
         }
     }
 

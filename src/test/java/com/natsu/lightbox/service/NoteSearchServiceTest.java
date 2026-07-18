@@ -19,8 +19,13 @@ import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
+import com.natsu.lightbox.service.search.NoteAiAnswerService;
 import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.search.NoteKeywordSearcher;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
+import com.natsu.lightbox.service.search.NoteSearchIndexOperations;
+import com.natsu.lightbox.service.search.NoteSearchQuerySupport;
+import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import java.time.Duration;
@@ -80,9 +85,15 @@ class NoteSearchServiceTest {
         lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(elasticsearchOperations.indexOps(NoteDocument.class)).thenReturn(indexOperations);
         lenient().when(indexOperations.exists()).thenReturn(true);
-        noteSearchService = new NoteSearchService(
-            elasticsearchOperations, aiClient, directExecutor,
-            stringRedisTemplate, objectMapper, aiProperties, noteMapper, demoAccessPolicy);
+        NoteSearchIndexOperations searchIndexOperations = new NoteSearchIndexOperations(
+            elasticsearchOperations, stringRedisTemplate);
+        NoteSearchQuerySupport querySupport = new NoteSearchQuerySupport();
+        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(
+            elasticsearchOperations, noteMapper, demoAccessPolicy, searchIndexOperations, querySupport);
+        NoteAiAnswerService aiAnswerService = new NoteAiAnswerService(
+            elasticsearchOperations, aiClient, directExecutor, stringRedisTemplate, objectMapper,
+            aiProperties, noteMapper, demoAccessPolicy, searchIndexOperations, querySupport);
+        noteSearchService = new NoteSearchService(searchIndexOperations, keywordSearcher, aiAnswerService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);

@@ -56,25 +56,11 @@ public class TagController {
         return ApiResponse.success();
     }
 
-    @DeleteMapping("/tags")
-    @RequireDemoCapability(DemoCapability.TAG_MANAGE)
-    @OperationLog(module = "TAG", operationType = "BATCH_DELETE", description = "Batch delete tags")
-    public ApiResponse<Integer> deleteTags(@Valid @RequestBody BatchDeleteTagsRequest request) {
-        return ApiResponse.success(tagService.deleteTags(request.getTagIds()));
-    }
-
     @PostMapping("/tags/batch-delete")
     @RequireDemoCapability(DemoCapability.TAG_MANAGE)
     @OperationLog(module = "TAG", operationType = "BATCH_DELETE", description = "Batch delete tags")
     public ApiResponse<Integer> batchDeleteTags(@Valid @RequestBody BatchDeleteTagsRequest request) {
         return ApiResponse.success(tagService.deleteTags(request.getTagIds()));
-    }
-
-    @DeleteMapping("/tags/unused")
-    @RequireDemoCapability(DemoCapability.TAG_MANAGE)
-    @OperationLog(module = "TAG", operationType = "DELETE_UNUSED", description = "Delete unused tags")
-    public ApiResponse<Integer> deleteUnusedTags() {
-        return ApiResponse.success(tagService.deleteUnusedTags());
     }
 
     @PostMapping("/tags/unused/cleanup")

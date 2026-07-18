@@ -15,7 +15,7 @@ import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.service.FolderService;
-import com.natsu.lightbox.service.NoteSearchService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
@@ -50,6 +50,9 @@ class AgentServiceTest {
     private AiProperties aiProperties;
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
+    private AgentPendingActionStore pendingActionStore;
+    private AgentToolExecutor toolExecutor;
+    private AgentContextBudget contextBudget;
     private AgentService agentService;
 
     @BeforeEach
@@ -71,9 +74,12 @@ class AgentServiceTest {
         when(conversationService.loadModelContext(any(), any())).thenReturn(List.of());
         when(conversationService.beginTurn(any(), any(), any()))
             .thenReturn(new AgentConversationService.AgentTurn(88L, 101L, 102L));
+        pendingActionStore = new AgentPendingActionStore(redisTemplate, objectMapper, conversationService);
+        contextBudget = new AgentContextBudget(aiProperties);
+        toolExecutor = new AgentToolExecutor(
+            noteSearchService, noteService, folderService, pendingActionStore, contextBudget, objectMapper);
         agentService = new AgentService(
-            aiClient, noteSearchService, noteService, folderService, conversationService,
-            aiProperties, redisTemplate, objectMapper);
+            aiClient, conversationService, pendingActionStore, toolExecutor, contextBudget, objectMapper);
     }
 
     @Test

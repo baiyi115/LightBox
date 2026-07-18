@@ -4,6 +4,7 @@ import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import com.natsu.lightbox.service.ai.AIPipelineService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import org.springframework.stereotype.Component;
 

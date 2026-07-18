@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.dto.SearchIndexRepairRequest;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
-import com.natsu.lightbox.service.NoteSearchService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.SearchIndexMaintenanceService;
 import com.natsu.lightbox.vo.SearchIndexRepairResponse;
 import org.assertj.core.api.Assertions;

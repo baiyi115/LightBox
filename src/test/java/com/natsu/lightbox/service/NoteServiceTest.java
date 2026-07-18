@@ -38,6 +38,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.natsu.lightbox.service.ai.AIPipelineService;
+import com.natsu.lightbox.service.search.NoteSearchService;
 
 @ExtendWith(MockitoExtension.class)
 class NoteServiceTest {
