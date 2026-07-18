@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
+import com.natsu.lightbox.service.ai.AiPipelineTaskRunner;
 import com.natsu.lightbox.vo.AiPipelineDeadLetterResponse;
 import java.time.Duration;
 import java.util.List;

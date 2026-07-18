@@ -1,4 +1,4 @@
-package com.natsu.lightbox.service;
+package com.natsu.lightbox.service.demo;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;

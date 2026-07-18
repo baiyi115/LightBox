@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.entity.DemoConfigEntity;
+import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.DemoConfigMapper;
 import com.natsu.lightbox.mapper.UserMapper;

@@ -1,4 +1,4 @@
-package com.natsu.lightbox.service;
+package com.natsu.lightbox.service.demo;
 
 import com.natsu.lightbox.entity.DemoConfigEntity;
 import com.natsu.lightbox.entity.UserEntity;

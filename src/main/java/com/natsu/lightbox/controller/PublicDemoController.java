@@ -3,7 +3,7 @@ package com.natsu.lightbox.controller;
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.ClientIpUtils;
 import com.natsu.lightbox.common.aop.RateLimit;
-import com.natsu.lightbox.service.DemoConfigService;
+import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
 import com.natsu.lightbox.vo.DemoSessionResponse;

@@ -3,7 +3,7 @@ package com.natsu.lightbox.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.natsu.lightbox.service.DemoConfigService;
+import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
 import com.natsu.lightbox.vo.DemoConfigResponse;

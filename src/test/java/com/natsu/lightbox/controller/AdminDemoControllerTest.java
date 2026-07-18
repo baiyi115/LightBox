@@ -6,8 +6,8 @@ import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.dto.DemoConfigUpdateRequest;
 import com.natsu.lightbox.security.SecurityUtils;
-import com.natsu.lightbox.service.DemoConfigService;
-import com.natsu.lightbox.service.DemoTemplateService;
+import com.natsu.lightbox.service.demo.DemoConfigService;
+import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.service.SiteConfigService;
 import com.natsu.lightbox.service.demo.DemoMetricsService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;

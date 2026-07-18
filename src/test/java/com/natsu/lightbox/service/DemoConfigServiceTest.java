@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.dto.DemoConfigUpdateRequest;
+import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.entity.DemoConfigEntity;
 import com.natsu.lightbox.mapper.DemoConfigMapper;
 import com.natsu.lightbox.vo.DemoConfigResponse;

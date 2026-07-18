@@ -1,8 +1,7 @@
-package com.natsu.lightbox.service;
+package com.natsu.lightbox.service.ai;
 
 import com.natsu.lightbox.entity.NoteEntity;
-import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.TagService;
 import java.util.List;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;

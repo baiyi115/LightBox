@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
-import com.natsu.lightbox.service.AiPipelineTaskRunner;
+import com.natsu.lightbox.service.ai.AiPipelineTaskRunner;
 import com.natsu.lightbox.service.SystemHealthService;
 import com.natsu.lightbox.vo.AiPipelineDeadLetterResponse;
 import com.natsu.lightbox.vo.SystemHealthResponse;

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.ai.AiTagService;
+import com.natsu.lightbox.service.TagService;
 import java.util.List;
 import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;

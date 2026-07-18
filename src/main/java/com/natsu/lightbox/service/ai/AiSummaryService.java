@@ -1,10 +1,8 @@
-package com.natsu.lightbox.service;
+package com.natsu.lightbox.service.ai;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
-import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.service.ai.AiProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 

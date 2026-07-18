@@ -7,6 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.service.ai.AIPipelineService;
+import com.natsu.lightbox.service.ai.AiKeywordService;
+import com.natsu.lightbox.service.ai.AiPipelineTaskRunner;
+import com.natsu.lightbox.service.ai.AiSummaryService;
+import com.natsu.lightbox.service.ai.AiTagService;
 import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
 

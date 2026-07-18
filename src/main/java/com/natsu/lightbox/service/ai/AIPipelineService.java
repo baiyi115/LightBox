@@ -1,4 +1,4 @@
-package com.natsu.lightbox.service;
+package com.natsu.lightbox.service.ai;
 
 import com.natsu.lightbox.entity.NoteEntity;
 import java.nio.charset.StandardCharsets;
