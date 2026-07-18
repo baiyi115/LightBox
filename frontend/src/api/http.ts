@@ -115,7 +115,10 @@ instance.interceptors.response.use(
   (error: AxiosError<ApiResponse<unknown>>) => {
     const status = error.response?.status
     const message = error.response?.data?.message
-    if (status === 401) {
+    const requestUrl = error.config?.url || ''
+    // Login/register return business 401 for bad credentials; do not treat as session expiry.
+    const isCredentialAuthRequest = /\/auth\/(login|register)\b/.test(requestUrl)
+    if (status === 401 && !isCredentialAuthRequest) {
       expireAuthSession()
     } else if (status === 503) {
       ElMessage.error(message || '搜索服务不可用，请确认 Elasticsearch 已启动')

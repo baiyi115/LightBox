@@ -2,8 +2,10 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
+import { isAxiosError } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { register as registerApi } from '@/api/auth'
+import { isHandledError } from '@/utils/handledError'
 
 const router = useRouter()
 const route = useRoute()
@@ -51,8 +53,17 @@ async function submit() {
         : '/'
       await router.replace(redirect)
     }
-  } catch (err: any) {
-    ElMessage.error(err?.message ?? '操作失败')
+  } catch (err: unknown) {
+    // http interceptor already shows business/network errors
+    if (isHandledError(err)) {
+      return
+    }
+    const message = isAxiosError(err)
+      ? (err.response?.data as { message?: string } | undefined)?.message || err.message
+      : err instanceof Error
+        ? err.message
+        : '操作失败'
+    ElMessage.error(message || '操作失败')
   } finally {
     loading.value = false
   }

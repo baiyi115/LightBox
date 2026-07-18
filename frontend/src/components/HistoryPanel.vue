@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Clock, Close, Refresh, RefreshLeft } from '@element-plus/icons-vue'
-import { getHistory, listHistories, restoreHistory } from '@/api/note'
+import { getNoteHistory, listNoteHistories, restoreNoteHistory } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError } from '@/utils/asyncAction'
@@ -49,7 +49,7 @@ async function load() {
   loading.value = true
   loadFailed.value = false
   try {
-    const page = await listHistories(props.noteId, pageNum.value, pageSize)
+    const page = await listNoteHistories(props.noteId, pageNum.value, pageSize)
     revisions.value = page.records
     total.value = page.total
     selected.value = null
@@ -78,7 +78,7 @@ async function viewDetail(revision: NoteRevision) {
   selected.value = revision
   detailLoading.value = true
   try {
-    selected.value = await getHistory(props.noteId, revision.id)
+    selected.value = await getNoteHistory(props.noteId, revision.id)
   } catch (error) {
     if (selected.value?.id === revision.id) {
       selected.value = null
@@ -98,7 +98,7 @@ async function restore(revision: NoteRevision) {
   })
   if (!confirmed) return
   try {
-    await restoreHistory(props.noteId, revision.id)
+    await restoreNoteHistory(props.noteId, revision.id)
     emit('restored')
   } catch (error) {
     reportAsyncActionError(error, '历史版本恢复失败')
