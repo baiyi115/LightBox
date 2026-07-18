@@ -10,7 +10,6 @@ import {
   FullScreen,
   MoreFilled,
   Plus,
-  Promotion,
   Refresh,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -32,8 +31,26 @@ import { confirmAction } from '@/composables/useConfirm'
 import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { copyText } from '@/utils/clipboard'
 import { isHttpStatus } from '@/api/http'
+import {
+  actionTarget,
+  actionTitle,
+  formatAgentError,
+  isActionExpired,
+  mergeSources,
+  parseAction,
+  parseMetadata,
+  parseSources,
+  summarizeToolResult,
+  toolLabel,
+  toolStatusLabel,
+  type AgentSource,
+  type ToolStep,
+} from '@/utils/agentMessage'
+import { useChatScrollPin } from '@/composables/useChatScrollPin'
+import AgentHistoryDrawer from '@/components/agent/AgentHistoryDrawer.vue'
+import AgentComposer from '@/components/agent/AgentComposer.vue'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
-import { displayNoteTitle } from '@/utils/noteTitle'
+import { createId } from '@/utils/id'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -51,21 +68,6 @@ const emit = defineEmits<{
   (e: 'open-note', noteId: number): void
   (e: 'toggle-fullscreen'): void
 }>()
-
-interface AgentSource {
-  noteId: number
-  title: string
-  excerpt?: string
-}
-
-interface ToolStep {
-  id: string
-  name: string
-  status: 'running' | 'completed' | 'failed' | 'waiting_confirmation' | 'cancelled' | 'expired'
-  summary: string
-  input?: string
-  output?: string
-}
 
 interface ChatMessage {
   id: string
@@ -105,9 +107,16 @@ const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
 const expandedSources = ref<Set<string>>(new Set())
 const includeCurrentNote = ref(true)
 const renameValue = ref('')
-const chatBodyRef = ref<HTMLElement | null>(null)
-const composerRef = ref<HTMLTextAreaElement | null>(null)
+const composerComponentRef = ref<{ focus: () => void; resizeComposer: () => void } | null>(null)
 let abortController: AbortController | null = null
+const {
+  chatBodyRef,
+  pinThreadToBottom,
+  ensureChatBodyObserver,
+  scrollToBottom,
+  resetPinState,
+  cleanup: cleanupChatScrollPin,
+} = useChatScrollPin({ isGenerating: () => generating.value })
 
 const currentConversation = computed(() =>
   conversations.value.find((item) => item.id === currentConversationId.value) || null)
@@ -129,18 +138,21 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) {
-      clearPinBottomTimers()
-      pinBottomUntil = 0
+      // Closing the panel must never leave a stuck generating lock behind.
+      resetAgentRuntime()
+      resetPinState()
       return
     }
     void (async () => {
+      // Re-open should always accept new input even if a previous stream hung.
+      resetAgentRuntime()
       await initialize()
       await nextTick()
       ensureChatBodyObserver()
       // Open should land on latest messages/composer without manual scrolling.
       pinThreadToBottom()
-      composerRef.value?.focus()
-      resizeComposer()
+      composerComponentRef.value?.focus()
+      composerComponentRef.value?.resizeComposer()
       pinThreadToBottom()
     })()
   },
@@ -183,11 +195,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  abortController?.abort()
-  clearPinBottomTimers()
-  pinBottomUntil = 0
-  chatBodyResizeObserver?.disconnect()
-  chatBodyResizeObserver = null
+  resetAgentRuntime()
+  cleanupChatScrollPin()
 })
 
 async function initialize() {
@@ -307,52 +316,11 @@ function toChatMessage(record: AgentMessageRecord): ChatMessage {
   })
 }
 
-function parseMetadata(raw?: string | null) {
-  const fallback = { tools: [] as ToolStep[], sources: [] as AgentSource[], actions: [] as AgentActionRequest[] }
-  if (!raw) return fallback
-  try {
-    const value = JSON.parse(raw) as {
-      tools?: Array<{ id?: string; name?: string; status?: string; summary?: string; input?: string; output?: string }>
-      references?: Array<Partial<AgentSource>>
-      actions?: AgentActionRequest[]
-    }
-    const actions = Array.isArray(value.actions)
-      ? value.actions.filter((action) => action.actionId
-        && (!action.status || action.status === 'pending')
-        && !isActionExpired(action))
-      : []
-    const pendingToolIds = new Set(
-      actions
-        .map((action) => action.toolCallId)
-        .filter((id): id is string => Boolean(id)),
-    )
-    return {
-      tools: Array.isArray(value.tools) ? value.tools.map((step, index) => {
-        const id = step.id || ('stored-tool-' + index)
-        const waiting = pendingToolIds.has(id)
-        return {
-          id,
-          name: step.name || 'unknown',
-          status: step.status === 'failed'
-            ? 'failed' as const
-            : waiting
-              ? 'waiting_confirmation' as const
-              : 'completed' as const,
-          summary: waiting ? '等待你确认后执行' : (step.summary || ''),
-          input: step.input || '',
-          output: step.output || '',
-        }
-      }) : [],
-      sources: normalizeSources(value.references),
-      actions,
-    }
-  } catch {
-    return fallback
-  }
-}
-
 async function createConversation() {
-  if (generating.value) return
+  if (generating.value) {
+    errorMessage.value = '上一次回答仍在进行中，请先停止或等待完成'
+    return
+  }
   try {
     const conversation = await createAgentConversation()
     conversations.value = [conversation, ...conversations.value]
@@ -363,9 +331,9 @@ async function createConversation() {
     historyOpen.value = false
     errorMessage.value = ''
     await nextTick()
-    composerRef.value?.focus()
-  } catch {
-    errorMessage.value = '新建对话失败'
+    composerComponentRef.value?.focus()
+  } catch (error) {
+    errorMessage.value = formatAgentError(error, '新建对话失败，请重试')
   }
 }
 
@@ -439,12 +407,18 @@ async function removeConversation(conversation: AgentConversation) {
 
 async function sendMessage(raw?: string) {
   const query = (raw ?? composer.value).trim()
-  if (!query || generating.value) return
+  if (!query) return
+  if (generating.value) {
+    // Never silently ignore input: stuck locks previously looked like "create failed" with no Network traffic.
+    errorMessage.value = '上一次回答仍在进行中，请先点停止或等待完成'
+    return
+  }
   errorMessage.value = ''
   composer.value = ''
   generating.value = true
-  resizeComposer()
+  composerComponentRef.value?.resizeComposer()
   let assistantMessage: ChatMessage | null = null
+  let createdConversation = false
 
   try {
     if (currentConversationId.value == null) {
@@ -452,10 +426,11 @@ async function sendMessage(raw?: string) {
       conversations.value = [created, ...conversations.value]
       conversationTotal.value += 1
       currentConversationId.value = created.id
+      createdConversation = true
     }
 
     const userMessage = reactive<ChatMessage>({
-      id: crypto.randomUUID(),
+      id: createId(),
       role: 'user',
       content: query,
       status: 'completed',
@@ -464,7 +439,7 @@ async function sendMessage(raw?: string) {
       actions: [],
     })
     assistantMessage = reactive<ChatMessage>({
-      id: crypto.randomUUID(),
+      id: createId(),
       role: 'assistant',
       content: '',
       status: 'generating',
@@ -492,7 +467,7 @@ async function sendMessage(raw?: string) {
     }
     if (assistantMessage.status === 'failed') {
       if (!composer.value) composer.value = query
-      resizeComposer()
+      composerComponentRef.value?.resizeComposer()
     } else {
       touchCurrentConversation(query)
     }
@@ -505,8 +480,13 @@ async function sendMessage(raw?: string) {
     } else {
       if (assistantMessage) assistantMessage.status = 'failed'
       if (!composer.value) composer.value = query
-      errorMessage.value = assistantMessage ? 'AI 助手暂时不可用' : '新对话创建失败，请重试'
-      resizeComposer()
+      errorMessage.value = assistantMessage
+        ? formatAgentError(error, 'AI 助手暂时不可用，请重试')
+        : formatAgentError(
+          error,
+          createdConversation ? '对话已创建，但发送失败，请重试' : '新对话创建失败，请重试',
+        )
+      composerComponentRef.value?.resizeComposer()
     }
   } finally {
     generating.value = false
@@ -525,7 +505,7 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
     }
     case 'thinking':
       message.tools.push(reactive({
-        id: event.id || `thinking-${crypto.randomUUID()}`,
+        id: event.id || `thinking-${createId()}`,
         name: 'thinking',
         status: 'running' as const,
         summary: event.data,
@@ -538,7 +518,7 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
         message.content = ''
       }
       message.tools.push(reactive({
-        id: event.id || crypto.randomUUID(),
+        id: event.id || createId(),
         name: event.name || 'unknown',
         status: 'running' as const,
         summary: toolLabel(event.name || 'unknown'),
@@ -610,6 +590,14 @@ function completeThinkingSteps(message: ChatMessage) {
 
 function stopGenerating() {
   abortController?.abort()
+  // Ensure UI unlocks even if the aborted fetch never settles promptly.
+  generating.value = false
+}
+
+function resetAgentRuntime() {
+  abortController?.abort()
+  abortController = null
+  generating.value = false
 }
 
 async function approveAction(action: AgentActionRequest) {
@@ -684,20 +672,6 @@ function clearActionError(actionId: string) {
   actionErrors.value = next
 }
 
-function parseAction(raw: string) {
-  try {
-    const action = JSON.parse(raw) as AgentActionRequest
-    return action.actionId && action.type ? action : null
-  } catch {
-    return null
-  }
-}
-
-function isActionExpired(action: AgentActionRequest) {
-  if (action.status === 'expired') return true
-  return typeof action.expiresAt === 'number' && action.expiresAt <= Date.now()
-}
-
 function actionsForTool(message: ChatMessage, toolCallId: string) {
   return message.actions.filter((action) => action.toolCallId === toolCallId)
 }
@@ -707,52 +681,11 @@ function unmatchedActions(message: ChatMessage) {
   return message.actions.filter((action) => !action.toolCallId || !toolIds.has(action.toolCallId))
 }
 
-function toolStatusLabel(status: ToolStep['status']) {
-  const labels: Record<ToolStep['status'], string> = {
-    running: '执行中',
-    completed: '已完成',
-    failed: '失败',
-    waiting_confirmation: '等待确认',
-    cancelled: '已取消',
-    expired: '已过期',
-  }
-  return labels[status]
-}
-
 function toolTraceLabel(message: ChatMessage) {
   if (message.tools.some((step) => step.status === 'running')) return 'Agent 正在执行'
   if (message.tools.some((step) => step.status === 'waiting_confirmation')) return '等待你的确认'
   if (message.tools.some((step) => step.status === 'failed')) return '部分步骤失败'
   return '执行过程'
-}
-
-function parseSources(raw: string) {
-  try {
-    return normalizeSources(JSON.parse(raw) as Array<Partial<AgentSource>>)
-  } catch {
-    return []
-  }
-}
-
-function normalizeSources(values?: Array<Partial<AgentSource>>) {
-  if (!Array.isArray(values)) return []
-  return values
-    .filter((item) => Number.isFinite(item.noteId) && typeof item.title === 'string')
-    .map((item) => ({
-      noteId: Number(item.noteId),
-      title: item.title || '未命名笔记',
-      excerpt: typeof item.excerpt === 'string' ? item.excerpt : undefined,
-    }))
-}
-
-function mergeSources(current: AgentSource[], next: AgentSource[]) {
-  const result = [...current]
-  for (const source of next) {
-    const index = result.findIndex((item) => item.noteId === source.noteId)
-    if (index >= 0) result[index] = source
-    else result.push(source)
-  }
-  return result
 }
 
 function visibleSources(message: ChatMessage) {
@@ -772,58 +705,6 @@ function referenceUnavailable(noteId: number) {
 
 function openReference(noteId: number) {
   if (!referenceUnavailable(noteId)) emit('open-note', noteId)
-}
-
-let pinBottomUntil = 0
-let chatBodyResizeObserver: ResizeObserver | null = null
-const pinBottomTimers: number[] = []
-
-function clearPinBottomTimers() {
-  while (pinBottomTimers.length) {
-    window.clearTimeout(pinBottomTimers.pop())
-  }
-}
-
-function isPinnedToBottom() {
-  return Date.now() < pinBottomUntil
-}
-
-function applyScrollBottom(force: boolean) {
-  const body = chatBodyRef.value
-  if (!body) return
-  const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 160
-  if (force || nearBottom || isPinnedToBottom()) body.scrollTop = body.scrollHeight
-}
-
-function scrollToBottom(force: boolean) {
-  const run = () => applyScrollBottom(force)
-  void nextTick(() => {
-    run()
-    // Second frame: message markdown / panel enter transition can expand after first paint.
-    window.requestAnimationFrame(() => {
-      run()
-      window.requestAnimationFrame(run)
-    })
-  })
-}
-
-/** Keep the thread stuck to the latest message while the panel opens / content settles. */
-function pinThreadToBottom(durationMs = 480) {
-  pinBottomUntil = Math.max(pinBottomUntil, Date.now() + durationMs)
-  clearPinBottomTimers()
-  scrollToBottom(true)
-  for (const delay of [0, 48, 120, 220, 360]) {
-    pinBottomTimers.push(window.setTimeout(() => scrollToBottom(true), delay))
-  }
-}
-
-function ensureChatBodyObserver() {
-  const body = chatBodyRef.value
-  if (!body || chatBodyResizeObserver) return
-  chatBodyResizeObserver = new ResizeObserver(() => {
-    if (generating.value || isPinnedToBottom()) applyScrollBottom(true)
-  })
-  chatBodyResizeObserver.observe(body)
 }
 
 function touchCurrentConversation(query: string) {
@@ -846,62 +727,6 @@ function readStoredConversationId() {
   const raw = localStorage.getItem(CURRENT_CONVERSATION_KEY)
   const id = Number(raw)
   return Number.isFinite(id) && id > 0 ? id : null
-}
-
-function summarize(value: string) {
-  const normalized = value.replace(/\s+/g, ' ').trim()
-  return normalized.length > 220 ? `${normalized.slice(0, 220)}…` : normalized
-}
-
-function summarizeToolResult(name: string | null | undefined, value: string) {
-  if (name === 'search_notes') {
-    if (value.startsWith('No matching notes found.')) return '没有找到相关笔记'
-    const count = value.match(/^\d+\. \[\d+\]/gm)?.length ?? 0
-    if (count > 0) return `找到 ${count} 篇相关笔记`
-  }
-  if (name === 'list_folders') {
-    if (value.startsWith('No folders found.')) return '没有找到文件夹'
-    const count = value.match(/^- \[\d+\]/gm)?.length ?? 0
-    if (count > 0) return `找到 ${count} 个文件夹`
-  }
-  return summarize(value)
-}
-
-function toolLabel(name: string) {
-  const labels: Record<string, string> = {
-    thinking: '正在理解你的问题',
-    search_notes: '搜索知识库',
-    get_note_content: '读取笔记内容',
-    list_folders: '查询文件夹',
-    create_note: '准备创建页面',
-    update_note: '准备更新页面',
-  }
-  return labels[name] || name
-}
-
-function actionTitle(action: AgentActionRequest) {
-  return action.type === 'create_note' ? '创建页面' : '更新页面'
-}
-
-function actionTarget(action: AgentActionRequest) {
-  if (action.type === 'create_note') return action.title || '未命名笔记'
-  return action.noteId ? `页面 #${action.noteId}` : '当前页面'
-}
-
-function onComposerKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault()
-    void sendMessage()
-  }
-}
-
-function resizeComposer() {
-  void nextTick(() => {
-    const textarea = composerRef.value
-    if (!textarea) return
-    textarea.style.height = 'auto'
-    textarea.style.height = `${Math.min(120, Math.max(24, textarea.scrollHeight))}px`
-  })
 }
 
 async function copyAnswer(content: string) {
@@ -968,60 +793,20 @@ function regenerate(messageIndex: number) {
       </div>
     </header>
 
-    <Transition name="history-drawer">
-      <aside v-if="historyOpen" class="history-drawer" aria-label="Agent 对话历史">
-        <header>
-          <div>
-            <strong>对话历史</strong>
-            <small>{{ conversationTotal }} 个对话</small>
-          </div>
-          <button type="button" aria-label="关闭历史记录" @click="historyOpen = false">
-            <el-icon><Close /></el-icon>
-          </button>
-        </header>
-        <div class="history-list lb-scroll">
-          <div v-if="conversationsError" class="panel-load-error lb-error-state lb-error-state--compact" role="status">
-            <strong>加载失败</strong>
-            <p>{{ conversationsError }}</p>
-            <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="retryConversations">重试</button>
-          </div>
-          <div
-            v-for="conversation in conversations"
-            :key="conversation.id"
-            class="history-item"
-            :class="{ active: conversation.id === currentConversationId }"
-          >
-            <button type="button" class="history-item__select" @click="selectConversation(conversation)">
-              <span class="history-item__main">
-                <strong>{{ conversation.title }}</strong>
-                <small>{{ conversation.updatedAt?.replace('T', ' ').slice(5, 16) }}</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="history-item__delete"
-              aria-label="删除对话"
-              @click="removeConversation(conversation)"
-            >
-              <el-icon><Delete /></el-icon>
-            </button>
-          </div>
-          <button
-            v-if="hasMoreConversations"
-            type="button"
-            class="history-more"
-            :disabled="conversationsLoading"
-            @click="loadMoreConversations"
-          >
-            {{ conversationsLoading ? '加载中…' : '加载更多' }}
-          </button>
-          <div v-if="!conversations.length && !conversationsLoading" class="history-empty lb-empty-state lb-empty-state--compact">
-            <strong>还没有历史对话</strong>
-            <p>新会话会出现在这里。</p>
-          </div>
-        </div>
-      </aside>
-    </Transition>
+    <AgentHistoryDrawer
+      :open="historyOpen"
+      :conversations="conversations"
+      :current-conversation-id="currentConversationId"
+      :conversation-total="conversationTotal"
+      :loading="conversationsLoading"
+      :error="conversationsError"
+      :has-more="hasMoreConversations"
+      @close="historyOpen = false"
+      @select="selectConversation"
+      @remove="removeConversation"
+      @load-more="loadMoreConversations"
+      @retry="retryConversations"
+    />
 
     <div class="agent-live" role="status" aria-live="polite">{{ liveAnnouncement }}</div>
     <div ref="chatBodyRef" class="agent-body lb-scroll">
@@ -1231,52 +1016,16 @@ function regenerate(messageIndex: number) {
       <button type="button" aria-label="关闭错误" @click="errorMessage = ''"><el-icon><Close /></el-icon></button>
     </div>
 
-    <footer class="agent-composer">
-      <div class="composer-surface">
-        <div v-if="currentNoteId && includeCurrentNote" class="context-chip">
-          <span>当前页面</span>
-          <strong>{{ currentNoteTitle ? displayNoteTitle(currentNoteTitle) : (currentNoteId != null ? `#${currentNoteId}` : '') }}</strong>
-          <button type="button" aria-label="移除当前页面上下文" @click="includeCurrentNote = false">×</button>
-        </div>
-        <button
-          v-else-if="currentNoteId"
-          type="button"
-          class="context-add"
-          @click="includeCurrentNote = true"
-        >添加当前页面上下文</button>
-        <div class="composer-box">
-          <textarea
-            ref="composerRef"
-            v-model="composer"
-            rows="1"
-            name="agent-message"
-            aria-label="向知识库提问"
-            autocomplete="off"
-            placeholder="询问知识库，或让 Agent 创建和整理页面…"
-            @input="resizeComposer"
-            @keydown="onComposerKeydown"
-          />
-          <button
-            v-if="generating"
-            type="button"
-            class="send-button stop-button"
-            aria-label="停止生成"
-            @click="stopGenerating"
-          >■</button>
-          <button
-            v-else
-            type="button"
-            class="send-button"
-            aria-label="发送消息"
-            :disabled="!composer.trim()"
-            @click="sendMessage()"
-          >
-            <el-icon><Promotion /></el-icon>
-          </button>
-        </div>
-        <small class="composer-hint">Enter 发送 · Shift + Enter 换行</small>
-      </div>
-    </footer>
+    <AgentComposer
+      ref="composerComponentRef"
+      v-model="composer"
+      v-model:include-current-note="includeCurrentNote"
+      :generating="generating"
+      :current-note-id="props.currentNoteId"
+      :current-note-title="props.currentNoteTitle"
+      @send="sendMessage()"
+      @stop="stopGenerating"
+    />
   </section>
 </template>
 
@@ -1361,7 +1110,6 @@ function regenerate(messageIndex: number) {
 
 .agent-header__actions button,
 .agent-more-menu summary,
-.history-drawer header button,
 .agent-error button {
   width: 32px;
   height: 32px;
@@ -1375,8 +1123,7 @@ function regenerate(messageIndex: number) {
 }
 
 .agent-header__actions button:hover,
-.agent-more-menu summary:hover,
-.history-drawer header button:hover {
+.agent-more-menu summary:hover {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
@@ -1430,151 +1177,6 @@ function regenerate(messageIndex: number) {
   color: var(--lb-danger);
 }
 
-.history-drawer {
-  position: absolute;
-  inset: var(--lb-panel-header-height) 0 0;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  background: var(--lb-surface);
-}
-
-.history-drawer > header {
-  min-height: var(--lb-panel-header-height);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px 0 16px;
-  border-bottom: 1px solid var(--lb-border);
-}
-
-.history-drawer > header > div {
-  display: flex;
-  flex-direction: column;
-}
-
-.history-drawer header strong {
-  color: var(--lb-text-strong);
-  font-size: 13px;
-}
-
-.history-drawer header small {
-  color: var(--lb-text-muted);
-  font-size: 12px;
-}
-
-.history-list {
-  flex: 1;
-  overflow: auto;
-  padding: 8px;
-}
-
-.history-item {
-  width: 100%;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--lb-radius-lg);
-  background: transparent;
-  padding: 0 8px 0 0;
-}
-
-.history-item:hover,
-.history-item.active {
-  background: var(--lb-surface-hover);
-}
-
-.history-item.active {
-  box-shadow: inset 2px 0 0 var(--lb-accent);
-}
-
-.history-item__select {
-  min-width: 0;
-  min-height: 48px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  border: 0;
-  background: transparent;
-  padding: 7px 8px 7px 10px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.history-item__main {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.history-item__main strong {
-  overflow: hidden;
-  color: var(--lb-text-strong);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.history-item__main small {
-  color: var(--lb-text-muted);
-  font-size: 12px;
-}
-
-.history-item__delete {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: transparent;
-  cursor: pointer;
-}
-
-.history-item:hover .history-item__delete,
-.history-item__delete:focus-visible {
-  color: var(--lb-text-muted);
-}
-
-.history-item__delete:hover {
-  background: var(--lb-danger-soft);
-  color: var(--lb-danger);
-}
-
-.history-more {
-  width: 100%;
-  height: 36px;
-  border: 0;
-  background: transparent;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.agent-live {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.history-empty {
-  min-height: 120px;
-  padding: 24px 12px;
-}
-
-.panel-load-error {
-  min-height: 96px;
-}
 
 .panel-load-error--body {
   min-height: 100%;
@@ -2235,180 +1837,7 @@ function regenerate(messageIndex: number) {
   font-size: 11px;
 }
 
-.agent-composer {
-  flex-shrink: 0;
-  padding: 8px 12px 12px;
-  border-top: 0;
-  background: var(--lb-surface);
-}
 
-.composer-surface {
-  border: 1px solid var(--lb-border-medium);
-  border-radius: 12px;
-  background: var(--lb-surface);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition:
-    border-color var(--lb-motion-fast),
-    box-shadow var(--lb-motion-fast);
-}
-
-.composer-surface:focus-within {
-  border-color: color-mix(in srgb, var(--lb-accent) 42%, var(--lb-border));
-  box-shadow: 0 0 0 3px var(--lb-accent-ring);
-}
-
-.context-chip {
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0 8px;
-  border: 0;
-  border-bottom: 1px solid var(--lb-border-light);
-  border-radius: 0;
-  background: transparent;
-  padding: 6px 2px 5px;
-  color: var(--lb-text-muted);
-  font-size: 11px;
-}
-
-.context-chip strong {
-  max-width: 180px;
-  overflow: hidden;
-  color: var(--lb-text);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.context-chip button {
-  width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  padding: 0;
-  color: var(--lb-text-muted);
-  cursor: pointer;
-}
-
-.context-chip button:hover,
-.context-chip button:focus-visible {
-  outline: 0;
-  background: var(--lb-surface-hover);
-  color: var(--lb-text-strong);
-}
-
-.context-add {
-  width: calc(100% - 20px);
-  display: block;
-  margin: 0 10px;
-  border: 0;
-  border-bottom: 1px solid var(--lb-border-light);
-  background: transparent;
-  padding: 6px 0 5px;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.context-add:hover,
-.context-add:focus-visible {
-  outline: 0;
-  color: var(--lb-accent-strong);
-  text-decoration: underline;
-}
-
-.composer-box {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  border: 0;
-  border-radius: 0;
-  background: var(--lb-surface);
-  padding: 9px 8px 7px 10px;
-}
-
-.composer-box textarea {
-  min-width: 0;
-  min-height: 24px;
-  max-height: 120px;
-  flex: 1;
-  resize: none;
-  overflow-y: auto;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--lb-text-strong);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.send-button {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 999px;
-  background: var(--lb-text-strong);
-  color: #fff;
-  cursor: pointer;
-  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast), transform var(--lb-motion-fast);
-}
-
-.send-button:hover:not(:disabled) {
-  background: #1f2427;
-}
-
-.send-button:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.send-button:disabled {
-  opacity: 0.28;
-  cursor: not-allowed;
-}
-
-.stop-button {
-  background: var(--lb-danger);
-  font-size: 10px;
-  letter-spacing: 0;
-}
-
-.stop-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--lb-danger) 88%, #000);
-}
-
-.composer-hint {
-  display: block;
-  min-height: 14px;
-  padding: 0 8px 5px;
-  color: var(--lb-text-faint, var(--lb-text-muted));
-  font-size: 11px;
-  text-align: right;
-  opacity: 0;
-  transition: opacity var(--lb-motion-fast);
-}
-
-.composer-surface:focus-within .composer-hint {
-  opacity: 1;
-}
-
-.history-drawer-enter-active,
-.history-drawer-leave-active {
-  transition: transform var(--lb-motion-fast), opacity var(--lb-motion-fast);
-}
-
-.history-drawer-enter-from,
-.history-drawer-leave-to {
-  opacity: 0;
-  transform: translateX(18px);
-}
 
 @keyframes agent-pulse {
   from { opacity: 0.28; transform: translateY(1px); }

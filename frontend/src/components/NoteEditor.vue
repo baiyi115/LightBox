@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import {
@@ -10,24 +10,13 @@ import {
   ChatDotRound,
   ChatLineRound,
   CopyDocument,
-  Cpu,
   Delete,
   Document,
-  DocumentAdd,
-  EditPen,
-  Grid,
   Link,
-  List,
   MagicStick,
   Memo,
-  Minus,
-  Picture,
   Promotion,
-  Reading,
   Scissor,
-  Select,
-  Sort,
-  WarningFilled,
 } from '@element-plus/icons-vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
@@ -36,36 +25,17 @@ import { uploadImage } from '@/api/file'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
-import { confirmAction } from '@/composables/useConfirm'
+import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
+import { usePageCover } from '@/composables/editor/usePageCover'
+import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
+import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
 const AUTO_SAVE_DELAY_MS = 1200
-const DRAFT_SAVE_DELAY_MS = 2500
-const DRAFT_MAX_CONTENT_LENGTH = 500_000
-const DRAFT_MAX_COUNT = 8
-const DRAFT_INDEX_KEY = 'lightbox_note_draft_index'
-const DRAFT_KEY_PREFIX = 'lightbox_note_draft_'
-const COVER_KEY_PREFIX = 'lightbox_note_cover_'
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
 const SELECTION_TOOLBAR_WIDTH = 520
 const SELECTION_TOOLBAR_DELAY_MS = 220
-
-interface SlashCommand {
-  key: string
-  label: string
-  hint: string
-  group: string
-  icon: Component
-  shortcut?: string
-  markdown?: string
-  run?: () => Promise<void>
-}
-
-interface SlashCommandGroup {
-  label: string
-  commands: SlashCommand[]
-}
 
 const workspace = useWorkspaceStore()
 const { activeNote, noteLoading } = storeToRefs(workspace)
@@ -85,13 +55,6 @@ const emptySelectionFormats = (): Record<SelectionFormatCommand, boolean> => ({
   quote: false,
 })
 
-interface NoteDraft {
-  noteId: number
-  title: string
-  contentMd: string
-  updatedAt: string
-}
-
 const editorEl = ref<HTMLElement>()
 const detail = ref<NoteDetail | null>(null)
 const title = ref('')
@@ -100,21 +63,19 @@ const blockPlusVisible = ref(false)
 const hoveredParagraph = ref<HTMLElement | null>(null)
 let lastPlusParagraph: HTMLElement | null = null
 
-const COVER_PRESETS = [
-  { id: 'slate', label: 'slate', value: 'linear-gradient(135deg, #d7dbe2 0%, #eef1f5 55%, #f7f7f5 100%)' },
-  { id: 'sand', label: 'sand', value: 'linear-gradient(135deg, #e8dfd0 0%, #f4eee4 55%, #faf7f2 100%)' },
-  { id: 'mist', label: 'mist', value: 'linear-gradient(135deg, #c9d7ea 0%, #e4edf8 55%, #f5f8fc 100%)' },
-  { id: 'sage', label: 'sage', value: 'linear-gradient(135deg, #c9ddd0 0%, #e4f0e8 55%, #f4faf6 100%)' },
-  { id: 'blush', label: 'blush', value: 'linear-gradient(135deg, #ebcfcf 0%, #f6e8e8 55%, #fcf6f6 100%)' },
-  { id: 'lavender', label: 'lavender', value: 'linear-gradient(135deg, #d8d0ea 0%, #ece7f7 55%, #f8f6fc 100%)' },
-  { id: 'amber', label: 'amber', value: 'linear-gradient(135deg, #ecd7ad 0%, #f7ebcf 55%, #fcf7ea 100%)' },
-  { id: 'solid-soft', label: 'soft', value: '#f0f0ed' },
-] as const
+const {
+  pageCover,
+  coverPickerOpen,
+  coverPresets,
+  loadPageCover,
+  setPageCover,
+  toggleCoverPicker,
+} = usePageCover()
 
-const pageCover = ref<string | null>(null)
-const coverPickerOpen = ref(false)
-const coverPickerEl = ref<HTMLElement>()
-const coverPresets = COVER_PRESETS
+function applyPageCover(value: string | null) {
+  const noteId = detail.value?.id ?? activeNote.value?.id
+  setPageCover(value, noteId)
+}
 const saving = ref(false)
 const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
@@ -164,8 +125,6 @@ let syncingState = false
 let pendingContent = ''
 let lastSavedFingerprint = ''
 let saveTimer: ReturnType<typeof setTimeout> | null = null
-let draftTimer: ReturnType<typeof setTimeout> | null = null
-let draftIdleHandle: number | null = null
 let inFlightSave: Promise<boolean> | null = null
 let queuedSave = false
 let editorEventsBound = false
@@ -177,7 +136,6 @@ let slashSelectionFrame: number | null = null
 let slashClampFrame: number | null = null
 let textActionRange: Range | null = null
 let selectionToolbarTimer: number | null = null
-const checkedDraftIds = new Set<number>()
 
 watch(saveStatus, (status) => emit('save-status', status), { immediate: true })
 watch(selectedSlashIndex, () => {
@@ -185,153 +143,11 @@ watch(selectedSlashIndex, () => {
   void nextTick(() => scrollSelectedSlashIntoView())
 })
 
-const slashCommands = computed<SlashCommand[]>(() => [
-  {
-    key: 'heading',
-    label: '标题 2',
-    hint: '中等大小的章节标题',
-    group: '基础区块',
-    icon: EditPen,
-    shortcut: '##',
-    markdown: '## 标题\n',
-  },
-  {
-    key: 'heading-1',
-    label: '标题 1',
-    hint: '页面中的大标题',
-    group: '基础区块',
-    icon: Reading,
-    shortcut: '#',
-    markdown: '# 标题\n',
-  },
-  {
-    key: 'heading-3',
-    label: '标题 3',
-    hint: '更轻量的小标题',
-    group: '基础区块',
-    icon: Memo,
-    shortcut: '###',
-    markdown: '### 标题\n',
-  },
-  {
-    key: 'todo',
-    label: '待办',
-    hint: '插入待办清单',
-    group: '列表',
-    icon: Select,
-    shortcut: '[]',
-    markdown: '- [ ] 待办事项\n',
-  },
-  {
-    key: 'list',
-    label: '项目符号列表',
-    hint: '创建简单列表',
-    group: '列表',
-    icon: List,
-    shortcut: '-',
-    markdown: '- 列表项\n',
-  },
-  {
-    key: 'ordered-list',
-    label: '有序列表',
-    hint: '创建编号列表',
-    group: '列表',
-    icon: Sort,
-    shortcut: '1.',
-    markdown: '1. 列表项\n',
-  },
-  {
-    key: 'quote',
-    label: '引用',
-    hint: '插入引用块',
-    group: '基础区块',
-    icon: ChatLineRound,
-    shortcut: '>',
-    markdown: '> 引用内容\n',
-  },
-  {
-    key: 'callout',
-    label: '提示块',
-    hint: '插入 callout 提示',
-    group: '基础区块',
-    icon: WarningFilled,
-    markdown: '> [!NOTE]\n> 重点说明\n',
-  },
-  {
-    key: 'code',
-    label: '代码块',
-    hint: '插入 fenced code block',
-    group: '基础区块',
-    icon: Cpu,
-    shortcut: '```',
-    markdown: '```java\n\n```\n',
-  },
-  {
-    key: 'table',
-    label: '表格',
-    hint: '插入可编辑 Markdown 表格',
-    group: '媒体与数据',
-    icon: Grid,
-    markdown: '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
-  },
-  {
-    key: 'image',
-    label: '图片',
-    hint: '上传图片并插入',
-    group: '媒体与数据',
-    icon: Picture,
-    run: insertImageFromPicker,
-  },
-  {
-    key: 'divider',
-    label: '分割线',
-    hint: '插入水平分割线',
-    group: '基础区块',
-    icon: Minus,
-    shortcut: '---',
-    markdown: '\n---\n',
-  },
-  {
-    key: 'subpage',
-    label: '子页面',
-    hint: '在当前页面下新建子页面',
-    group: '媒体与数据',
-    icon: DocumentAdd,
-    run: createSubPage,
-  },
-  {
-    key: 'ai-summarize',
-    label: 'AI 总结',
-    hint: '总结当前笔记，结果插入光标处',
-    group: 'AI',
-    icon: MagicStick,
-    run: () => runAiSlashCommand('summarize'),
-  },
-  {
-    key: 'ai-translate',
-    label: 'AI 翻译',
-    hint: '翻译当前笔记为英文',
-    group: 'AI',
-    icon: Promotion,
-    run: () => runAiSlashCommand('translate'),
-  },
-  {
-    key: 'ai-expand',
-    label: 'AI 扩写',
-    hint: '基于当前笔记扩展内容',
-    group: 'AI',
-    icon: ChatDotRound,
-    run: () => runAiSlashCommand('expand'),
-  },
-  {
-    key: 'ai-continue',
-    label: 'AI 续写',
-    hint: '基于当前笔记续写',
-    group: 'AI',
-    icon: Document,
-    run: () => runAiSlashCommand('continue'),
-  },
-])
+const slashCommands = computed(() => buildSlashCommands({
+  insertImageFromPicker,
+  createSubPage,
+  runAiSlashCommand,
+}))
 const filteredSlashCommands = computed(() => {
   const query = slashQuery.value.trim().toLowerCase()
   if (!query) return slashCommands.value
@@ -382,13 +198,7 @@ const blockHandleLabel = computed(() => {
   return '选择整个区块'
 })
 
-const slashCommandGroups = computed<SlashCommandGroup[]>(() => {
-  const groups = new Map<string, SlashCommand[]>()
-  filteredSlashCommands.value.forEach((command) => {
-    groups.set(command.group, [...(groups.get(command.group) || []), command])
-  })
-  return Array.from(groups.entries()).map(([label, commands]) => ({ label, commands }))
-})
+const slashCommandGroups = computed(() => groupSlashCommands(filteredSlashCommands.value))
 
 watch(filteredSlashCommands, () => {
   selectedSlashIndex.value = 0
@@ -1836,6 +1646,32 @@ function hasPendingChanges() {
   return currentFingerprint() !== lastSavedFingerprint
 }
 
+const {
+  scheduleDraftSave,
+  persistCurrentDraft,
+  clearDraft,
+  offerDraftRestore,
+  clearDraftTimers,
+  handleBeforeUnload,
+} = useNoteDrafts({
+  getNoteId: () => detail.value?.id ?? null,
+  getTitle: () => title.value,
+  getContent: () => pendingContent,
+  hasPendingChanges,
+  applyDraft: (draft) => {
+    syncingState = true
+    title.value = draft.title
+    pendingContent = draft.contentMd
+    if (detail.value) {
+      detail.value = { ...detail.value, title: draft.title, contentMd: draft.contentMd }
+    }
+    setEditorValue(draft.contentMd)
+    syncingState = false
+    saveStatus.value = 'dirty'
+    scheduleSave()
+  },
+})
+
 function scheduleSave() {
   if (syncingState || !detail.value) {
     return
@@ -1848,120 +1684,6 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     void save({ silentValidation: true })
   }, AUTO_SAVE_DELAY_MS)
-}
-
-function scheduleDraftSave() {
-  if (!detail.value) return
-  if (draftTimer) clearTimeout(draftTimer)
-  draftTimer = setTimeout(() => {
-    draftTimer = null
-    scheduleDraftIdleWrite()
-  }, DRAFT_SAVE_DELAY_MS)
-}
-
-function scheduleDraftIdleWrite() {
-  if (draftIdleHandle != null && 'cancelIdleCallback' in window) {
-    window.cancelIdleCallback(draftIdleHandle)
-  }
-  if ('requestIdleCallback' in window) {
-    draftIdleHandle = window.requestIdleCallback(() => {
-      draftIdleHandle = null
-      persistCurrentDraft()
-    }, { timeout: 1000 })
-  } else {
-    persistCurrentDraft()
-  }
-}
-
-function persistCurrentDraft() {
-  if (!detail.value || !hasPendingChanges()) return
-  if (pendingContent.length > DRAFT_MAX_CONTENT_LENGTH) return
-  const draft: NoteDraft = {
-    noteId: detail.value.id,
-    title: title.value,
-    contentMd: pendingContent,
-    updatedAt: new Date().toISOString(),
-  }
-  try {
-    localStorage.setItem(draftKey(draft.noteId), JSON.stringify(draft))
-    const index = readDraftIndex().filter((item) => item.noteId !== draft.noteId)
-    index.unshift({ noteId: draft.noteId, updatedAt: draft.updatedAt })
-    for (const expired of index.slice(DRAFT_MAX_COUNT)) {
-      localStorage.removeItem(draftKey(expired.noteId))
-    }
-    localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(index.slice(0, DRAFT_MAX_COUNT)))
-  } catch {
-    // The server save remains primary when browser storage is unavailable or full.
-  }
-}
-
-function readDraftIndex(): Array<{ noteId: number; updatedAt: string }> {
-  try {
-    const value = JSON.parse(localStorage.getItem(DRAFT_INDEX_KEY) || '[]')
-    return Array.isArray(value) ? value.filter((item) => Number.isFinite(item?.noteId)) : []
-  } catch {
-    return []
-  }
-}
-
-function loadDraft(noteId: number): NoteDraft | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(draftKey(noteId)) || 'null') as NoteDraft | null
-    return value?.noteId === noteId ? value : null
-  } catch {
-    return null
-  }
-}
-
-function clearDraft(noteId: number) {
-  try {
-    localStorage.removeItem(draftKey(noteId))
-    const index = readDraftIndex().filter((item) => item.noteId !== noteId)
-    localStorage.setItem(DRAFT_INDEX_KEY, JSON.stringify(index))
-  } catch {
-    // Draft cleanup failure must not turn a successful server save into an error.
-  }
-}
-
-function draftKey(noteId: number) {
-  return `${DRAFT_KEY_PREFIX}${noteId}`
-}
-
-async function offerDraftRestore(note: NoteDetail) {
-  if (checkedDraftIds.has(note.id)) return
-  checkedDraftIds.add(note.id)
-  const draft = loadDraft(note.id)
-  if (!draft) return
-  if (draft.title === note.title && draft.contentMd === (note.contentMd || '')) {
-    clearDraft(note.id)
-    return
-  }
-  const restore = await confirmAction({
-    title: '恢复本地草稿',
-    message: '检测到这篇笔记存在尚未同步的本地内容，是否恢复并继续编辑？',
-    confirmText: '恢复草稿',
-    cancelText: '放弃草稿',
-  })
-  if (detail.value?.id !== note.id) return
-  if (!restore) {
-    clearDraft(note.id)
-    return
-  }
-  syncingState = true
-  title.value = draft.title
-  pendingContent = draft.contentMd
-  if (detail.value) {
-    detail.value = { ...detail.value, title: draft.title, contentMd: draft.contentMd }
-  }
-  setEditorValue(draft.contentMd)
-  syncingState = false
-  saveStatus.value = 'dirty'
-  scheduleSave()
-  ElMessage.info('已恢复本地草稿')
-}
-
-function handleBeforeUnload() {
-  persistCurrentDraft()
 }
 
 function clearSaveTimer() {
@@ -2194,39 +1916,6 @@ function createFirstPage() {
 }
 
 
-
-function coverKey(noteId: number) {
-  return `${COVER_KEY_PREFIX}${noteId}`
-}
-
-function loadPageCover(noteId: number | null | undefined) {
-  if (noteId == null) {
-    pageCover.value = null
-    return
-  }
-  try {
-    pageCover.value = localStorage.getItem(coverKey(noteId))
-  } catch {
-    pageCover.value = null
-  }
-}
-
-function setPageCover(value: string | null) {
-  pageCover.value = value
-  coverPickerOpen.value = false
-  const noteId = detail.value?.id ?? activeNote.value?.id
-  if (noteId == null) return
-  try {
-    if (value) localStorage.setItem(coverKey(noteId), value)
-    else localStorage.removeItem(coverKey(noteId))
-  } catch {
-    /* ignore quota / private mode */
-  }
-}
-
-function toggleCoverPicker() {
-  coverPickerOpen.value = !coverPickerOpen.value
-}
 
 function onTitleInput() {
   scheduleSave()
@@ -2477,10 +2166,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', onEditorViewportChange, true)
   cancelHoverClear()
   cancelHandlePositionFrame()
-  if (draftTimer) clearTimeout(draftTimer)
-  if (draftIdleHandle != null && 'cancelIdleCallback' in window) {
-    window.cancelIdleCallback(draftIdleHandle)
-  }
+  clearDraftTimers()
   persistCurrentDraft()
   void flushPendingSave(false)
   destroyEditor()
@@ -2493,51 +2179,14 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   <section v-loading="noteLoading" class="editor-pane lb-scroll">
     <template v-if="detail">
       <article class="document-body">
-        <div class="page-cover" :class="{ 'page-cover--empty': !pageCover }">
-          <div
-            v-if="pageCover"
-            class="page-cover__banner"
-            :style="{ background: pageCover }"
-            aria-hidden="true"
-          />
-          <div class="page-cover__actions">
-            <button
-              type="button"
-              class="page-cover__btn"
-              :aria-expanded="coverPickerOpen"
-              :aria-label="pageCover ? 'change cover' : 'add cover'"
-              @click.stop="toggleCoverPicker"
-            >{{ pageCover ? '更换封面' : '添加封面' }}</button>
-            <button
-              v-if="pageCover"
-              type="button"
-              class="page-cover__btn"
-              aria-label="remove cover"
-              @click.stop="setPageCover(null)"
-            >移除</button>
-            <div v-if="coverPickerOpen" ref="coverPickerEl" class="cover-picker" role="listbox" aria-label="cover colors">
-              <div class="cover-picker__head">
-                <span>封面颜色</span>
-                <button type="button" class="cover-picker__clear" @click.stop="setPageCover(null)">清除</button>
-              </div>
-              <div class="cover-picker__grid">
-                <button
-                  v-for="preset in coverPresets"
-                  :key="preset.id"
-                  type="button"
-                  class="cover-picker__swatch"
-                  :class="{ 'cover-picker__swatch--active': pageCover === preset.value }"
-                  :style="{ background: preset.value }"
-                  role="option"
-                  :aria-selected="pageCover === preset.value"
-                  :aria-label="preset.label"
-                  :title="preset.label"
-                  @click.stop="setPageCover(preset.value)"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <EditorCoverBar
+          :page-cover="pageCover"
+          :picker-open="coverPickerOpen"
+          :presets="coverPresets"
+          @toggle-picker="toggleCoverPicker"
+          @set="applyPageCover"
+          @clear="applyPageCover(null)"
+        />
         <header class="editor-head">
           <div class="title-row">
             <input
@@ -2881,124 +2530,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 }
 
 
-.page-cover {
-  position: relative;
-  margin: -4px 0 4px;
-  min-height: 24px;
-}
-
-.page-cover--empty {
-  min-height: 0;
-  margin-bottom: 0;
-}
-
-.page-cover__banner {
-  height: 112px;
-  margin: 0 0 8px;
-  border-radius: var(--lb-radius-lg);
-  border: 1px solid var(--lb-border-soft);
-}
-
-.page-cover__actions {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-height: 22px;
-  margin-bottom: 2px;
-  opacity: 0;
-  transition: opacity var(--lb-motion-fast);
-}
-
-.page-cover:hover .page-cover__actions,
-.page-cover:focus-within .page-cover__actions,
-.page-cover--empty .page-cover__actions {
-  opacity: 1;
-}
-
-.page-cover__btn {
-  border: 0;
-  border-radius: var(--lb-radius-sm);
-  background: transparent;
-  padding: 3px 7px;
-  color: var(--lb-text-faint);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.page-cover:hover .page-cover__btn,
-.page-cover:focus-within .page-cover__btn,
-.page-cover--empty .page-cover__btn {
-  background: var(--lb-surface-hover);
-  color: var(--lb-text-muted);
-}
-
-.page-cover__btn:hover,
-.page-cover__btn:focus-visible {
-  outline: 0;
-  color: var(--lb-text-strong);
-  background: var(--lb-surface-active);
-}
-
-.cover-picker {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 50;
-  width: min(320px, 100%);
-  padding: 8px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-surface);
-  box-shadow: var(--lb-shadow-popover);
-}
-
-.cover-picker__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-}
-
-.cover-picker__clear {
-  border: 0;
-  background: transparent;
-  color: var(--lb-text-muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-}
-
-.cover-picker__clear:hover {
-  color: var(--lb-text-strong);
-}
-
-.cover-picker__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.cover-picker__swatch {
-  height: 40px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-md);
-  cursor: pointer;
-  padding: 0;
-}
-
-.cover-picker__swatch--active,
-.cover-picker__swatch:hover,
-.cover-picker__swatch:focus-visible {
-  outline: 0;
-  box-shadow: 0 0 0 2px var(--lb-accent-ring);
-  border-color: var(--lb-accent);
-}
 
 .editor-head {
   padding-bottom: 8px;
