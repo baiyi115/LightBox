@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.Cursor;
@@ -94,6 +95,40 @@ class NoteCacheServiceTest {
 
         assertThat(response.getName()).isEqualTo("Java");
         verify(valueOperations).set(eq(key), any(String.class), any(Duration.class));
+    }
+
+    @Test
+    void getOrLoadShouldCacheNullAsShortLivedMarkerAndReuseIt() {
+        String key = NoteCacheService.noteDetailKey(1L, 404L);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(key)).thenReturn(null);
+
+        TagResponse first = noteCacheService.getOrLoad(
+            key, new TypeReference<>() {}, () -> null, Duration.ofMinutes(10));
+
+        assertThat(first).isNull();
+        ArgumentCaptor<String> valueCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Duration> ttlCaptor = ArgumentCaptor.forClass(Duration.class);
+        verify(valueOperations).set(eq(key), valueCaptor.capture(), ttlCaptor.capture());
+        // A null result must not be stored as the JSON literal "null" (the old bug)...
+        assertThat(valueCaptor.getValue()).isNotEqualTo("null");
+        // ...and must use a short TTL, well under the 10-minute value TTL requested.
+        assertThat(ttlCaptor.getValue()).isLessThanOrEqualTo(Duration.ofSeconds(60));
+
+        // A subsequent lookup that finds the marker must return null without hitting the loader.
+        when(valueOperations.get(key)).thenReturn(valueCaptor.getValue());
+        AtomicBoolean loaderCalled = new AtomicBoolean(false);
+        TagResponse second = noteCacheService.getOrLoad(
+            key,
+            new TypeReference<>() {},
+            () -> {
+                loaderCalled.set(true);
+                return TagResponse.builder().id(11L).name("Java").build();
+            },
+            Duration.ofMinutes(10));
+
+        assertThat(second).isNull();
+        assertThat(loaderCalled).isFalse();
     }
 
     @Test

@@ -25,6 +25,15 @@ public class NoteCacheService {
     private static final double JITTER_RATIO = 0.2;
     private static final int PREFIX_EVICT_SCAN_COUNT = 500;
 
+    /**
+     * Sentinel stored for a {@code null} loader result so a "known absent" key is a cache
+     * hit instead of falling through to the loader on every request (penetration guard).
+     * Kept deliberately short-lived so a row created right after the miss is not shadowed
+     * for the full {@link #DEFAULT_TTL}.
+     */
+    private static final String NULL_MARKER = "__LIGHTBOX_CACHE_NULL__";
+    private static final Duration NULL_TTL = Duration.ofSeconds(60);
+
     private static final String NOTE_DETAIL_KEY = "lightbox:note:detail:";
     private static final String NOTE_LIST_KEY = "lightbox:note:list:";
     private static final String TAG_LIST_KEY = "lightbox:tag:list:";
@@ -39,25 +48,17 @@ public class NoteCacheService {
     }
 
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, Duration ttl) {
-        try {
-            String cached = redisTemplate.opsForValue().get(key);
-            if (StringUtils.hasText(cached)) {
-                return objectMapper.readValue(cached, typeRef);
-            }
-        } catch (Exception ex) {
-            log.warn("Cache read failed, key={}", key, ex);
+        CacheLookup<T> hit = readCache(key, typeRef);
+        if (hit.hit()) {
+            return hit.value();
         }
 
         ReentrantLock lock = keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
         lock.lock();
         try {
-            try {
-                String cached = redisTemplate.opsForValue().get(key);
-                if (StringUtils.hasText(cached)) {
-                    return objectMapper.readValue(cached, typeRef);
-                }
-            } catch (Exception ex) {
-                log.warn("Cache read failed (after lock), key={}", key, ex);
+            CacheLookup<T> hitAfterLock = readCache(key, typeRef);
+            if (hitAfterLock.hit()) {
+                return hitAfterLock.value();
             }
 
             T value = loader.get();
@@ -69,12 +70,41 @@ public class NoteCacheService {
         }
     }
 
+    /**
+     * Reads a value from Redis, distinguishing a genuine miss from a cached {@code null}
+     * (the penetration-guard sentinel). Any Redis/deserialization error is treated as a
+     * miss so the caller falls back to the loader.
+     */
+    private <T> CacheLookup<T> readCache(String key, TypeReference<T> typeRef) {
+        try {
+            String cached = redisTemplate.opsForValue().get(key);
+            if (cached == null) {
+                return CacheLookup.miss();
+            }
+            if (NULL_MARKER.equals(cached)) {
+                return CacheLookup.of(null);
+            }
+            if (StringUtils.hasText(cached)) {
+                return CacheLookup.of(objectMapper.readValue(cached, typeRef));
+            }
+        } catch (Exception ex) {
+            log.warn("Cache read failed, key={}", key, ex);
+        }
+        return CacheLookup.miss();
+    }
+
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader) {
         return getOrLoad(key, typeRef, loader, DEFAULT_TTL);
     }
 
     public void put(String key, Object value, Duration ttl) {
         try {
+            if (value == null) {
+                // Cache a short-lived null marker to absorb repeated misses (penetration guard)
+                // instead of serializing null to the string "null", which read paths mishandle.
+                redisTemplate.opsForValue().set(key, NULL_MARKER, NULL_TTL);
+                return;
+            }
             String json = objectMapper.writeValueAsString(value);
             redisTemplate.opsForValue().set(key, json, applyJitter(ttl));
         } catch (Exception ex) {
@@ -153,5 +183,16 @@ public class NoteCacheService {
         long baseMillis = baseTtl.toMillis();
         long jitter = (long) (baseMillis * JITTER_RATIO * (Math.random() * 2 - 1));
         return Duration.ofMillis(Math.max(baseMillis + jitter, 1000));
+    }
+
+    /** Result of a cache read: {@code hit} distinguishes a miss from a cached {@code null}. */
+    private record CacheLookup<T>(boolean hit, T value) {
+        static <T> CacheLookup<T> of(T value) {
+            return new CacheLookup<>(true, value);
+        }
+
+        static <T> CacheLookup<T> miss() {
+            return new CacheLookup<>(false, null);
+        }
     }
 }
