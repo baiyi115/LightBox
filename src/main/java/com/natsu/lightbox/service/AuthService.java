@@ -10,15 +10,21 @@ import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.JwtTokenProvider;
 import com.natsu.lightbox.security.LoginAttemptLimiter;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.security.TokenBlacklist;
 import com.natsu.lightbox.security.UserAccountType;
 import com.natsu.lightbox.security.UserRole;
 import com.natsu.lightbox.security.UserStatus;
 import com.natsu.lightbox.vo.LoginResponse;
 import com.natsu.lightbox.vo.UserProfileResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 public class AuthService {
 
@@ -27,17 +33,20 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final SiteConfigService siteConfigService;
+    private final TokenBlacklist tokenBlacklist;
 
     public AuthService(UserMapper userMapper,
                        PasswordEncoder passwordEncoder,
                        JwtTokenProvider jwtTokenProvider,
                        LoginAttemptLimiter loginAttemptLimiter,
-                       SiteConfigService siteConfigService) {
+                       SiteConfigService siteConfigService,
+                       TokenBlacklist tokenBlacklist) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.siteConfigService = siteConfigService;
+        this.tokenBlacklist = tokenBlacklist;
     }
 
     public UserProfileResponse register(RegisterRequest request) {
@@ -89,6 +98,27 @@ public class AuthService {
             .tokenType("Bearer")
             .user(toUserProfile(userEntity))
             .build();
+    }
+
+    /**
+     * Revokes the presented access token by adding its {@code jti} to the blacklist
+     * until it would have expired. Invalid or already-expired tokens are ignored so
+     * logout is always idempotent and never surfaces an error to the caller.
+     */
+    public void logout(String token) {
+        if (!StringUtils.hasText(token)) {
+            return;
+        }
+        try {
+            JwtTokenProvider.TokenContext context = jwtTokenProvider.getTokenContext(token);
+            Instant expiresAt = context.expiresAt();
+            if (expiresAt == null) {
+                return;
+            }
+            tokenBlacklist.revoke(context.tokenId(), Duration.between(Instant.now(), expiresAt));
+        } catch (Exception ex) {
+            log.debug("Ignoring logout with invalid token", ex);
+        }
     }
 
     private UserProfileResponse toUserProfile(UserEntity userEntity) {

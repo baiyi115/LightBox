@@ -6,6 +6,7 @@ import io.jsonwebtoken.security.Keys;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -32,6 +33,7 @@ public class JwtTokenProvider {
         Instant now = Instant.now();
         Instant expiry = now.plus(ttl == null ? jwtProperties.getAccessTokenTtl() : ttl);
         var builder = Jwts.builder()
+            .id(UUID.randomUUID().toString())
             .subject(loginUser.getUsername())
             .claim("uid", loginUser.getUserId())
             .claim("token_type", (tokenType == null ? AuthTokenType.USER : tokenType).name())
@@ -51,11 +53,14 @@ public class JwtTokenProvider {
     public TokenContext getTokenContext(String token) {
         Claims claims = parseClaims(token);
         Number actorId = claims.get("actor_uid", Number.class);
+        Date expiration = claims.getExpiration();
         return new TokenContext(
+            claims.getId(),
             claims.getSubject(),
             AuthTokenType.from(claims.get("token_type", String.class)),
             actorId == null ? null : actorId.longValue(),
-            claims.get("demo_session_id", String.class));
+            claims.get("demo_session_id", String.class),
+            expiration == null ? null : expiration.toInstant());
     }
 
     public boolean validateToken(String token) {
@@ -83,9 +88,11 @@ public class JwtTokenProvider {
     }
 
     public record TokenContext(
+        String tokenId,
         String username,
         AuthTokenType tokenType,
         Long actorUserId,
-        String demoSessionId
+        String demoSessionId,
+        Instant expiresAt
     ) {}
 }

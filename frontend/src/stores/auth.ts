@@ -66,7 +66,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  const logout = clear
+  function logout() {
+    // Clear locally first and synchronously: callers navigate to /login immediately after
+    // this returns, and the route guard bounces back to the workspace while a token is
+    // still present. Revocation is then fired off in the background with the captured
+    // token, since clearing storage leaves the request interceptor nothing to send.
+    const revokedToken = token.value || readToken('user')
+    clear()
+    if (revokedToken) {
+      void authApi.logout(revokedToken)
+    }
+  }
 
   return {
     token,

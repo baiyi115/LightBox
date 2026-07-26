@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.common.exception.BusinessException;
@@ -15,8 +16,10 @@ import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.JwtProperties;
 import com.natsu.lightbox.security.JwtTokenProvider;
 import com.natsu.lightbox.security.LoginAttemptLimiter;
+import com.natsu.lightbox.security.TokenBlacklist;
 import com.natsu.lightbox.vo.LoginResponse;
 import com.natsu.lightbox.vo.UserProfileResponse;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,18 +37,22 @@ class AuthServiceTest {
     private LoginAttemptLimiter loginAttemptLimiter;
     @Mock
     private SiteConfigService siteConfigService;
+    @Mock
+    private TokenBlacklist tokenBlacklist;
 
     private AuthService authService;
+    private JwtTokenProvider jwtTokenProvider;
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setSecret("lightboxtestsecretkeylightboxtestsecretkey123456");
-        JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(jwtProperties);
+        jwtTokenProvider = new JwtTokenProvider(jwtProperties);
         passwordEncoder = new BCryptPasswordEncoder();
         authService = new AuthService(
-            userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter, siteConfigService);
+            userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter, siteConfigService,
+            tokenBlacklist);
     }
 
     @Test
@@ -126,6 +133,34 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(request))
             .isInstanceOf(BusinessException.class)
             .hasMessage("Too many failed login attempts, please try again later");
+    }
+
+    @Test
+    void logoutShouldRevokeValidToken() {
+        UserEntity userEntity = new UserEntity();
+        userEntity.setId(1L);
+        userEntity.setUsername("natsu");
+        userEntity.setEmail("natsu@test.com");
+        userEntity.setRole("USER");
+        userEntity.setAccountType("NORMAL");
+        userEntity.setStatus("ACTIVE");
+        String token = jwtTokenProvider.generateToken(new com.natsu.lightbox.security.LoginUser(userEntity));
+
+        authService.logout(token);
+
+        verify(tokenBlacklist).revoke(any(), any(Duration.class));
+    }
+
+    @Test
+    void logoutShouldIgnoreBlankToken() {
+        authService.logout("   ");
+        verifyNoInteractions(tokenBlacklist);
+    }
+
+    @Test
+    void logoutShouldIgnoreInvalidToken() {
+        authService.logout("not-a-jwt");
+        verifyNoInteractions(tokenBlacklist);
     }
 }
 

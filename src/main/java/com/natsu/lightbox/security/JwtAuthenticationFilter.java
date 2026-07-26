@@ -16,14 +16,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final String TOKEN_PREFIX = "Bearer ";
-
     private final JwtTokenProvider jwtTokenProvider;
     private final LightBoxUserDetailsService userDetailsService;
+    private final TokenBlacklist tokenBlacklist;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, LightBoxUserDetailsService userDetailsService) {
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
+                                   LightBoxUserDetailsService userDetailsService,
+                                   TokenBlacklist tokenBlacklist) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
+        this.tokenBlacklist = tokenBlacklist;
     }
 
     @Override
@@ -33,6 +35,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)
             && SecurityContextHolder.getContext().getAuthentication() == null) {
             JwtTokenProvider.TokenContext tokenContext = jwtTokenProvider.getTokenContext(token);
+            if (tokenBlacklist.isRevoked(tokenContext.tokenId())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             LoginUser baseUser = (LoginUser) userDetailsService.loadUserByUsername(tokenContext.username());
             LoginUser userDetails = baseUser.withTokenContext(
                 tokenContext.tokenType(), tokenContext.actorUserId(), tokenContext.demoSessionId());
@@ -49,11 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private String resolveToken(HttpServletRequest request) {
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (StringUtils.hasText(header) && header.startsWith(TOKEN_PREFIX)) {
-            return header.substring(TOKEN_PREFIX.length());
-        }
-        return null;
+        return BearerTokens.strip(request.getHeader(HttpHeaders.AUTHORIZATION));
     }
 }
 

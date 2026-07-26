@@ -1,4 +1,5 @@
-import { request } from './http'
+import axios from 'axios'
+import http, { request } from './http'
 import type { LoginRequest, LoginResponse, RegisterRequest, UserProfile } from '@/types/api'
 
 export function login(data: LoginRequest) {
@@ -13,8 +14,27 @@ export function getCurrentUser() {
   return request<UserProfile>({ url: '/users/me', method: 'get' })
 }
 
+/**
+ * Best-effort server-side token revocation.
+ *
+ * Takes the token explicitly because the caller clears local storage first (so the
+ * request interceptor can no longer supply it), and deliberately bypasses the shared
+ * axios instance: this call is fire-and-forget, so a failure must not surface an error
+ * toast or trip the 401 session-expiry handler while the user is already logging out.
+ */
+export function logout(token: string): Promise<void> {
+  return axios
+    .post(`${http.defaults.baseURL ?? '/api'}/auth/logout`, null, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 5000,
+    })
+    .then(() => undefined)
+    .catch(() => undefined)
+}
+
 export const authApi = {
   login,
   register,
   getCurrentUser,
+  logout,
 }
