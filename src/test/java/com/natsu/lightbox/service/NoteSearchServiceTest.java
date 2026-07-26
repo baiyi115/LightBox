@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -371,11 +372,21 @@ class NoteSearchServiceTest {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 return noteSearchService.ask(request);
             });
+            // The first caller registers its in-flight future before blocking here, so once
+            // it is inside answerQuestion the entry is guaranteed to be published.
             started.await(2, TimeUnit.SECONDS);
+
+            AtomicReference<Thread> secondThread = new AtomicReference<>();
             Future<AiSearchAnswerResponse> second = pool.submit(() -> {
+                secondThread.set(Thread.currentThread());
                 SecurityContextHolder.getContext().setAuthentication(authentication);
                 return noteSearchService.ask(request);
             });
+
+            // Releasing the first caller before the second one has joined would let the
+            // in-flight entry be removed first, so the second caller would legitimately
+            // start its own request and the assertion below would fail spuriously.
+            awaitJoinedInFlightRequest(secondThread);
             release.countDown();
 
             AiSearchAnswerResponse firstResponse = first.get(2, TimeUnit.SECONDS);
@@ -385,6 +396,26 @@ class NoteSearchServiceTest {
             assertThat(answerCalls.get()).isEqualTo(1);
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    /**
+     * Blocks until the second caller has parked inside {@code CompletableFuture.join()}, i.e.
+     * it has found the in-flight request and is waiting on it. {@code join()} parks the thread,
+     * so {@link Thread.State#WAITING} is the signal; the only other blocking point it could
+     * reach is the latch in the mocked AI client, which parks as {@code TIMED_WAITING}. That
+     * case means deduplication did not happen, so this method simply gives up on the deadline
+     * and lets the assertion report the real failure instead of hanging.
+     */
+    private void awaitJoinedInFlightRequest(AtomicReference<Thread> secondThread) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        Thread thread;
+        while ((thread = secondThread.get()) == null && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        while (thread != null && thread.getState() != Thread.State.WAITING
+            && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
         }
     }
 
