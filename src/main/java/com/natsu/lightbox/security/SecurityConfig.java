@@ -40,7 +40,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(authorize -> authorize
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 .requestMatchers("/", "/index.html", "/login", "/notes/**", "/share/**",
-                    "/assets/**", "/favicon.ico", "/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+                    "/assets/**", "/favicon.ico", "/favicon.svg", "/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                     "/actuator/health", "/api/system/ping", "/api/system/health", "/api/public/**")
                 .permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
