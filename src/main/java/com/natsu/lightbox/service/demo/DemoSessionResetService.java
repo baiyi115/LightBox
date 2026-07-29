@@ -9,6 +9,7 @@ import com.natsu.lightbox.mapper.DemoSessionMapper;
 import com.natsu.lightbox.vo.DemoResetResponse;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,7 +61,7 @@ public class DemoSessionResetService {
         DemoCloneResult cloneResult = workspaceCloner.clone(snapshot, session.getUserId());
         session.setLastSeenAt(LocalDateTime.now());
         demoSessionMapper.updateById(session);
-        return new DemoResetResponse(cloneResult.noteIds().get(config.getDefaultNoteKey()));
+        return new DemoResetResponse(resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()));
     }
 
     private DemoWorkspaceSnapshot resolveSnapshot(DemoSessionEntity session, DemoConfigEntity config) {
@@ -76,5 +77,12 @@ public class DemoSessionResetService {
             throw new IllegalStateException("Demo template workspace has not been created");
         }
         return snapshotAssembler.capture(config.getTemplateUserId());
+    }
+
+    private Long resolveDefaultNoteId(String defaultNoteKey, Map<String, Long> noteIds) {
+        if (defaultNoteKey == null || defaultNoteKey.isBlank() || noteIds == null || noteIds.isEmpty()) {
+            return null;
+        }
+        return noteIds.get(defaultNoteKey);
     }
 }

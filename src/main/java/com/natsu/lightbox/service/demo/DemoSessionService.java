@@ -137,7 +137,7 @@ public class DemoSessionService {
             token,
             "Bearer",
             expiresAt,
-            cloneResult.noteIds().get(config.getDefaultNoteKey()),
+            resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()),
             config.getSessionAiQuota(),
             readCapabilities(config.getCapabilitiesJson())
         );
@@ -164,6 +164,14 @@ public class DemoSessionService {
         user.setCreatedAt(now);
         userMapper.insert(user);
         return user;
+    }
+
+
+    private Long resolveDefaultNoteId(String defaultNoteKey, Map<String, Long> noteIds) {
+        if (defaultNoteKey == null || defaultNoteKey.isBlank() || noteIds == null || noteIds.isEmpty()) {
+            return null;
+        }
+        return noteIds.get(defaultNoteKey);
     }
 
     private Map<String, Boolean> readCapabilities(String json) {

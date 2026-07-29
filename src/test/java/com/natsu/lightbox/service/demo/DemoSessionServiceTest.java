@@ -116,6 +116,33 @@ class DemoSessionServiceTest {
             .hasMessage("Demo release checksum mismatch");
     }
 
+
+    @Test
+    void createPublicSessionShouldAllowMissingDefaultNoteKey() {
+        DemoWorkspaceSnapshot snapshot = emptySnapshot();
+        String snapshotJson = snapshotCodec.write(snapshot);
+        DemoConfigEntity config = config(true, 5L);
+        config.setDefaultNoteKey(null);
+        DemoReleaseEntity release = release(5L, snapshotJson, snapshotCodec.checksum(snapshotJson));
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(demoSessionMapper.selectCount(any())).thenReturn(0L);
+        when(demoReleaseMapper.selectById(5L)).thenReturn(release);
+        when(userMapper.insert(any(UserEntity.class))).thenAnswer(invocation -> {
+            UserEntity user = invocation.getArgument(0);
+            user.setId(100L);
+            return 1;
+        });
+        when(workspaceCloner.clone(snapshot, 100L)).thenReturn(
+            new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
+
+        DemoSessionResponse response = demoSessionService.createPublicSession("127.0.0.1");
+
+        assertThat(response.defaultNoteId()).isNull();
+        JwtTokenProvider.TokenContext token = jwtTokenProvider.getTokenContext(response.accessToken());
+        assertThat(token.tokenType()).isEqualTo(AuthTokenType.DEMO);
+        assertThat(token.demoSessionId()).isEqualTo(response.sessionId());
+    }
+
     @Test
     void createPreviewSessionShouldCloneCurrentTemplateAndKeepAdminActor() {
         DemoConfigEntity config = config(false, null);

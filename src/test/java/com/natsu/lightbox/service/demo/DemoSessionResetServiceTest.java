@@ -70,4 +70,35 @@ class DemoSessionResetServiceTest {
         verify(demoSessionMapper).updateById(session);
         assertThat(response.defaultNoteId()).isEqualTo(200L);
     }
+
+    @Test
+    void resetShouldAllowMissingDefaultNoteKey() {
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId("session-1");
+        session.setUserId(10L);
+        session.setReleaseId(5L);
+        DemoConfigEntity config = new DemoConfigEntity();
+        config.setId(1L);
+        config.setDefaultNoteKey(null);
+        DemoReleaseEntity release = new DemoReleaseEntity();
+        release.setId(5L);
+        release.setSnapshotJson("snapshot");
+        release.setChecksum("checksum");
+        DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
+            1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        when(accessPolicy.requireActiveSession()).thenReturn(session);
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(demoReleaseMapper.selectById(5L)).thenReturn(release);
+        when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
+        when(dataCleaner.clearWorkspace(10L)).thenReturn(List.of(100L));
+        when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
+            new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
+
+        var response = resetService.reset();
+
+        verify(snapshotCodec).verify("snapshot", "checksum");
+        verify(resourceCleaner).cleanupWorkspace(10L, List.of(100L));
+        verify(demoSessionMapper).updateById(session);
+        assertThat(response.defaultNoteId()).isNull();
+    }
 }
