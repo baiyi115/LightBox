@@ -39,7 +39,7 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
             .authorizeHttpRequests(authorize -> authorize
                 .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                .requestMatchers("/", "/index.html", "/login", "/notes/**", "/share/**",
+                .requestMatchers("/", "/index.html", "/login", "/setup", "/demo", "/demo/**", "/notes/**", "/share/**",
                     "/assets/**", "/favicon.ico", "/favicon.svg", "/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                     "/actuator/health", "/api/system/ping", "/api/system/health", "/api/public/**")
                 .permitAll()
