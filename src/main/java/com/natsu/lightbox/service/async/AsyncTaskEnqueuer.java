@@ -1,6 +1,7 @@
 package com.natsu.lightbox.service.async;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
@@ -10,14 +11,13 @@ import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import java.time.LocalDateTime;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AsyncTaskEnqueuer {
 
     private final AsyncTaskMapper asyncTaskMapper;
@@ -25,6 +25,29 @@ public class AsyncTaskEnqueuer {
     private final DemoAccessPolicy demoAccessPolicy;
     private final AsyncTaskProperties properties;
     private final ObjectMapper objectMapper;
+    private final LightboxMetrics metrics;
+
+    public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
+                             AIPipelineService aiPipelineService,
+                             DemoAccessPolicy demoAccessPolicy,
+                             AsyncTaskProperties properties,
+                             ObjectMapper objectMapper,
+                             @Autowired(required = false) LightboxMetrics metrics) {
+        this.asyncTaskMapper = asyncTaskMapper;
+        this.aiPipelineService = aiPipelineService;
+        this.demoAccessPolicy = demoAccessPolicy;
+        this.properties = properties;
+        this.objectMapper = objectMapper;
+        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+    }
+
+    public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
+                             AIPipelineService aiPipelineService,
+                             DemoAccessPolicy demoAccessPolicy,
+                             AsyncTaskProperties properties,
+                             ObjectMapper objectMapper) {
+        this(asyncTaskMapper, aiPipelineService, demoAccessPolicy, properties, objectMapper, null);
+    }
 
     @Transactional
     public void enqueueSearchSync(NoteEntity note) {
@@ -101,5 +124,6 @@ public class AsyncTaskEnqueuer {
             asyncTaskMapper.insert(newTask);
             log.debug("Enqueued new async task type={}, aggregateId={}", taskType, aggregateId);
         }
+        metrics.recordAsyncTaskEnqueued(taskType.name());
     }
 }

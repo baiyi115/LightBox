@@ -2,6 +2,7 @@ package com.natsu.lightbox.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteQueryRequest;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,11 +42,19 @@ public class NoteCacheService {
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final LightboxMetrics metrics;
     private final ConcurrentMap<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
 
-    public NoteCacheService(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
+    public NoteCacheService(StringRedisTemplate redisTemplate,
+                            ObjectMapper objectMapper,
+                            @Autowired(required = false) LightboxMetrics metrics) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+    }
+
+    public NoteCacheService(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
+        this(redisTemplate, objectMapper, null);
     }
 
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, Duration ttl) {
@@ -76,11 +86,14 @@ public class NoteCacheService {
      * miss so the caller falls back to the loader.
      */
     private <T> CacheLookup<T> readCache(String key, TypeReference<T> typeRef) {
+        String cacheTag = resolveCacheTag(key);
         try {
             String cached = redisTemplate.opsForValue().get(key);
             if (cached == null) {
+                metrics.recordCacheMiss(cacheTag);
                 return CacheLookup.miss();
             }
+            metrics.recordCacheHit(cacheTag);
             if (NULL_MARKER.equals(cached)) {
                 return CacheLookup.of(null);
             }
@@ -88,9 +101,26 @@ public class NoteCacheService {
                 return CacheLookup.of(objectMapper.readValue(cached, typeRef));
             }
         } catch (Exception ex) {
+            metrics.recordCacheMiss(cacheTag);
             log.warn("Cache read failed, key={}", key, ex);
         }
         return CacheLookup.miss();
+    }
+
+    private String resolveCacheTag(String key) {
+        if (key == null) {
+            return "default";
+        }
+        if (key.startsWith(NOTE_DETAIL_KEY)) {
+            return "note_detail";
+        }
+        if (key.startsWith(NOTE_LIST_KEY)) {
+            return "note_list";
+        }
+        if (key.startsWith(TAG_LIST_KEY)) {
+            return "tag_list";
+        }
+        return "default";
     }
 
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader) {

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.entity.AgentRunEventEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -39,16 +41,26 @@ public class AgentRunService {
     private final AgentRunEventMapper runEventMapper;
     private final AgentConversationMapper conversationMapper;
     private final ObjectMapper objectMapper;
+    private final LightboxMetrics metrics;
     private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
     public AgentRunService(AgentRunMapper runMapper,
                            AgentRunEventMapper runEventMapper,
                            AgentConversationMapper conversationMapper,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper,
+                           @Autowired(required = false) LightboxMetrics metrics) {
         this.runMapper = runMapper;
         this.runEventMapper = runEventMapper;
         this.conversationMapper = conversationMapper;
         this.objectMapper = objectMapper;
+        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+    }
+
+    public AgentRunService(AgentRunMapper runMapper,
+                           AgentRunEventMapper runEventMapper,
+                           AgentConversationMapper conversationMapper,
+                           ObjectMapper objectMapper) {
+        this(runMapper, runEventMapper, conversationMapper, objectMapper, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -83,6 +95,7 @@ public class AgentRunService {
         run.setStatus(STATUS_RUNNING);
         run.setUpdatedAt(LocalDateTime.now());
         runMapper.updateById(run);
+        metrics.recordAgentRunStarted(run.getTriggerType());
         return run;
     }
 
@@ -134,6 +147,13 @@ public class AgentRunService {
             update.set(AgentRunEntity::getFinishedAt, now);
             releaseRunLock(run.getConversationId(), runId);
             runSequences.remove(runId);
+            if (STATUS_SUCCEEDED.equals(status)) {
+                metrics.recordAgentRunSucceeded();
+            } else if (STATUS_FAILED.equals(status)) {
+                metrics.recordAgentRunFailed();
+            } else if (STATUS_CANCELLED.equals(status)) {
+                metrics.recordAgentRunCancelled();
+            }
         }
         runMapper.update(null, update);
     }

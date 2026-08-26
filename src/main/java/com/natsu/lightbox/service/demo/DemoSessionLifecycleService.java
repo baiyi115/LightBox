@@ -1,12 +1,15 @@
 package com.natsu.lightbox.service.demo;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.entity.DemoSessionEntity;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
 import com.natsu.lightbox.vo.DemoSessionStatusResponse;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -19,15 +22,25 @@ public class DemoSessionLifecycleService {
     private final DemoSessionMapper demoSessionMapper;
     private final DemoWorkspaceDataCleaner dataCleaner;
     private final DemoWorkspaceResourceCleaner resourceCleaner;
+    private final LightboxMetrics metrics;
+
+    public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
+                                       DemoSessionMapper demoSessionMapper,
+                                       DemoWorkspaceDataCleaner dataCleaner,
+                                       DemoWorkspaceResourceCleaner resourceCleaner,
+                                       @Autowired(required = false) LightboxMetrics metrics) {
+        this.accessPolicy = accessPolicy;
+        this.demoSessionMapper = demoSessionMapper;
+        this.dataCleaner = dataCleaner;
+        this.resourceCleaner = resourceCleaner;
+        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+    }
 
     public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
                                        DemoSessionMapper demoSessionMapper,
                                        DemoWorkspaceDataCleaner dataCleaner,
                                        DemoWorkspaceResourceCleaner resourceCleaner) {
-        this.accessPolicy = accessPolicy;
-        this.demoSessionMapper = demoSessionMapper;
-        this.dataCleaner = dataCleaner;
-        this.resourceCleaner = resourceCleaner;
+        this(accessPolicy, demoSessionMapper, dataCleaner, resourceCleaner, null);
     }
 
     public DemoSessionStatusResponse status() {
@@ -80,21 +93,26 @@ public class DemoSessionLifecycleService {
     }
 
     public void cleanupExpired() {
+        long startNanos = System.nanoTime();
         List<DemoSessionEntity> expired = demoSessionMapper.selectList(
             new LambdaQueryWrapper<DemoSessionEntity>()
                 .eq(DemoSessionEntity::getStatus, "ACTIVE")
                 .le(DemoSessionEntity::getExpiresAt, LocalDateTime.now())
                 .orderByAsc(DemoSessionEntity::getExpiresAt)
                 .last("LIMIT " + CLEANUP_BATCH_SIZE));
-        for (DemoSessionEntity session : expired) {
-            if (demoSessionMapper.claimForCleanup(session.getId()) == 0) {
-                continue;
+        try {
+            for (DemoSessionEntity session : expired) {
+                if (demoSessionMapper.claimForCleanup(session.getId()) == 0) {
+                    continue;
+                }
+                try {
+                    cleanupClaimed(session.getId());
+                } catch (RuntimeException ex) {
+                    log.warn("Failed to clean expired Demo session, sessionId={}", session.getId(), ex);
+                }
             }
-            try {
-                cleanupClaimed(session.getId());
-            } catch (RuntimeException ex) {
-                log.warn("Failed to clean expired Demo session, sessionId={}", session.getId(), ex);
-            }
+        } finally {
+            metrics.recordDemoSessionCleanupTime(Duration.ofNanos(System.nanoTime() - startNanos));
         }
     }
 

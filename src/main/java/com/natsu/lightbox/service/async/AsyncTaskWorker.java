@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service.async;
 
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
 import java.time.Duration;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,16 +21,25 @@ public class AsyncTaskWorker {
     private final AsyncTaskMapper asyncTaskMapper;
     private final AsyncTaskProperties properties;
     private final Map<AsyncTaskType, AsyncTaskHandler> handlerMap;
+    private final LightboxMetrics metrics;
 
     public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
                            AsyncTaskProperties properties,
-                           List<AsyncTaskHandler> handlers) {
+                           List<AsyncTaskHandler> handlers,
+                           @Autowired(required = false) LightboxMetrics metrics) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.properties = properties;
         this.handlerMap = new EnumMap<>(AsyncTaskType.class);
         for (AsyncTaskHandler handler : handlers) {
             handlerMap.put(handler.type(), handler);
         }
+        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+    }
+
+    public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
+                           AsyncTaskProperties properties,
+                           List<AsyncTaskHandler> handlers) {
+        this(asyncTaskMapper, properties, handlers, null);
     }
 
     @Scheduled(fixedDelayString = "${lightbox.async-task.poll-interval-ms:500}")
@@ -66,6 +77,9 @@ public class AsyncTaskWorker {
         if (acquired == 0) {
             return false;
         }
+        if ("RUNNING".equalsIgnoreCase(task.getStatus())) {
+            metrics.recordAsyncTaskLeaseRecovered();
+        }
 
         AsyncTaskType taskType;
         try {
@@ -74,6 +88,8 @@ public class AsyncTaskWorker {
             log.error("Unknown task type {} for async task id={}", task.getTaskType(), task.getId());
             asyncTaskMapper.markDead(task.getId(), leaseToken, (task.getAttempts() == null ? 0 : task.getAttempts()) + 1,
                 "Unknown task type: " + task.getTaskType(), LocalDateTime.now());
+            metrics.recordAsyncTaskFailed(task.getTaskType());
+            metrics.recordAsyncTaskDead(task.getTaskType());
             return true;
         }
 
@@ -82,14 +98,18 @@ public class AsyncTaskWorker {
             log.error("No handler registered for task type {} (id={})", taskType, task.getId());
             asyncTaskMapper.markDead(task.getId(), leaseToken, (task.getAttempts() == null ? 0 : task.getAttempts()) + 1,
                 "No handler registered for task type: " + taskType, LocalDateTime.now());
+            metrics.recordAsyncTaskFailed(task.getTaskType());
+            metrics.recordAsyncTaskDead(task.getTaskType());
             return true;
         }
 
         try {
             handler.handle(task);
             asyncTaskMapper.markSucceeded(task.getId(), leaseToken, LocalDateTime.now());
+            metrics.recordAsyncTaskSucceeded(taskType.name());
             log.debug("Async task id={} completed successfully", task.getId());
         } catch (Exception ex) {
+            metrics.recordAsyncTaskFailed(taskType.name());
             int attempts = (task.getAttempts() == null ? 0 : task.getAttempts()) + 1;
             int maxAttempts = task.getMaxAttempts() != null ? task.getMaxAttempts() : properties.getMaxAttempts();
             String errorMsg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
@@ -99,6 +119,7 @@ public class AsyncTaskWorker {
 
             if (attempts >= maxAttempts) {
                 asyncTaskMapper.markDead(task.getId(), leaseToken, attempts, errorMsg, LocalDateTime.now());
+                metrics.recordAsyncTaskDead(taskType.name());
                 log.error("Async task id={} reached max attempts ({}), marked DEAD. Error: {}",
                     task.getId(), maxAttempts, errorMsg);
             } else {
