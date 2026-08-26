@@ -14,7 +14,7 @@ import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.security.LoginUser;
-import com.natsu.lightbox.service.search.NoteDocument;
+import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
@@ -28,8 +28,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import com.natsu.lightbox.service.ai.AIPipelineService;
-import com.natsu.lightbox.service.search.NoteSearchService;
 
 @ExtendWith(MockitoExtension.class)
 class NoteRevisionServiceTest {
@@ -39,9 +37,7 @@ class NoteRevisionServiceTest {
     @Mock
     private NoteMapper noteMapper;
     @Mock
-    private NoteSearchService noteSearchService;
-    @Mock
-    private AIPipelineService aiPipelineService;
+    private AsyncTaskEnqueuer asyncTaskEnqueuer;
     @Mock
     private NoteCacheService cacheService;
     @Mock
@@ -52,7 +48,7 @@ class NoteRevisionServiceTest {
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            noteSearchService, aiPipelineService, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
         noteRevisionService = new NoteRevisionService(
             noteRevisionMapper, noteMapper, mutationSideEffects);
 
@@ -160,10 +156,8 @@ class NoteRevisionServiceTest {
         assertThat(noteCaptor.getValue().getContentMd()).isEqualTo("# Restored");
         assertThat(noteCaptor.getValue().getPinned()).isFalse();
 
-        ArgumentCaptor<NoteDocument> documentCaptor = ArgumentCaptor.forClass(NoteDocument.class);
-        verify(noteSearchService).sync(documentCaptor.capture());
-        assertThat(documentCaptor.getValue().getTitle()).isEqualTo("Restored title");
-        verify(aiPipelineService).afterNoteSaved(noteCaptor.getValue());
+        verify(asyncTaskEnqueuer).enqueueSearchSync(noteCaptor.getValue());
+        verify(asyncTaskEnqueuer).enqueueAiPipeline(noteCaptor.getValue());
     }
 
     @Test

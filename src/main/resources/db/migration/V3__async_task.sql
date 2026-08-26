@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS `async_task` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `task_type` VARCHAR(48) NOT NULL,
+  `aggregate_type` VARCHAR(48) NOT NULL,
+  `aggregate_id` BIGINT NOT NULL,
+  `user_id` BIGINT NOT NULL,
+  `payload_json` JSON NOT NULL,
+  `status` VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+  `fingerprint` VARCHAR(64) DEFAULT NULL,
+  `attempts` INT NOT NULL DEFAULT 0,
+  `max_attempts` INT NOT NULL DEFAULT 5,
+  `next_run_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `last_error` VARCHAR(1024) DEFAULT NULL,
+  `lease_token` VARCHAR(64) DEFAULT NULL,
+  `leased_until` DATETIME(3) DEFAULT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_async_task_status_next` (`status`, `next_run_at`, `id`),
+  KEY `idx_async_task_aggregate` (`aggregate_type`, `aggregate_id`, `status`),
+  KEY `idx_async_task_user_status` (`user_id`, `status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

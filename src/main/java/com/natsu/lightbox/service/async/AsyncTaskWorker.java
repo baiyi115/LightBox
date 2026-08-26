@@ -1,0 +1,114 @@
+package com.natsu.lightbox.service.async;
+
+import com.natsu.lightbox.entity.AsyncTaskEntity;
+import com.natsu.lightbox.mapper.AsyncTaskMapper;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Slf4j
+@Component
+public class AsyncTaskWorker {
+
+    private final AsyncTaskMapper asyncTaskMapper;
+    private final AsyncTaskProperties properties;
+    private final Map<AsyncTaskType, AsyncTaskHandler> handlerMap;
+
+    public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
+                           AsyncTaskProperties properties,
+                           List<AsyncTaskHandler> handlers) {
+        this.asyncTaskMapper = asyncTaskMapper;
+        this.properties = properties;
+        this.handlerMap = new EnumMap<>(AsyncTaskType.class);
+        for (AsyncTaskHandler handler : handlers) {
+            handlerMap.put(handler.type(), handler);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${lightbox.async-task.poll-interval-ms:500}")
+    public void pollAndProcess() {
+        if (!properties.isEnabled()) {
+            return;
+        }
+        try {
+            processBatch();
+        } catch (Exception ex) {
+            log.error("Error during async task polling", ex);
+        }
+    }
+
+    public int processBatch() {
+        LocalDateTime now = LocalDateTime.now();
+        List<AsyncTaskEntity> claimable = asyncTaskMapper.findClaimableTasks(now, properties.getPollBatchSize());
+        if (claimable == null || claimable.isEmpty()) {
+            return 0;
+        }
+
+        int processed = 0;
+        for (AsyncTaskEntity task : claimable) {
+            if (processTask(task, now)) {
+                processed++;
+            }
+        }
+        return processed;
+    }
+
+    public boolean processTask(AsyncTaskEntity task, LocalDateTime now) {
+        String leaseToken = UUID.randomUUID().toString();
+        LocalDateTime leasedUntil = now.plus(properties.getLeaseDuration());
+        int acquired = asyncTaskMapper.acquireLease(task.getId(), leaseToken, leasedUntil, now);
+        if (acquired == 0) {
+            return false;
+        }
+
+        AsyncTaskType taskType;
+        try {
+            taskType = AsyncTaskType.valueOf(task.getTaskType());
+        } catch (Exception e) {
+            log.error("Unknown task type {} for async task id={}", task.getTaskType(), task.getId());
+            asyncTaskMapper.markDead(task.getId(), leaseToken, (task.getAttempts() == null ? 0 : task.getAttempts()) + 1,
+                "Unknown task type: " + task.getTaskType(), LocalDateTime.now());
+            return true;
+        }
+
+        AsyncTaskHandler handler = handlerMap.get(taskType);
+        if (handler == null) {
+            log.error("No handler registered for task type {} (id={})", taskType, task.getId());
+            asyncTaskMapper.markDead(task.getId(), leaseToken, (task.getAttempts() == null ? 0 : task.getAttempts()) + 1,
+                "No handler registered for task type: " + taskType, LocalDateTime.now());
+            return true;
+        }
+
+        try {
+            handler.handle(task);
+            asyncTaskMapper.markSucceeded(task.getId(), leaseToken, LocalDateTime.now());
+            log.debug("Async task id={} completed successfully", task.getId());
+        } catch (Exception ex) {
+            int attempts = (task.getAttempts() == null ? 0 : task.getAttempts()) + 1;
+            int maxAttempts = task.getMaxAttempts() != null ? task.getMaxAttempts() : properties.getMaxAttempts();
+            String errorMsg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+            if (errorMsg.length() > 1000) {
+                errorMsg = errorMsg.substring(0, 1000);
+            }
+
+            if (attempts >= maxAttempts) {
+                asyncTaskMapper.markDead(task.getId(), leaseToken, attempts, errorMsg, LocalDateTime.now());
+                log.error("Async task id={} reached max attempts ({}), marked DEAD. Error: {}",
+                    task.getId(), maxAttempts, errorMsg);
+            } else {
+                long backoffMillis = properties.getRetryBackoff().toMillis() * (1L << (attempts - 1));
+                LocalDateTime nextRun = LocalDateTime.now().plus(Duration.ofMillis(backoffMillis));
+                asyncTaskMapper.markRetryWait(task.getId(), leaseToken, attempts, nextRun, errorMsg, LocalDateTime.now());
+                log.warn("Async task id={} failed (attempt {}/{}), retrying at {}. Error: {}",
+                    task.getId(), attempts, maxAttempts, nextRun, errorMsg);
+            }
+        }
+        return true;
+    }
+}

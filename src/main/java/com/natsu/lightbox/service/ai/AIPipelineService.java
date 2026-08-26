@@ -47,7 +47,20 @@ public class AIPipelineService {
             taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity)));
     }
 
-    private String fingerprint(NoteEntity noteEntity) {
+    public void processNoteSync(NoteEntity noteEntity) {
+        if (noteEntity == null || noteEntity.getId() == null) {
+            return;
+        }
+        String fingerprint = fingerprint(noteEntity);
+        Long noteId = noteEntity.getId();
+        Long userId = noteEntity.getUserId();
+
+        taskRunner.run("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity));
+        taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity));
+        taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity));
+    }
+
+    public String fingerprint(NoteEntity noteEntity) {
         String raw = (noteEntity.getTitle() == null ? "" : noteEntity.getTitle())
             + FINGERPRINT_SEPARATOR
             + (noteEntity.getContentPlain() == null ? "" : noteEntity.getContentPlain());

@@ -8,20 +8,18 @@ import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.natsu.lightbox.service.ai.AIPipelineService;
-import com.natsu.lightbox.service.search.NoteSearchService;
 
 @ExtendWith(MockitoExtension.class)
 class NoteMutationSideEffectsTest {
 
-    @Mock private NoteSearchService noteSearchService;
-    @Mock private AIPipelineService aiPipelineService;
+    @Mock private AsyncTaskEnqueuer asyncTaskEnqueuer;
     @Mock private AfterCommitExecutor afterCommitExecutor;
     @Mock private NoteCacheService cacheService;
     @Mock private DemoAccessPolicy demoAccessPolicy;
@@ -31,7 +29,7 @@ class NoteMutationSideEffectsTest {
     @BeforeEach
     void setUp() {
         sideEffects = new NoteMutationSideEffects(
-            noteSearchService, aiPipelineService, afterCommitExecutor, cacheService, demoAccessPolicy);
+            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy);
     }
 
     @Test
@@ -40,8 +38,8 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(afterCommitExecutor, never()).execute(eq("note-search-sync"), any(Runnable.class));
-        verify(afterCommitExecutor, never()).execute(eq("ai-pipeline"), any(Runnable.class));
+        verify(asyncTaskEnqueuer, never()).enqueueSearchSync(any(NoteEntity.class));
+        verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any(NoteEntity.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
 
@@ -51,8 +49,19 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(afterCommitExecutor).execute(eq("note-search-sync"), any(Runnable.class));
-        verify(afterCommitExecutor).execute(eq("ai-pipeline"), any(Runnable.class));
+        verify(asyncTaskEnqueuer).enqueueSearchSync(any(NoteEntity.class));
+        verify(asyncTaskEnqueuer).enqueueAiPipeline(any(NoteEntity.class));
+        verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
+    }
+
+    @Test
+    void afterDeleteShouldEnqueueSearchDeleteAndEvictCache() {
+        when(demoAccessPolicy.isIsolatedWorkspace()).thenReturn(false);
+
+        sideEffects.afterDelete(1L, 2L);
+
+        verify(asyncTaskEnqueuer).enqueueSearchDelete(1L, 2L);
+        verify(afterCommitExecutor).execute(eq("cache-evict-note"), any(Runnable.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
 
