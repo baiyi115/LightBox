@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -45,6 +46,7 @@ public class SystemHealthService {
         this(dataSource, redisTemplate, elasticsearchOperations, minioClient, minioProperties, aiProperties, null);
     }
 
+    @Autowired
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
                                ElasticsearchOperations elasticsearchOperations,

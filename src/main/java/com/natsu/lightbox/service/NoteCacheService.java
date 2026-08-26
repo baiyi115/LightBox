@@ -45,6 +45,7 @@ public class NoteCacheService {
     private final LightboxMetrics metrics;
     private final ConcurrentMap<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
 
+    @Autowired
     public NoteCacheService(StringRedisTemplate redisTemplate,
                             ObjectMapper objectMapper,
                             @Autowired(required = false) LightboxMetrics metrics) {

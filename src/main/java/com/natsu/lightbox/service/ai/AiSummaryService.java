@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -21,6 +22,7 @@ public class AiSummaryService {
         this(aiClient, aiProperties, null, noteMapper);
     }
 
+    @Autowired
     public AiSummaryService(AiClient aiClient,
                             AiProperties aiProperties,
                             AiConfigService aiConfigService,

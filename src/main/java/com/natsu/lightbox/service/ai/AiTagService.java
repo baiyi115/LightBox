@@ -5,6 +5,7 @@ import com.natsu.lightbox.service.TagService;
 import java.util.List;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,7 @@ public class AiTagService {
         this(aiClient, tagService, aiTaskExecutor, aiProperties, null);
     }
 
+    @Autowired
     public AiTagService(AiClient aiClient,
                         TagService tagService,
                         @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,

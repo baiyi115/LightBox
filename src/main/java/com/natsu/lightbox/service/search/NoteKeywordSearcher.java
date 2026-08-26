@@ -33,6 +33,7 @@ public class NoteKeywordSearcher {
     private final NoteSearchQuerySupport querySupport;
     private final LightboxMetrics metrics;
 
+    @Autowired
     public NoteKeywordSearcher(ElasticsearchOperations elasticsearchOperations,
                                NoteMapper noteMapper,
                                DemoAccessPolicy demoAccessPolicy,

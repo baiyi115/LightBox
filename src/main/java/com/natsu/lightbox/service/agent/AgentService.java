@@ -54,6 +54,7 @@ public class AgentService {
         this(aiClient, conversationService, pendingActionStore, toolExecutor, contextBudget, objectMapper, null);
     }
 
+    @Autowired
     public AgentService(AiClient aiClient,
                         AgentConversationService conversationService,
                         AgentPendingActionStore pendingActionStore,

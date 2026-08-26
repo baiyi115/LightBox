@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -26,6 +27,7 @@ public class AiKeywordService {
         this(aiClient, aiProperties, null, redisTemplate);
     }
 
+    @Autowired
     public AiKeywordService(AiClient aiClient,
                             AiProperties aiProperties,
                             AiConfigService aiConfigService,

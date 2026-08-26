@@ -61,6 +61,7 @@ public class AgentController {
         this(agentService, agentRunService, aiClient, objectMapper, aiTaskExecutor, null);
     }
 
+    @Autowired
     public AgentController(AgentService agentService,
                            AgentRunService agentRunService,
                            AiClient aiClient,

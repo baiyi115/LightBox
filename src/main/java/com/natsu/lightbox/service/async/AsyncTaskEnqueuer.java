@@ -27,6 +27,7 @@ public class AsyncTaskEnqueuer {
     private final ObjectMapper objectMapper;
     private final LightboxMetrics metrics;
 
+    @Autowired
     public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
                              AIPipelineService aiPipelineService,
                              DemoAccessPolicy demoAccessPolicy,

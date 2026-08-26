@@ -28,6 +28,7 @@ public class UserController {
         this(userService, null);
     }
 
+    @Autowired
     public UserController(UserService userService,
                           @Autowired(required = false) UserAiQuotaService userAiQuotaService) {
         this.userService = userService;

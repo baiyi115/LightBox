@@ -24,6 +24,7 @@ public class DemoSessionLifecycleService {
     private final DemoWorkspaceResourceCleaner resourceCleaner;
     private final LightboxMetrics metrics;
 
+    @Autowired
     public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
                                        DemoSessionMapper demoSessionMapper,
                                        DemoWorkspaceDataCleaner dataCleaner,

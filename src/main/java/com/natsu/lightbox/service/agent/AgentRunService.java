@@ -44,6 +44,7 @@ public class AgentRunService {
     private final LightboxMetrics metrics;
     private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
+    @Autowired
     public AgentRunService(AgentRunMapper runMapper,
                            AgentRunEventMapper runEventMapper,
                            AgentConversationMapper conversationMapper,

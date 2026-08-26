@@ -23,6 +23,7 @@ public class AsyncTaskWorker {
     private final Map<AsyncTaskType, AsyncTaskHandler> handlerMap;
     private final LightboxMetrics metrics;
 
+    @Autowired
     public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
                            AsyncTaskProperties properties,
                            List<AsyncTaskHandler> handlers,

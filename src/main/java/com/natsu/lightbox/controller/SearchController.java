@@ -42,6 +42,7 @@ public class SearchController {
         this(noteSearchService, searchIndexMaintenanceService, null);
     }
 
+    @Autowired
     public SearchController(NoteSearchService noteSearchService,
                             SearchIndexMaintenanceService searchIndexMaintenanceService,
                             @Autowired(required = false) UserAiQuotaService userAiQuotaService) {
