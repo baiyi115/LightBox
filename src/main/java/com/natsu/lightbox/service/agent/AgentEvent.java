@@ -4,8 +4,18 @@ public record AgentEvent(
     String type,
     String id,
     String name,
-    String data
+    String data,
+    Long runId,
+    Long seq
 ) {
+    public AgentEvent(String type, String id, String name, String data) {
+        this(type, id, name, data, null, null);
+    }
+
+    public AgentEvent withRunSeq(Long runId, Long seq) {
+        return new AgentEvent(this.type, this.id, this.name, this.data, runId, seq);
+    }
+
     public static AgentEvent thinking(String message) {
         return new AgentEvent("thinking", null, null, message);
     }

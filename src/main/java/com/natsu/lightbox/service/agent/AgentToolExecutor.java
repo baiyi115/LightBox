@@ -53,6 +53,15 @@ public class AgentToolExecutor {
                               Consumer<AgentEvent> eventConsumer,
                               AgentRunMetadata runMetadata,
                               AgentConversationService.AgentTurn turn) {
+        return executeTool(toolCall, userId, eventConsumer, runMetadata, turn, null);
+    }
+
+    public String executeTool(AgentToolCall toolCall,
+                              Long userId,
+                              Consumer<AgentEvent> eventConsumer,
+                              AgentRunMetadata runMetadata,
+                              AgentConversationService.AgentTurn turn,
+                              Long runId) {
         try {
             switch (toolCall.name()) {
                 case "search_notes": {
@@ -115,7 +124,7 @@ public class AgentToolExecutor {
                     String content = (String) args.get("content");
                     Long folderId = readLong(args, "folder_id");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, toolCall.id(), "create_note", null, folderId, title, content);
+                        userId, turn, toolCall.id(), "create_note", null, folderId, title, content, runId);
                     pendingActionStore.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
@@ -131,7 +140,7 @@ public class AgentToolExecutor {
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, toolCall.id(), "update_note", noteId, null, title, content);
+                        userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
                     pendingActionStore.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
@@ -194,14 +203,16 @@ public class AgentToolExecutor {
                                              Long noteId,
                                              Long folderId,
                                              String title,
-                                             String content) {
+                                             String content,
+                                             Long runId) {
         return AgentPendingAction.builder()
             .actionId(UUID.randomUUID().toString())
             .toolCallId(toolCallId)
             .userId(userId)
             .type(type)
-            .conversationId(turn.conversationId())
-            .assistantMessageId(turn.assistantMessageId())
+            .conversationId(turn != null ? turn.conversationId() : null)
+            .runId(runId)
+            .assistantMessageId(turn != null ? turn.assistantMessageId() : null)
             .noteId(noteId)
             .folderId(folderId)
             .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)

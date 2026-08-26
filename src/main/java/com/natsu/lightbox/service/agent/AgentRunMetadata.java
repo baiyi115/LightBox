@@ -35,6 +35,14 @@ final class AgentRunMetadata {
         actions.add(action);
     }
 
+    List<AgentActionRequestResponse> getActions() {
+        return actions;
+    }
+
+    boolean hasActions() {
+        return !actions.isEmpty();
+    }
+
     Map<String, Object> asMap() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tools", tools);

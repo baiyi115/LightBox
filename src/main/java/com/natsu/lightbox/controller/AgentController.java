@@ -5,16 +5,20 @@ import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
+import com.natsu.lightbox.service.agent.AgentRunService;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
+import com.natsu.lightbox.vo.AgentRunEventResponse;
+import com.natsu.lightbox.vo.AgentRunResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executor;
@@ -26,10 +30,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -39,15 +45,18 @@ public class AgentController {
     private static final Logger log = LoggerFactory.getLogger(AgentController.class);
 
     private final AgentService agentService;
+    private final AgentRunService agentRunService;
     private final AiClient aiClient;
     private final ObjectMapper objectMapper;
     private final Executor aiTaskExecutor;
 
     public AgentController(AgentService agentService,
+                           AgentRunService agentRunService,
                            AiClient aiClient,
                            ObjectMapper objectMapper,
                            @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
         this.agentService = agentService;
+        this.agentRunService = agentRunService;
         this.aiClient = aiClient;
         this.objectMapper = objectMapper;
         this.aiTaskExecutor = aiTaskExecutor;
@@ -137,11 +146,32 @@ public class AgentController {
         return ApiResponse.success();
     }
 
+    @OperationLog(module = "AGENT", operationType = "GET_RUN", description = "Get agent run status")
+    @RequireDemoCapability(DemoCapability.AGENT)
+    @GetMapping("/runs/{runId}")
+    public ApiResponse<AgentRunResponse> getRun(@PathVariable Long runId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return ApiResponse.success(agentRunService.getRun(userId, runId));
+    }
+
+    @OperationLog(module = "AGENT", operationType = "GET_RUN_EVENTS", description = "Get agent run events")
+    @RequireDemoCapability(DemoCapability.AGENT)
+    @GetMapping("/runs/{runId}/events")
+    public ApiResponse<List<AgentRunEventResponse>> getRunEvents(@PathVariable Long runId,
+                                                                 @RequestParam(value = "afterSeq", required = false) Long afterSeq) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return ApiResponse.success(agentRunService.getEventsAfter(userId, runId, afterSeq));
+    }
+
     private void sendEvent(SseEmitter emitter, String eventName, Object payload) {
         try {
-            emitter.send(SseEmitter.event()
+            SseEmitter.SseEventBuilder builder = SseEmitter.event()
                 .name(eventName)
-                .data(objectMapper.writeValueAsString(payload)));
+                .data(objectMapper.writeValueAsString(payload));
+            if (payload instanceof AgentEvent agentEvent && agentEvent.seq() != null) {
+                builder.id(String.valueOf(agentEvent.seq()));
+            }
+            emitter.send(builder);
         } catch (IOException | IllegalStateException ex) {
             CancellationException cancellation = new CancellationException("SSE connection closed");
             cancellation.initCause(ex);

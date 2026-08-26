@@ -15,6 +15,7 @@ public class AgentPendingAction {
     private Long userId;
     private String type;
     private Long conversationId;
+    private Long runId;
     private Long assistantMessageId;
     private Long noteId;
     private Long folderId;

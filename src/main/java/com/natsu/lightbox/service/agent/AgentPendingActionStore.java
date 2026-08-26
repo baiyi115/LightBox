@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,7 @@ import org.springframework.util.StringUtils;
 public class AgentPendingActionStore {
 
     private static final Logger log = LoggerFactory.getLogger(AgentPendingActionStore.class);
-    static final Duration ACTION_TTL = Duration.ofMinutes(10);
+    public static final Duration ACTION_TTL = Duration.ofMinutes(10);
 
     private static final DefaultRedisScript<String> CLAIM_ACTION_SCRIPT = new DefaultRedisScript<>("""
         local value = redis.call('GET', KEYS[1])
@@ -27,6 +28,7 @@ public class AgentPendingActionStore {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final AgentConversationService conversationService;
+    private AgentPendingActionService pendingActionService;
 
     public AgentPendingActionStore(StringRedisTemplate redisTemplate,
                                    ObjectMapper objectMapper,
@@ -36,7 +38,16 @@ public class AgentPendingActionStore {
         this.conversationService = conversationService;
     }
 
+    @Autowired(required = false)
+    public void setPendingActionService(AgentPendingActionService pendingActionService) {
+        this.pendingActionService = pendingActionService;
+    }
+
     public void save(AgentPendingAction action) throws Exception {
+        if (pendingActionService != null) {
+            pendingActionService.save(action);
+            return;
+        }
         redisTemplate.opsForValue().set(
             actionKey(action.getUserId(), action.getActionId()),
             objectMapper.writeValueAsString(action),
@@ -44,6 +55,9 @@ public class AgentPendingActionStore {
     }
 
     public AgentPendingAction claim(Long userId, String actionId) {
+        if (pendingActionService != null) {
+            return pendingActionService.claim(userId, actionId);
+        }
         try {
             String json = redisTemplate.execute(
                 CLAIM_ACTION_SCRIPT,
@@ -58,6 +72,10 @@ public class AgentPendingActionStore {
     }
 
     public void restore(AgentPendingAction action) {
+        if (pendingActionService != null) {
+            pendingActionService.restore(action);
+            return;
+        }
         try {
             save(action);
         } catch (Exception restoreError) {
@@ -66,6 +84,10 @@ public class AgentPendingActionStore {
     }
 
     public void resolvePersisted(Long userId, AgentPendingAction action, String status) {
+        if (pendingActionService != null) {
+            pendingActionService.resolvePersisted(userId, action, status);
+            return;
+        }
         if (action.getConversationId() == null || action.getAssistantMessageId() == null) {
             return;
         }

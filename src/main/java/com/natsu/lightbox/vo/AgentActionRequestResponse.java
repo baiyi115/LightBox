@@ -12,6 +12,7 @@ public class AgentActionRequestResponse {
     private String toolCallId;
     private String type;
     private String status;
+    private Long runId;
     private Long noteId;
     private Long folderId;
     private String title;
@@ -24,6 +25,7 @@ public class AgentActionRequestResponse {
             .toolCallId(action.getToolCallId())
             .type(action.getType())
             .status("pending")
+            .runId(action.getRunId())
             .noteId(action.getNoteId())
             .folderId(action.getFolderId())
             .title(action.getTitle())

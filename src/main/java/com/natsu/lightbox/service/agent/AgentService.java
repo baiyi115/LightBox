@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.AgentConversationEntity;
+import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -40,6 +42,7 @@ public class AgentService {
     private final AgentToolExecutor toolExecutor;
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
+    private final AgentRunService agentRunService;
     private final ConcurrentHashMap<Long, AtomicBoolean> activeConversationRuns = new ConcurrentHashMap<>();
 
     public AgentService(AiClient aiClient,
@@ -48,12 +51,23 @@ public class AgentService {
                         AgentToolExecutor toolExecutor,
                         AgentContextBudget contextBudget,
                         ObjectMapper objectMapper) {
+        this(aiClient, conversationService, pendingActionStore, toolExecutor, contextBudget, objectMapper, null);
+    }
+
+    public AgentService(AiClient aiClient,
+                        AgentConversationService conversationService,
+                        AgentPendingActionStore pendingActionStore,
+                        AgentToolExecutor toolExecutor,
+                        AgentContextBudget contextBudget,
+                        ObjectMapper objectMapper,
+                        @Autowired(required = false) AgentRunService agentRunService) {
         this.aiClient = aiClient;
         this.conversationService = conversationService;
         this.pendingActionStore = pendingActionStore;
         this.toolExecutor = toolExecutor;
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
+        this.agentRunService = agentRunService;
     }
 
     public void execute(Long userId,
@@ -64,100 +78,140 @@ public class AgentService {
                         Consumer<AgentEvent> eventConsumer) {
         AgentConversationEntity conversation = conversationService.resolveConversation(
             userId, conversationId, legacySessionId, query);
-        AtomicBoolean conversationRunning = activeConversationRuns.computeIfAbsent(
-            conversation.getId(), ignored -> new AtomicBoolean());
-        if (!conversationRunning.compareAndSet(false, true)) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "This conversation is already generating a response");
+        AgentRunEntity run = null;
+        AtomicBoolean conversationRunning = null;
+        if (agentRunService != null) {
+            run = agentRunService.createAndAcquireRun(
+                userId, conversation.getId(), "CHAT", query, currentNoteId);
+        } else {
+            conversationRunning = activeConversationRuns.computeIfAbsent(
+                conversation.getId(), ignored -> new AtomicBoolean());
+            if (!conversationRunning.compareAndSet(false, true)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "This conversation is already generating a response");
+            }
         }
-        try {
-        List<AgentMessage> history = conversationService.loadModelContext(userId, conversation.getId());
-        AgentConversationService.AgentTurn turn = conversationService.beginTurn(
-            userId, conversation.getId(), query);
-        AgentRunMetadata runMetadata = new AgentRunMetadata();
-
-        List<AgentMessage> turnMessages = new ArrayList<>();
-        turnMessages.add(AgentMessage.system(SYSTEM_PROMPT));
-        turnMessages.addAll(history);
-        AgentMessage userMessage = AgentMessage.user(query);
-        AgentMessage contextMessage = toolExecutor.currentNoteContext(currentNoteId);
-        if (contextMessage != null) {
-            turnMessages.add(contextMessage);
-        }
-        turnMessages.add(userMessage);
-
-        List<Map<String, Object>> tools = AgentToolCatalog.buildTools();
+        Long runId = run != null ? run.getId() : null;
+        Consumer<AgentEvent> recordingConsumer = event -> {
+            AgentEvent recorded = event;
+            if (agentRunService != null && runId != null) {
+                recorded = agentRunService.recordEvent(runId, event);
+            }
+            eventConsumer.accept(recorded);
+        };
 
         try {
-            eventConsumer.accept(AgentEvent.conversationId(conversation.getId()));
-            eventConsumer.accept(AgentEvent.sessionId(String.valueOf(conversation.getId())));
-            eventConsumer.accept(AgentEvent.thinking("Thinking about your question..."));
-            boolean answered = false;
+            List<AgentMessage> history = conversationService.loadModelContext(userId, conversation.getId());
+            AgentConversationService.AgentTurn turn = conversationService.beginTurn(
+                userId, conversation.getId(), query);
+            AgentRunMetadata runMetadata = new AgentRunMetadata();
 
-            for (int round = 0; round < MAX_ROUNDS; round++) {
-                List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
-                    turnMessages, userMessage, contextMessage);
-                String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
-                    if (!StringUtils.hasText(chunk)) {
+            List<AgentMessage> turnMessages = new ArrayList<>();
+            turnMessages.add(AgentMessage.system(SYSTEM_PROMPT));
+            turnMessages.addAll(history);
+            AgentMessage userMessage = AgentMessage.user(query);
+            AgentMessage contextMessage = toolExecutor.currentNoteContext(currentNoteId);
+            if (contextMessage != null) {
+                turnMessages.add(contextMessage);
+            }
+            turnMessages.add(userMessage);
+
+            List<Map<String, Object>> tools = AgentToolCatalog.buildTools();
+
+            try {
+                recordingConsumer.accept(AgentEvent.conversationId(conversation.getId()));
+                recordingConsumer.accept(AgentEvent.sessionId(String.valueOf(conversation.getId())));
+                recordingConsumer.accept(AgentEvent.thinking("Thinking about your question..."));
+                boolean answered = false;
+
+                for (int round = 0; round < MAX_ROUNDS; round++) {
+                    List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
+                        turnMessages, userMessage, contextMessage);
+                    String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
+                        if (!StringUtils.hasText(chunk)) {
+                            return;
+                        }
+                        recordingConsumer.accept(AgentEvent.answerDelta(chunk));
+                    });
+
+                    if (!StringUtils.hasText(answer)) {
+                        String fallback = "I couldn't process your request. Please try again.";
+                        recordingConsumer.accept(AgentEvent.answer(fallback));
+                        conversationService.failAssistant(
+                            turn.assistantMessageId(), fallback, metadataJson(runMetadata));
+                        if (agentRunService != null && runId != null) {
+                            agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, fallback);
+                        }
                         return;
                     }
-                    eventConsumer.accept(AgentEvent.answerDelta(chunk));
-                });
 
-                if (!StringUtils.hasText(answer)) {
-                    String fallback = "I couldn't process your request. Please try again.";
-                    eventConsumer.accept(AgentEvent.answer(fallback));
-                    conversationService.failAssistant(
-                        turn.assistantMessageId(), fallback, metadataJson(runMetadata));
-                    return;
+                    List<AgentToolCall> toolCalls = parseToolCalls(answer);
+                    if (toolCalls != null && !toolCalls.isEmpty()) {
+                        List<AgentToolCall> completedToolCalls = new ArrayList<>(toolCalls.size());
+                        for (AgentToolCall tc : toolCalls) {
+                            recordingConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
+                            String result = toolExecutor.executeTool(tc, userId, recordingConsumer, runMetadata, turn, runId);
+                            result = contextBudget.limitToTokenBudget(result, contextBudget.maxToolResultTokens());
+                            AgentToolCall completedToolCall = tc.withResult(result);
+                            completedToolCalls.add(completedToolCall);
+                            runMetadata.addToolStep(
+                                completedToolCall.id(), completedToolCall.name(), completedToolCall.arguments(), result);
+                            recordingConsumer.accept(AgentEvent.toolResult(
+                                completedToolCall.id(), completedToolCall.name(), result));
+                        }
+                        toolCalls = completedToolCalls;
+
+                        turnMessages.add(AgentMessage.assistantWithToolCalls(toolCalls));
+                        for (AgentToolCall tc : toolCalls) {
+                            AgentMessage toolMessage = AgentMessage.tool(tc.id(), tc.name(), tc.result());
+                            turnMessages.add(toolMessage);
+                        }
+                    } else {
+                        recordingConsumer.accept(AgentEvent.answer(answer));
+                        conversationService.completeAssistant(
+                            turn.assistantMessageId(), answer, metadataJson(runMetadata));
+                        if (agentRunService != null && runId != null) {
+                            boolean hasPendingAction = runMetadata.getActions() != null && !runMetadata.getActions().isEmpty();
+                            String finalStatus = hasPendingAction
+                                ? AgentRunService.STATUS_WAITING_APPROVAL
+                                : AgentRunService.STATUS_SUCCEEDED;
+                            agentRunService.transitionStatus(runId, finalStatus, null);
+                        }
+                        answered = true;
+                        break;
+                    }
                 }
 
-                List<AgentToolCall> toolCalls = parseToolCalls(answer);
-                if (toolCalls != null && !toolCalls.isEmpty()) {
-                    List<AgentToolCall> completedToolCalls = new ArrayList<>(toolCalls.size());
-                    for (AgentToolCall tc : toolCalls) {
-                        eventConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
-                        String result = toolExecutor.executeTool(tc, userId, eventConsumer, runMetadata, turn);
-                        result = contextBudget.limitToTokenBudget(result, contextBudget.maxToolResultTokens());
-                        AgentToolCall completedToolCall = tc.withResult(result);
-                        completedToolCalls.add(completedToolCall);
-                        runMetadata.addToolStep(
-                            completedToolCall.id(), completedToolCall.name(), completedToolCall.arguments(), result);
-                        eventConsumer.accept(AgentEvent.toolResult(
-                            completedToolCall.id(), completedToolCall.name(), result));
+                if (!answered) {
+                    String message = "Agent reached the maximum tool-call rounds. Please narrow the request and try again.";
+                    conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
+                    if (agentRunService != null && runId != null) {
+                        agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
                     }
-                    toolCalls = completedToolCalls;
-
-                    turnMessages.add(AgentMessage.assistantWithToolCalls(toolCalls));
-                    for (AgentToolCall tc : toolCalls) {
-                        AgentMessage toolMessage = AgentMessage.tool(tc.id(), tc.name(), tc.result());
-                        turnMessages.add(toolMessage);
-                    }
-                } else {
-                    eventConsumer.accept(AgentEvent.answer(answer));
-                    conversationService.completeAssistant(
-                        turn.assistantMessageId(), answer, metadataJson(runMetadata));
-                    answered = true;
-                    break;
+                    recordingConsumer.accept(AgentEvent.error(message));
                 }
-            }
-
-            if (!answered) {
-                String message = "Agent reached the maximum tool-call rounds. Please narrow the request and try again.";
+            } catch (CancellationException ex) {
+                conversationService.cancelAssistant(
+                    turn.assistantMessageId(), "Generation stopped.", metadataJson(runMetadata));
+                if (agentRunService != null && runId != null) {
+                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "Generation stopped.");
+                }
+                throw ex;
+            } catch (Exception ex) {
+                log.error("Agent execution failed for userId={}", userId, ex);
+                String message = "Agent execution failed: " + ex.getMessage();
                 conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
-                eventConsumer.accept(AgentEvent.error(message));
+                if (agentRunService != null && runId != null) {
+                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
+                }
+                recordingConsumer.accept(AgentEvent.error(message));
             }
-        } catch (CancellationException ex) {
-            conversationService.cancelAssistant(
-                turn.assistantMessageId(), "Generation stopped.", metadataJson(runMetadata));
-            throw ex;
-        } catch (Exception ex) {
-            log.error("Agent execution failed for userId={}", userId, ex);
-            String message = "Agent execution failed: " + ex.getMessage();
-            conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
-            eventConsumer.accept(AgentEvent.error(message));
-        }
         } finally {
-            activeConversationRuns.remove(conversation.getId(), conversationRunning);
+            if (agentRunService != null && runId != null) {
+                agentRunService.releaseRunLock(conversation.getId(), runId);
+            }
+            if (conversationRunning != null) {
+                activeConversationRuns.remove(conversation.getId(), conversationRunning);
+            }
         }
     }
 

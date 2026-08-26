@@ -18,9 +18,13 @@ import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.agent.AgentRunService;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
+import com.natsu.lightbox.vo.AgentRunEventResponse;
+import com.natsu.lightbox.vo.AgentRunResponse;
+import java.util.List;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,13 +43,15 @@ class AgentControllerTest {
     @Mock
     private AgentService agentService;
     @Mock
+    private AgentRunService agentRunService;
+    @Mock
     private AiClient aiClient;
 
     private AgentController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new AgentController(agentService, aiClient, new ObjectMapper(), Runnable::run);
+        controller = new AgentController(agentService, agentRunService, aiClient, new ObjectMapper(), Runnable::run);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -120,6 +126,33 @@ class AgentControllerTest {
     }
 
     @Test
+    void getRunShouldUseAuthenticatedUser() {
+        AgentRunResponse expected = AgentRunResponse.builder()
+            .id(10L)
+            .userId(1L)
+            .status("RUNNING")
+            .build();
+        when(agentRunService.getRun(1L, 10L)).thenReturn(expected);
+
+        var response = controller.getRun(10L);
+
+        verify(agentRunService).getRun(1L, 10L);
+        Assertions.assertThat(response.getData()).isSameAs(expected);
+    }
+
+    @Test
+    void getRunEventsShouldUseAuthenticatedUser() {
+        List<AgentRunEventResponse> expected = List.of(
+            AgentRunEventResponse.builder().id(1L).runId(10L).seq(1L).eventType("thinking").build());
+        when(agentRunService.getEventsAfter(1L, 10L, 0L)).thenReturn(expected);
+
+        var response = controller.getRunEvents(10L, 0L);
+
+        verify(agentRunService).getEventsAfter(1L, 10L, 0L);
+        Assertions.assertThat(response.getData()).isSameAs(expected);
+    }
+
+    @Test
     void keyAgentEndpointsShouldBeAudited() throws NoSuchMethodException {
         assertOperationLog("chat", new Class<?>[] {AgentController.AgentChatRequest.class},
             "AGENT", "CHAT", "Agent chat");
@@ -129,6 +162,10 @@ class AgentControllerTest {
             "AGENT", "APPROVE_ACTION", "Approve agent action");
         assertOperationLog("rejectAction", new Class<?>[] {String.class},
             "AGENT", "REJECT_ACTION", "Reject agent action");
+        assertOperationLog("getRun", new Class<?>[] {Long.class},
+            "AGENT", "GET_RUN", "Get agent run status");
+        assertOperationLog("getRunEvents", new Class<?>[] {Long.class, Long.class},
+            "AGENT", "GET_RUN_EVENTS", "Get agent run events");
     }
 
     private void assertOperationLog(String methodName,

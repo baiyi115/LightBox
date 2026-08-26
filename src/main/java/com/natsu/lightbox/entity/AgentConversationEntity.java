@@ -21,6 +21,9 @@ public class AgentConversationEntity {
 
     private String status;
 
+    @TableField("active_run_id")
+    private Long activeRunId;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 

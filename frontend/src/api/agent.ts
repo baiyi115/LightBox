@@ -20,6 +20,8 @@ export interface AgentEvent {
   id: string | null
   name: string | null
   data: string
+  runId?: number | null
+  seq?: number | null
 }
 
 export interface AgentActionRequest {
@@ -47,6 +49,30 @@ export interface AgentConversation {
   createdAt: string
   updatedAt: string
   archivedAt?: string | null
+}
+
+export interface AgentRun {
+  id: number
+  conversationId: number
+  userId: number
+  status: 'CREATED' | 'RUNNING' | 'WAITING_APPROVAL' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
+  triggerType: string
+  inputQuery?: string | null
+  currentNoteId?: number | null
+  errorMessage?: string | null
+  startedAt?: string | null
+  finishedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AgentRunEvent {
+  id: number
+  runId: number
+  seq: number
+  eventType: string
+  payloadJson: string
+  createdAt: string
 }
 
 export interface AgentMessageRecord {
@@ -138,12 +164,27 @@ async function readSse<T>(response: Response, onData: (data: T) => void): Promis
     buffer = flush ? '' : blocks.pop() || ''
 
     for (const block of blocks) {
-      const data = block
-        .split('\n')
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.substring(5).trimStart())
-        .join('\n')
-      if (data) onData(JSON.parse(data) as T)
+      const lines = block.split('\n')
+      let id: string | null = null
+      const dataLines: string[] = []
+      for (const line of lines) {
+        if (line.startsWith('id:')) {
+          id = line.substring(3).trim()
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.substring(5).trimStart())
+        }
+      }
+      const data = dataLines.join('\n')
+      if (data) {
+        const parsed = JSON.parse(data) as T
+        if (id && typeof parsed === 'object' && parsed !== null && !('seq' in parsed)) {
+          const seqNum = Number(id)
+          if (Number.isFinite(seqNum)) {
+            ;(parsed as Record<string, unknown>).seq = seqNum
+          }
+        }
+        onData(parsed)
+      }
     }
   }
 
@@ -210,4 +251,19 @@ export function approveAgentAction(actionId: string) {
 
 export function rejectAgentAction(actionId: string) {
   return request<void>({ url: `/agent/actions/${actionId}`, method: 'delete' })
+}
+
+export function getAgentRun(runId: number) {
+  return request<AgentRun>({
+    url: `/agent/runs/${runId}`,
+    method: 'get',
+  })
+}
+
+export function getAgentRunEvents(runId: number, afterSeq?: number) {
+  return request<AgentRunEvent[]>({
+    url: `/agent/runs/${runId}/events`,
+    method: 'get',
+    params: afterSeq !== undefined ? { afterSeq } : undefined,
+  })
 }
