@@ -71,9 +71,9 @@ lightbox:
     # Agent SSE streams need a long idle read timeout; short values force non-stream fallback.
     read-timeout: 120s
     task-timeout: 30s
-    base-url: ${AI_BASEURL}
-    api-key: ${AI_APIKEY}
-    model: ${AI_MODEL}
+    base-url: ${AI_BASEURL:}
+    api-key: ${AI_APIKEY:}
+    model: ${AI_MODEL:gpt-4o-mini}
     context:
       max-history-messages: ${AI_MAX_HISTORY_MESSAGES:20}
       max-history-tokens: ${AI_MAX_HISTORY_TOKENS:6000}
