@@ -11,6 +11,7 @@ import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
+import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import com.natsu.lightbox.vo.AgentRunEventResponse;
 import com.natsu.lightbox.vo.AgentRunResponse;
@@ -24,6 +25,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -49,25 +51,39 @@ public class AgentController {
     private final AiClient aiClient;
     private final ObjectMapper objectMapper;
     private final Executor aiTaskExecutor;
+    private final UserAiQuotaService userAiQuotaService;
 
     public AgentController(AgentService agentService,
                            AgentRunService agentRunService,
                            AiClient aiClient,
                            ObjectMapper objectMapper,
                            @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
+        this(agentService, agentRunService, aiClient, objectMapper, aiTaskExecutor, null);
+    }
+
+    public AgentController(AgentService agentService,
+                           AgentRunService agentRunService,
+                           AiClient aiClient,
+                           ObjectMapper objectMapper,
+                           @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
+                           @Autowired(required = false) UserAiQuotaService userAiQuotaService) {
         this.agentService = agentService;
         this.agentRunService = agentRunService;
         this.aiClient = aiClient;
         this.objectMapper = objectMapper;
         this.aiTaskExecutor = aiTaskExecutor;
+        this.userAiQuotaService = userAiQuotaService;
     }
 
     @OperationLog(module = "AGENT", operationType = "CHAT", description = "Agent chat")
     @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@Valid @RequestBody AgentChatRequest request) {
-        SseEmitter emitter = new SseEmitter(120_000L);
         Long userId = SecurityUtils.getCurrentUserId();
+        if (userAiQuotaService != null) {
+            userAiQuotaService.consume(userId);
+        }
+        SseEmitter emitter = new SseEmitter(120_000L);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         SecurityContext taskContext = SecurityContextHolder.createEmptyContext();
         taskContext.setAuthentication(authentication);
@@ -100,6 +116,10 @@ public class AgentController {
     @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter operate(@Valid @RequestBody AiOperateRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        if (userAiQuotaService != null) {
+            userAiQuotaService.consume(userId);
+        }
         SseEmitter emitter = new SseEmitter(60_000L);
 
         aiTaskExecutor.execute(() -> {

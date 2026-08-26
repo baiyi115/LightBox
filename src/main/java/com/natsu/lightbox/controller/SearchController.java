@@ -10,6 +10,7 @@ import com.natsu.lightbox.dto.SearchIndexRepairRequest;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.SearchIndexMaintenanceService;
 import com.natsu.lightbox.service.search.NoteSearchService;
+import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
@@ -17,6 +18,7 @@ import com.natsu.lightbox.vo.NoteSearchResponse;
 import com.natsu.lightbox.vo.SearchIndexRepairResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,11 +35,19 @@ public class SearchController {
 
     private final NoteSearchService noteSearchService;
     private final SearchIndexMaintenanceService searchIndexMaintenanceService;
+    private final UserAiQuotaService userAiQuotaService;
 
     public SearchController(NoteSearchService noteSearchService,
                             SearchIndexMaintenanceService searchIndexMaintenanceService) {
+        this(noteSearchService, searchIndexMaintenanceService, null);
+    }
+
+    public SearchController(NoteSearchService noteSearchService,
+                            SearchIndexMaintenanceService searchIndexMaintenanceService,
+                            @Autowired(required = false) UserAiQuotaService userAiQuotaService) {
         this.noteSearchService = noteSearchService;
         this.searchIndexMaintenanceService = searchIndexMaintenanceService;
+        this.userAiQuotaService = userAiQuotaService;
     }
 
     @RateLimit(permits = 30, windowSeconds = 60, key = "search")
@@ -50,6 +60,10 @@ public class SearchController {
     @RequireDemoCapability(value = DemoCapability.AGENT, consumeAiQuota = true)
     @PostMapping("/ask")
     public ApiResponse<AiSearchAnswerResponse> ask(@Valid @RequestBody AiSearchRequest request) {
+        if (userAiQuotaService != null) {
+            Long userId = SecurityUtils.getCurrentUserId();
+            userAiQuotaService.consume(userId);
+        }
         return ApiResponse.success(noteSearchService.ask(request));
     }
 
