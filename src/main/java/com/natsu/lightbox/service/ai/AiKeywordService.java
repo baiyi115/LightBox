@@ -17,18 +17,27 @@ public class AiKeywordService {
 
     private final AiClient aiClient;
     private final AiProperties aiProperties;
+    private final AiConfigService aiConfigService;
     private final StringRedisTemplate redisTemplate;
 
     public AiKeywordService(AiClient aiClient,
                             AiProperties aiProperties,
                             StringRedisTemplate redisTemplate) {
+        this(aiClient, aiProperties, null, redisTemplate);
+    }
+
+    public AiKeywordService(AiClient aiClient,
+                            AiProperties aiProperties,
+                            AiConfigService aiConfigService,
+                            StringRedisTemplate redisTemplate) {
         this.aiClient = aiClient;
         this.aiProperties = aiProperties;
+        this.aiConfigService = aiConfigService;
         this.redisTemplate = redisTemplate;
     }
 
     public void extractKeywords(NoteEntity noteEntity) {
-        if (noteEntity == null || !aiProperties.isEnabled()) {
+        if (noteEntity == null || !isAiEnabled()) {
             return;
         }
         try {
@@ -70,5 +79,12 @@ public class AiKeywordService {
             log.warn("Failed to load keywords for noteId={}", noteId, ex);
         }
         return keywords;
+    }
+
+    private boolean isAiEnabled() {
+        if (aiConfigService != null) {
+            return aiConfigService.isAiEnabled();
+        }
+        return aiProperties.isEnabled();
     }
 }

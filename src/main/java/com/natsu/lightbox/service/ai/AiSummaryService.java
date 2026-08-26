@@ -12,18 +12,27 @@ public class AiSummaryService {
 
     private final AiClient aiClient;
     private final AiProperties aiProperties;
+    private final AiConfigService aiConfigService;
     private final NoteMapper noteMapper;
 
     public AiSummaryService(AiClient aiClient,
                             AiProperties aiProperties,
                             NoteMapper noteMapper) {
+        this(aiClient, aiProperties, null, noteMapper);
+    }
+
+    public AiSummaryService(AiClient aiClient,
+                            AiProperties aiProperties,
+                            AiConfigService aiConfigService,
+                            NoteMapper noteMapper) {
         this.aiClient = aiClient;
         this.aiProperties = aiProperties;
+        this.aiConfigService = aiConfigService;
         this.noteMapper = noteMapper;
     }
 
     public void generateSummary(NoteEntity noteEntity) {
-        if (noteEntity == null || !aiProperties.isEnabled()) {
+        if (noteEntity == null || !isAiEnabled()) {
             return;
         }
         try {
@@ -50,5 +59,12 @@ public class AiSummaryService {
         } catch (Exception ex) {
             log.warn("Failed to generate summary for noteId={}", noteEntity.getId(), ex);
         }
+    }
+
+    private boolean isAiEnabled() {
+        if (aiConfigService != null) {
+            return aiConfigService.isAiEnabled();
+        }
+        return aiProperties.isEnabled();
     }
 }

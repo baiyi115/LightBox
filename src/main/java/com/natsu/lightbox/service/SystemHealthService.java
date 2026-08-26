@@ -1,5 +1,7 @@
 package com.natsu.lightbox.service;
 
+import com.natsu.lightbox.service.ai.AiConfigService;
+import com.natsu.lightbox.service.ai.EffectiveAiConfig;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.service.storage.MinioProperties;
@@ -32,6 +34,7 @@ public class SystemHealthService {
     private final MinioClient minioClient;
     private final MinioProperties minioProperties;
     private final AiProperties aiProperties;
+    private final AiConfigService aiConfigService;
 
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
@@ -39,11 +42,22 @@ public class SystemHealthService {
                                MinioClient minioClient,
                                MinioProperties minioProperties,
                                AiProperties aiProperties) {
+        this(dataSource, redisTemplate, elasticsearchOperations, minioClient, minioProperties, aiProperties, null);
+    }
+
+    public SystemHealthService(DataSource dataSource,
+                               StringRedisTemplate redisTemplate,
+                               ElasticsearchOperations elasticsearchOperations,
+                               MinioClient minioClient,
+                               MinioProperties minioProperties,
+                               AiProperties aiProperties,
+                               AiConfigService aiConfigService) {
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
         this.elasticsearchOperations = elasticsearchOperations;
         this.minioClient = minioClient;
         this.minioProperties = minioProperties;
+        this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
     }
 
@@ -96,6 +110,16 @@ public class SystemHealthService {
     }
 
     private DependencyHealth checkAi() {
+        if (aiConfigService != null) {
+            EffectiveAiConfig config = aiConfigService.getEffectiveConfig();
+            if (!config.isEnabled()) {
+                return dependency("ai", DISABLED, null);
+            }
+            if (!config.isConfigured()) {
+                return dependency("ai", NOT_CONFIGURED, "base-url, api-key or model is blank");
+            }
+            return dependency("ai", UP, config.getModel());
+        }
         if (!aiProperties.isEnabled()) {
             return dependency("ai", DISABLED, null);
         }

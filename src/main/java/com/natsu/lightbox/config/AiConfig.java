@@ -1,6 +1,7 @@
 package com.natsu.lightbox.config;
 
 import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.ai.AiConfigService;
 import com.natsu.lightbox.service.ai.OpenAiCompatibleClient;
 import com.natsu.lightbox.service.storage.MinioProperties;
 import io.minio.MinioClient;
@@ -31,9 +32,10 @@ public class AiConfig {
 
     @Bean
     public OpenAiCompatibleClient aiClient(RestClient aiRestClient,
+                                           AiConfigService aiConfigService,
                                            AiProperties aiProperties,
                                            ObjectMapper objectMapper) {
-        return new OpenAiCompatibleClient(aiRestClient, aiProperties, objectMapper);
+        return new OpenAiCompatibleClient(aiRestClient, aiConfigService, aiProperties, objectMapper);
     }
 
     @Bean("aiTaskExecutor")
@@ -60,4 +62,3 @@ public class AiConfig {
             .build();
     }
 }
-

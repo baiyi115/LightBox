@@ -29,13 +29,22 @@ public class OpenAiCompatibleClient implements AiClient {
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
 
     private final RestClient restClient;
+    private final AiConfigService aiConfigService;
     private final AiProperties aiProperties;
     private final ObjectMapper objectMapper;
 
     public OpenAiCompatibleClient(RestClient restClient,
                                   AiProperties aiProperties,
                                   ObjectMapper objectMapper) {
+        this(restClient, null, aiProperties, objectMapper);
+    }
+
+    public OpenAiCompatibleClient(RestClient restClient,
+                                  AiConfigService aiConfigService,
+                                  AiProperties aiProperties,
+                                  ObjectMapper objectMapper) {
         this.restClient = restClient;
+        this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
         this.objectMapper = objectMapper;
     }
@@ -100,19 +109,20 @@ public class OpenAiCompatibleClient implements AiClient {
 
     @Override
     public String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools) {
-        ensureConfigured();
+        EffectiveAiConfig config = getEffectiveConfig();
+        ensureConfigured(config);
 
         List<Map<String, Object>> apiMessages = buildApiMessages(messages);
 
         Map<String, Object> body = new HashMap<>();
-        body.put("model", aiProperties.getModel());
+        body.put("model", config.getModel());
         body.put("temperature", 0.3);
         body.put("messages", apiMessages);
         body.put("tools", tools);
 
         JsonNode response = restClient.post()
-            .uri("/chat/completions")
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+            .uri(resolveEndpoint(config.getBaseUrl()))
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
             .contentType(MediaType.APPLICATION_JSON)
             .body(body)
             .retrieve()
@@ -123,18 +133,18 @@ public class OpenAiCompatibleClient implements AiClient {
 
     @Override
     public String transformText(String systemPrompt, String userMessage) {
-        ensureConfigured();
         return chat(systemPrompt, userMessage, 0.5);
     }
 
     @Override
     public String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk) {
-        ensureConfigured();
+        EffectiveAiConfig config = getEffectiveConfig();
+        ensureConfigured(config);
 
         List<Map<String, Object>> apiMessages = buildApiMessages(messages);
 
         Map<String, Object> body = new HashMap<>();
-        body.put("model", aiProperties.getModel());
+        body.put("model", config.getModel());
         body.put("temperature", 0.3);
         body.put("messages", apiMessages);
         if (tools != null && !tools.isEmpty()) {
@@ -147,8 +157,8 @@ public class OpenAiCompatibleClient implements AiClient {
             Map<Integer, StreamToolCall> toolCalls = new HashMap<>();
 
             restClient.post()
-                .uri("/chat/completions")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+                .uri(resolveEndpoint(config.getBaseUrl()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .exchange((request, response) -> {
@@ -320,14 +330,15 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     private String chat(String systemPrompt, String userPrompt, double temperature) {
-        ensureConfigured();
+        EffectiveAiConfig config = getEffectiveConfig();
+        ensureConfigured(config);
 
         JsonNode response = restClient.post()
-            .uri("/chat/completions")
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + aiProperties.getApiKey())
+            .uri(resolveEndpoint(config.getBaseUrl()))
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "model", aiProperties.getModel(),
+                "model", config.getModel(),
                 "temperature", temperature,
                 "messages", List.of(
                     Map.of("role", "system", "content", systemPrompt),
@@ -343,12 +354,40 @@ public class OpenAiCompatibleClient implements AiClient {
         return response.path("choices").path(0).path("message").path("content").asText("");
     }
 
-    private void ensureConfigured() {
-        if (!StringUtils.hasText(aiProperties.getApiKey())
-            || !StringUtils.hasText(aiProperties.getBaseUrl())
-            || !StringUtils.hasText(aiProperties.getModel())) {
+    private EffectiveAiConfig getEffectiveConfig() {
+        if (aiConfigService != null) {
+            return aiConfigService.getEffectiveConfig();
+        }
+        return EffectiveAiConfig.builder()
+            .baseUrl(aiProperties.getBaseUrl())
+            .apiKey(aiProperties.getApiKey())
+            .model(aiProperties.getModel())
+            .enabled(aiProperties.isEnabled())
+            .dailyFreeQuota(50)
+            .build();
+    }
+
+    private void ensureConfigured(EffectiveAiConfig config) {
+        if (!config.isConfigured()) {
             throw new BusinessException(ResultCode.NOT_IMPLEMENTED, "AI configuration is incomplete");
         }
+        if (!config.isEnabled()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "AI service is currently disabled");
+        }
+    }
+
+    public static String resolveEndpoint(String baseUrl) {
+        if (!StringUtils.hasText(baseUrl)) {
+            return "/chat/completions";
+        }
+        String trimmed = baseUrl.trim();
+        if (trimmed.endsWith("/chat/completions")) {
+            return trimmed;
+        }
+        if (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed + "/chat/completions";
     }
 
     List<String> parseStringList(String rawContent, int limit) {

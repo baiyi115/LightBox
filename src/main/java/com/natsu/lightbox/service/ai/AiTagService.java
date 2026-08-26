@@ -16,14 +16,24 @@ public class AiTagService {
     private final TagService tagService;
     private final Executor aiTaskExecutor;
     private final AiProperties aiProperties;
+    private final AiConfigService aiConfigService;
 
     public AiTagService(AiClient aiClient,
                         TagService tagService,
                         @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
                         AiProperties aiProperties) {
+        this(aiClient, tagService, aiTaskExecutor, aiProperties, null);
+    }
+
+    public AiTagService(AiClient aiClient,
+                        TagService tagService,
+                        @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
+                        AiProperties aiProperties,
+                        AiConfigService aiConfigService) {
         this.aiClient = aiClient;
         this.tagService = tagService;
         this.aiTaskExecutor = aiTaskExecutor;
+        this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
     }
 
@@ -35,7 +45,7 @@ public class AiTagService {
             log.info("AI auto tag is disabled, skip noteId={}", noteEntity.getId());
             return;
         }
-        if (!aiProperties.isEnabled()) {
+        if (!isAiEnabled()) {
             log.info("AI tag is disabled, skip noteId={}", noteEntity.getId());
             return;
         }
@@ -53,6 +63,13 @@ public class AiTagService {
         } catch (Exception ex) {
             log.warn("Failed to generate AI tags for noteId={}", noteEntity.getId(), ex);
         }
+    }
+
+    private boolean isAiEnabled() {
+        if (aiConfigService != null) {
+            return aiConfigService.isAiEnabled();
+        }
+        return aiProperties.isEnabled();
     }
 }
 
