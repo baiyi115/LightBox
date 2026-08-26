@@ -2,6 +2,7 @@ package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.service.ImageService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
@@ -26,6 +27,7 @@ public class FileController {
 
     @PostMapping("/images")
     @RequireDemoCapability(DemoCapability.IMAGE_UPLOAD)
+    @RateLimit(permits = 20, windowSeconds = 60, key = "image-upload")
     @OperationLog(module = "FILE", operationType = "UPLOAD", description = "Upload note image")
     public ApiResponse<ImageUploadResponse> uploadImage(@RequestPart("file") MultipartFile file) {
         return ApiResponse.success(imageService.uploadNoteImage(file));

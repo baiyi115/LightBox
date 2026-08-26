@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -27,6 +28,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class RateLimitAspect {
 
     private static final String KEY_PREFIX = "lightbox:ratelimit:";
+    private static final Pattern SAFE_IP_PATTERN = Pattern.compile("^[a-fA-F0-9:.]+$");
 
     private final StringRedisTemplate redisTemplate;
     private final DefaultRedisScript<List> rateLimitScript;
@@ -92,15 +94,28 @@ public class RateLimitAspect {
             HttpServletRequest request = servletAttrs.getRequest();
             String forwarded = request.getHeader("X-Forwarded-For");
             if (forwarded != null && !forwarded.isBlank()) {
-                return forwarded.split(",")[0].trim();
+                String firstIp = forwarded.split(",")[0].trim();
+                if (isValidIp(firstIp)) {
+                    return firstIp;
+                }
             }
             String realIp = request.getHeader("X-Real-IP");
             if (realIp != null && !realIp.isBlank()) {
-                return realIp.trim();
+                String trimmed = realIp.trim();
+                if (isValidIp(trimmed)) {
+                    return trimmed;
+                }
             }
-            return request.getRemoteAddr();
+            String remoteAddr = request.getRemoteAddr();
+            if (remoteAddr != null && !remoteAddr.isBlank() && isValidIp(remoteAddr)) {
+                return remoteAddr;
+            }
         }
         return "unknown";
+    }
+
+    private boolean isValidIp(String ip) {
+        return ip != null && !ip.isBlank() && ip.length() <= 45 && SAFE_IP_PATTERN.matcher(ip).matches();
     }
 
     private void setRetryAfterHeader(long retryAfter) {
