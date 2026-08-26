@@ -8,6 +8,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const links = [
+  { name: 'admin-ai-config', label: 'AI 模型配置' },
   { name: 'admin-demo', label: '概览与配置' },
   { name: 'admin-demo-content', label: '内容与发布' },
   { name: 'admin-demo-metrics', label: '运行指标' },

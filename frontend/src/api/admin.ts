@@ -1,5 +1,9 @@
 import { request } from './http'
 import type {
+  AdminAiConfig,
+  AdminAiConfigTestRequest,
+  AdminAiConfigTestResponse,
+  AdminAiConfigUpdate,
   DemoConfig,
   DemoConfigUpdate,
   DemoMetrics,
@@ -57,6 +61,18 @@ export function updateSiteConfig(registrationEnabled: boolean) {
   })
 }
 
+export function getAiConfig() {
+  return request<AdminAiConfig>({ url: '/admin/ai/config', method: 'get' })
+}
+
+export function updateAiConfig(data: AdminAiConfigUpdate) {
+  return request<AdminAiConfig>({ url: '/admin/ai/config', method: 'put', data })
+}
+
+export function testAiConfig(data?: AdminAiConfigTestRequest) {
+  return request<AdminAiConfigTestResponse>({ url: '/admin/ai/test', method: 'post', data })
+}
+
 export const adminApi = {
   getDemoConfig,
   updateDemoConfig,
@@ -69,4 +85,7 @@ export const adminApi = {
   getDemoMetrics,
   getSiteConfig,
   updateSiteConfig,
+  getAiConfig,
+  updateAiConfig,
+  testAiConfig,
 }

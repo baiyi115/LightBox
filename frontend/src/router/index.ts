@@ -53,7 +53,12 @@ const router = createRouter({
         {
           path: '',
           name: 'admin-home',
-          redirect: { name: 'admin-demo' },
+          redirect: { name: 'admin-ai-config' },
+        },
+        {
+          path: 'ai-config',
+          name: 'admin-ai-config',
+          component: () => import('@/views/admin/AdminAiConfigView.vue'),
         },
         {
           path: 'demo',

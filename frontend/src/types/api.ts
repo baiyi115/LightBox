@@ -143,6 +143,46 @@ export interface SiteConfig {
   updatedAt: string | null
 }
 
+export interface AdminAiConfig {
+  id?: number | null
+  baseUrl: string
+  apiKeyMasked: string
+  hasApiKey: boolean
+  model: string
+  enabled: boolean
+  dailyFreeQuota: number
+  updatedBy?: number | null
+  updatedAt?: string | null
+}
+
+export interface AdminAiConfigUpdate {
+  baseUrl: string
+  apiKey?: string | null
+  model: string
+  enabled: boolean
+  dailyFreeQuota: number
+}
+
+export interface AdminAiConfigTestRequest {
+  baseUrl?: string | null
+  apiKey?: string | null
+  model?: string | null
+}
+
+export interface AdminAiConfigTestResponse {
+  success: boolean
+  model: string | null
+  message: string
+  latencyMs: number
+}
+
+export interface UserAiQuota {
+  dailyQuota: number
+  usedCount: number
+  remainingQuota: number | null
+  unlimited: boolean
+}
+
 export interface LoginResult {
   accessToken: string
   tokenType: string

@@ -1,6 +1,6 @@
 import axios from 'axios'
 import http, { request } from './http'
-import type { LoginRequest, LoginResponse, RegisterRequest, UserProfile } from '@/types/api'
+import type { LoginRequest, LoginResponse, RegisterRequest, UserAiQuota, UserProfile } from '@/types/api'
 
 export function login(data: LoginRequest) {
   return request<LoginResponse>({ url: '/auth/login', method: 'post', data })
@@ -12,6 +12,10 @@ export function register(data: RegisterRequest) {
 
 export function getCurrentUser() {
   return request<UserProfile>({ url: '/users/me', method: 'get' })
+}
+
+export function getUserAiQuota() {
+  return request<UserAiQuota>({ url: '/users/me/ai-quota', method: 'get' })
 }
 
 /**
@@ -36,5 +40,6 @@ export const authApi = {
   login,
   register,
   getCurrentUser,
+  getUserAiQuota,
   logout,
 }
