@@ -33,3 +33,8 @@ build/
 .vscode/
 .env
 /docs/superpowers/
+
+### 本地压测产物,不入库 ###
+/docs/loadtest-report.md
+/scripts/loadtest/
+.oran/
