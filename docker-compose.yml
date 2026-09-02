@@ -12,7 +12,6 @@ services:
       MYSQL_USERNAME: ${MYSQL_USERNAME:-lightbox}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-      SPRING_ELASTICSEARCH_URIS: ${SPRING_ELASTICSEARCH_URIS:-http://elasticsearch:9200}
       AI_BASEURL: ${AI_BASEURL:-}
       AI_APIKEY: ${AI_APIKEY:-}
       AI_MODEL: ${AI_MODEL:-}
@@ -30,8 +29,6 @@ services:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      elasticsearch:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -87,26 +84,6 @@ services:
       start_period: 10s
     mem_limit: 96m
 
-  elasticsearch:
-    image: elasticsearch:8.13.4
-    container_name: lightbox-elasticsearch
-    restart: unless-stopped
-    environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - xpack.security.http.ssl.enabled=false
-      - ES_JAVA_OPTS=-Xms256m -Xmx256m
-      - TZ=Asia/Shanghai
-    volumes:
-      - es_data:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s http://127.0.0.1:9200/_cluster/health | grep -E '\"status\":\"(green|yellow)\"' >/dev/null || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 12
-      start_period: 30s
-    mem_limit: 512m
-
   minio:
     image: minio/minio:RELEASE.2024-12-18T13-15-44Z
     container_name: lightbox-minio
@@ -128,5 +105,4 @@ services:
 volumes:
   mysql_data:
   redis_data:
-  es_data:
   minio_data:

@@ -1,7 +1,7 @@
 FROM node:22-alpine AS frontend-build
 
 WORKDIR /workspace/frontend
-ENV NODE_OPTIONS="--max-old-space-size=384"
+ENV NODE_OPTIONS="--max-old-space-size=512"
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
