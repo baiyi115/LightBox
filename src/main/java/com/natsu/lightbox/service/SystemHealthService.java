@@ -3,7 +3,6 @@ package com.natsu.lightbox.service;
 import com.natsu.lightbox.service.ai.AiConfigService;
 import com.natsu.lightbox.service.ai.EffectiveAiConfig;
 import com.natsu.lightbox.service.ai.AiProperties;
-import com.natsu.lightbox.service.search.NoteDocument;
 import com.natsu.lightbox.service.storage.MinioProperties;
 import com.natsu.lightbox.vo.SystemHealthResponse;
 import com.natsu.lightbox.vo.SystemHealthResponse.DependencyHealth;
@@ -15,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -31,7 +29,6 @@ public class SystemHealthService {
 
     private final DataSource dataSource;
     private final StringRedisTemplate redisTemplate;
-    private final ElasticsearchOperations elasticsearchOperations;
     private final MinioClient minioClient;
     private final MinioProperties minioProperties;
     private final AiProperties aiProperties;
@@ -39,24 +36,21 @@ public class SystemHealthService {
 
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
-                               ElasticsearchOperations elasticsearchOperations,
                                MinioClient minioClient,
                                MinioProperties minioProperties,
                                AiProperties aiProperties) {
-        this(dataSource, redisTemplate, elasticsearchOperations, minioClient, minioProperties, aiProperties, null);
+        this(dataSource, redisTemplate, minioClient, minioProperties, aiProperties, null);
     }
 
     @Autowired
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
-                               ElasticsearchOperations elasticsearchOperations,
                                MinioClient minioClient,
                                MinioProperties minioProperties,
                                AiProperties aiProperties,
                                AiConfigService aiConfigService) {
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
-        this.elasticsearchOperations = elasticsearchOperations;
         this.minioClient = minioClient;
         this.minioProperties = minioProperties;
         this.aiConfigService = aiConfigService;
@@ -67,7 +61,6 @@ public class SystemHealthService {
         List<DependencyHealth> dependencies = new ArrayList<>();
         dependencies.add(checkDatabase());
         dependencies.add(checkRedis());
-        dependencies.add(checkElasticsearch());
         dependencies.add(checkMinio());
         dependencies.add(checkAi());
 
@@ -99,15 +92,6 @@ public class SystemHealthService {
             return dependency("redis", "PONG".equalsIgnoreCase(pong) ? UP : DOWN, null);
         } catch (Exception ex) {
             return dependency("redis", DOWN, ex.getMessage());
-        }
-    }
-
-    private DependencyHealth checkElasticsearch() {
-        try {
-            boolean exists = elasticsearchOperations.indexOps(NoteDocument.class).exists();
-            return dependency("elasticsearch", exists ? UP : DOWN, exists ? null : "note index missing");
-        } catch (Exception ex) {
-            return dependency("elasticsearch", DOWN, ex.getMessage());
         }
     }
 

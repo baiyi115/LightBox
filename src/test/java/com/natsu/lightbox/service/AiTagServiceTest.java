@@ -25,12 +25,12 @@ class AiTagServiceTest {
         Executor directExecutor = Runnable::run;
 
         when(aiClient.recommendTags("Spring Boot", "search and ai"))
-            .thenReturn(List.of("Java", "Spring Boot", "Elasticsearch"));
+            .thenReturn(List.of("Java", "Spring Boot", "Redis"));
 
         AiTagService service = new AiTagService(aiClient, tagService, directExecutor, aiProperties);
         service.sendRecommendationTask(buildNote());
 
-        verify(tagService).applyRecommendedTags(10L, 1L, List.of("Java", "Spring Boot", "Elasticsearch"));
+        verify(tagService).applyRecommendedTags(10L, 1L, List.of("Java", "Spring Boot", "Redis"));
     }
 
     @Test

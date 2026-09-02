@@ -114,7 +114,7 @@ class AgentServiceTest {
         assertThat(events).anyMatch(event -> "tool_result".equals(event.type())
             && event.data().contains("# Fresh content"));
         verify(noteService).getNoteDetail(100L);
-        verify(noteSearchService, never()).getNoteContentById(any(), any());
+        verify(noteSearchService, never()).search(any(com.natsu.lightbox.dto.NoteSearchRequest.class));
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
+import com.natsu.lightbox.service.search.AiSearchCacheService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,13 +24,14 @@ class NoteMutationSideEffectsTest {
     @Mock private AfterCommitExecutor afterCommitExecutor;
     @Mock private NoteCacheService cacheService;
     @Mock private DemoAccessPolicy demoAccessPolicy;
+    @Mock private AiSearchCacheService aiSearchCacheService;
 
     private NoteMutationSideEffects sideEffects;
 
     @BeforeEach
     void setUp() {
         sideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy);
+            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService);
     }
 
     @Test
@@ -38,7 +40,6 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(asyncTaskEnqueuer, never()).enqueueSearchSync(any(NoteEntity.class));
         verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any(NoteEntity.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
@@ -49,7 +50,6 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(asyncTaskEnqueuer).enqueueSearchSync(any(NoteEntity.class));
         verify(asyncTaskEnqueuer).enqueueAiPipeline(any(NoteEntity.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
@@ -60,7 +60,6 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterDelete(1L, 2L);
 
-        verify(asyncTaskEnqueuer).enqueueSearchDelete(1L, 2L);
         verify(afterCommitExecutor).execute(eq("cache-evict-note"), any(Runnable.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }

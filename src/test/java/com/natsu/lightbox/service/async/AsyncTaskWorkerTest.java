@@ -26,7 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class AsyncTaskWorkerTest {
 
     @Mock private AsyncTaskMapper asyncTaskMapper;
-    @Mock private AsyncTaskHandler searchSyncHandler;
+    @Mock private AsyncTaskHandler aiPipelineHandler;
 
     private AsyncTaskProperties properties;
     private AsyncTaskWorker worker;
@@ -38,15 +38,15 @@ class AsyncTaskWorkerTest {
         properties.setRetryBackoff(Duration.ofMillis(100));
         properties.setLeaseDuration(Duration.ofSeconds(10));
 
-        when(searchSyncHandler.type()).thenReturn(AsyncTaskType.NOTE_SEARCH_SYNC);
-        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(searchSyncHandler));
+        when(aiPipelineHandler.type()).thenReturn(AsyncTaskType.AI_PIPELINE);
+        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(aiPipelineHandler));
     }
 
     @Test
     void shouldProcessClaimedTaskSuccessfully() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(1L)
-            .taskType(AsyncTaskType.NOTE_SEARCH_SYNC.name())
+            .taskType(AsyncTaskType.AI_PIPELINE.name())
             .aggregateType("NOTE")
             .aggregateId(10L)
             .userId(1L)
@@ -61,7 +61,7 @@ class AsyncTaskWorkerTest {
         int processed = worker.processBatch();
 
         assertThat(processed).isEqualTo(1);
-        verify(searchSyncHandler).handle(task);
+        verify(aiPipelineHandler).handle(task);
         verify(asyncTaskMapper).markSucceeded(eq(1L), anyString(), any());
     }
 
@@ -69,7 +69,7 @@ class AsyncTaskWorkerTest {
     void shouldSkipTaskWhenLeaseAcquisitionFailsDueToConcurrentWorker() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(1L)
-            .taskType(AsyncTaskType.NOTE_SEARCH_SYNC.name())
+            .taskType(AsyncTaskType.AI_PIPELINE.name())
             .build();
 
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
@@ -79,7 +79,7 @@ class AsyncTaskWorkerTest {
         int processed = worker.processBatch();
 
         assertThat(processed).isZero();
-        verify(searchSyncHandler, never()).handle(any());
+        verify(aiPipelineHandler, never()).handle(any());
         verify(asyncTaskMapper, never()).markSucceeded(any(), any(), any());
     }
 
@@ -87,13 +87,13 @@ class AsyncTaskWorkerTest {
     void shouldMarkRetryWaitWhenHandlerFailsBelowMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(2L)
-            .taskType(AsyncTaskType.NOTE_SEARCH_SYNC.name())
+            .taskType(AsyncTaskType.AI_PIPELINE.name())
             .attempts(1)
             .maxAttempts(3)
             .build();
 
         when(asyncTaskMapper.acquireLease(eq(2L), anyString(), any(), any())).thenReturn(1);
-        doThrow(new RuntimeException("Temporary search failure")).when(searchSyncHandler).handle(task);
+        doThrow(new RuntimeException("Temporary AI failure")).when(aiPipelineHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -103,20 +103,20 @@ class AsyncTaskWorkerTest {
             eq(2L), anyString(), attemptsCaptor.capture(), any(), errorCaptor.capture(), any());
 
         assertThat(attemptsCaptor.getValue()).isEqualTo(2);
-        assertThat(errorCaptor.getValue()).contains("Temporary search failure");
+        assertThat(errorCaptor.getValue()).contains("Temporary AI failure");
     }
 
     @Test
     void shouldMarkDeadWhenAttemptsExceedMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(3L)
-            .taskType(AsyncTaskType.NOTE_SEARCH_SYNC.name())
+            .taskType(AsyncTaskType.AI_PIPELINE.name())
             .attempts(2)
             .maxAttempts(3)
             .build();
 
         when(asyncTaskMapper.acquireLease(eq(3L), anyString(), any(), any())).thenReturn(1);
-        doThrow(new RuntimeException("Permanent failure")).when(searchSyncHandler).handle(task);
+        doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
 

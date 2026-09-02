@@ -23,9 +23,8 @@ class OpenAiCompatibleClientTest {
 
     @Test
     void parseStringListShouldFallbackToCommaSeparatedText() {
-        List<String> tags = client.parseStringList("Java, Spring Boot\uFF0CElasticsearch", 5);
+        List<String> tags = client.parseStringList("Java, Spring Boot\uFF0CRedis", 5);
 
-        assertThat(tags).containsExactly("Java", "Spring Boot", "Elasticsearch");
+        assertThat(tags).containsExactly("Java", "Spring Boot", "Redis");
     }
 }
-

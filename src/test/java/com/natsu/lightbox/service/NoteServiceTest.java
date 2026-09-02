@@ -23,6 +23,7 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
+import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import java.time.LocalDateTime;
@@ -59,12 +60,14 @@ class NoteServiceTest {
     private AsyncTaskEnqueuer asyncTaskEnqueuer;
     @Mock
     private DemoAccessPolicy demoAccessPolicy;
+    @Mock
+    private AiSearchCacheService aiSearchCacheService;
     private NoteService noteService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService);
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService,
             noteRevisionService, noteShareService, cacheService, mutationSideEffects);
@@ -88,7 +91,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void createNoteShouldPersistAndSyncSearch() {
+    void createNoteShouldPersistAndEnqueueAiPipeline() {
         FolderEntity folder = new FolderEntity();
         folder.setId(2L);
         folder.setUserId(1L);
@@ -110,11 +113,9 @@ class NoteServiceTest {
 
         assertThat(noteId).isEqualTo(100L);
         verify(tagService).replaceNoteTags(100L, 1L, List.of(11L, 12L));
-        ArgumentCaptor<NoteEntity> noteCaptor = ArgumentCaptor.forClass(NoteEntity.class);
-        verify(asyncTaskEnqueuer).enqueueSearchSync(noteCaptor.capture());
-        assertThat(noteCaptor.getValue().getId()).isEqualTo(100L);
-        assertThat(noteCaptor.getValue().getTitle()).isEqualTo("Spring Boot Search");
-        verify(asyncTaskEnqueuer).enqueueAiPipeline(noteCaptor.getValue());
+        ArgumentCaptor<NoteEntity> createdNoteCaptor = ArgumentCaptor.forClass(NoteEntity.class);
+        verify(asyncTaskEnqueuer).enqueueAiPipeline(createdNoteCaptor.capture());
+        assertThat(createdNoteCaptor.getValue().getId()).isEqualTo(100L);
     }
 
     @Test
@@ -171,7 +172,6 @@ class NoteServiceTest {
         verify(noteRevisionService, never()).saveSnapshot(any(NoteEntity.class));
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
-        verify(asyncTaskEnqueuer, never()).enqueueSearchSync(any());
         verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any());
     }
 
@@ -208,7 +208,6 @@ class NoteServiceTest {
         verify(noteMapper).updateById(noteEntity);
         verify(tagService).replaceNoteTags(100L, 1L, java.util.Set.of(12L), java.util.Set.of(11L));
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(asyncTaskEnqueuer, never()).enqueueSearchSync(any());
         verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any());
         verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
         verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
@@ -262,14 +261,13 @@ class NoteServiceTest {
         verify(noteMapper).updateById(noteCaptor.capture());
         assertThat(noteCaptor.getValue().getDeletedAt()).isNotNull();
         verify(noteShareService).disableShare(100L, 1L);
-        verify(asyncTaskEnqueuer).enqueueSearchDelete(100L, 1L);
         verify(noteTagMapper, never()).delete(any());
         verify(noteRevisionService, never()).deleteByNoteId(any());
         verify(noteMapper, never()).deleteById(any(Long.class));
     }
 
     @Test
-    void restoreNoteShouldClearDeletedAtAndSyncSearch() {
+    void restoreNoteShouldClearDeletedAtAndEnqueueAiPipeline() {
         NoteEntity noteEntity = buildExistingNote();
         noteEntity.setDeletedAt(LocalDateTime.now().minusMinutes(1));
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
@@ -279,7 +277,7 @@ class NoteServiceTest {
         verify(noteMapper).update(isNull(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
         assertThat(noteEntity.getDeletedAt()).isNull();
-        verify(asyncTaskEnqueuer).enqueueSearchSync(noteEntity);
+        verify(asyncTaskEnqueuer).enqueueAiPipeline(noteEntity);
     }
 
     @Test
@@ -306,7 +304,6 @@ class NoteServiceTest {
         verify(noteTagMapper).delete(any());
         verify(noteRevisionService).deleteByNoteId(100L);
         verify(noteMapper).deleteById(100L);
-        verify(asyncTaskEnqueuer).enqueueSearchDelete(100L, 1L);
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
+import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -42,13 +43,15 @@ class NoteRevisionServiceTest {
     private NoteCacheService cacheService;
     @Mock
     private DemoAccessPolicy demoAccessPolicy;
+    @Mock
+    private AiSearchCacheService aiSearchCacheService;
 
     private NoteRevisionService noteRevisionService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy);
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService);
         noteRevisionService = new NoteRevisionService(
             noteRevisionMapper, noteMapper, mutationSideEffects);
 
@@ -156,7 +159,6 @@ class NoteRevisionServiceTest {
         assertThat(noteCaptor.getValue().getContentMd()).isEqualTo("# Restored");
         assertThat(noteCaptor.getValue().getPinned()).isFalse();
 
-        verify(asyncTaskEnqueuer).enqueueSearchSync(noteCaptor.getValue());
         verify(asyncTaskEnqueuer).enqueueAiPipeline(noteCaptor.getValue());
     }
 

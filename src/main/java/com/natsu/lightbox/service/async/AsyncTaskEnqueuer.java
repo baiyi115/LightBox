@@ -7,8 +7,6 @@ import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
 import com.natsu.lightbox.service.ai.AIPipelineService;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
-import com.natsu.lightbox.service.search.NoteDocument;
-import com.natsu.lightbox.service.search.NoteSearchDocuments;
 import java.time.LocalDateTime;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -48,33 +46,6 @@ public class AsyncTaskEnqueuer {
                              AsyncTaskProperties properties,
                              ObjectMapper objectMapper) {
         this(asyncTaskMapper, aiPipelineService, demoAccessPolicy, properties, objectMapper, null);
-    }
-
-    @Transactional
-    public void enqueueSearchSync(NoteEntity note) {
-        if (demoAccessPolicy.isIsolatedWorkspace() || note == null || note.getId() == null) {
-            return;
-        }
-        try {
-            NoteDocument doc = NoteSearchDocuments.from(note);
-            String payloadJson = objectMapper.writeValueAsString(doc);
-            enqueue(AsyncTaskType.NOTE_SEARCH_SYNC, "NOTE", note.getId(), note.getUserId(), payloadJson, null);
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to serialize note search sync payload", ex);
-        }
-    }
-
-    @Transactional
-    public void enqueueSearchDelete(Long noteId, Long userId) {
-        if (demoAccessPolicy.isIsolatedWorkspace() || noteId == null || userId == null) {
-            return;
-        }
-        try {
-            String payloadJson = objectMapper.writeValueAsString(Map.of("noteId", noteId, "userId", userId));
-            enqueue(AsyncTaskType.NOTE_SEARCH_DELETE, "NOTE", noteId, userId, payloadJson, null);
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to serialize note search delete payload", ex);
-        }
     }
 
     @Transactional

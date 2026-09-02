@@ -11,10 +11,6 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:redis}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
-  elasticsearch:
-    uris: ${SPRING_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
-    connection-timeout: 500ms
-
 lightbox:
   cors:
     allowed-origins: ${LIGHTBOX_CORS_ALLOWED_ORIGINS:http://localhost}

@@ -1,78 +1,45 @@
 package com.natsu.lightbox.controller;
 
-import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import com.natsu.lightbox.dto.SearchIndexRepairRequest;
-import com.natsu.lightbox.entity.UserEntity;
-import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.service.search.NoteSearchService;
-import com.natsu.lightbox.service.SearchIndexMaintenanceService;
-import com.natsu.lightbox.vo.SearchIndexRepairResponse;
-import org.assertj.core.api.Assertions;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import com.natsu.lightbox.vo.NoteSearchResponse;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 @ExtendWith(MockitoExtension.class)
 class SearchControllerTest {
 
     @Mock
     private NoteSearchService noteSearchService;
-    @Mock
-    private SearchIndexMaintenanceService searchIndexMaintenanceService;
-
-    private SearchController controller;
-
-    @BeforeEach
-    void setUp() {
-        controller = new SearchController(noteSearchService, searchIndexMaintenanceService);
-
-        UserEntity user = new UserEntity();
-        user.setId(1L);
-        user.setUsername("natsu");
-        user.setPassword("pwd");
-        LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
-    }
-
-    @AfterEach
-    void tearDown() {
-        SecurityContextHolder.clearContext();
-    }
 
     @Test
-    void repairIndexShouldDefaultAiRebuildToFalse() {
-        SearchIndexRepairResponse result = SearchIndexRepairResponse.builder()
-            .indexedNotes(1)
+    void searchNotesShouldReturnPageResponse() {
+        SearchController controller = new SearchController(noteSearchService, null);
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("jwt");
+        request.setPageNum(1);
+        request.setPageSize(10);
+        PageResponse<NoteSearchResponse> page = PageResponse.<NoteSearchResponse>builder()
+            .pageNum(1)
+            .pageSize(10)
+            .total(1)
+            .records(List.of(NoteSearchResponse.builder()
+                .noteId(100L)
+                .title("JWT")
+                .highlight("token flow")
+                .build()))
             .build();
-        when(searchIndexMaintenanceService.repairUserIndex(1L, false)).thenReturn(result);
+        when(noteSearchService.search(request)).thenReturn(page);
 
-        var response = controller.repairIndex(null);
+        var response = controller.searchNotes(request);
 
-        verify(searchIndexMaintenanceService).repairUserIndex(1L, false);
-        Assertions.assertThat(response.getData()).isSameAs(result);
-    }
-
-    @Test
-    void repairIndexShouldPassAiRebuildFlag() {
-        SearchIndexRepairRequest request = new SearchIndexRepairRequest();
-        request.setRebuildAiIndex(true);
-        SearchIndexRepairResponse result = SearchIndexRepairResponse.builder()
-            .indexedNotes(2)
-            .aiRebuildRequested(true)
-            .build();
-        when(searchIndexMaintenanceService.repairUserIndex(1L, true)).thenReturn(result);
-
-        var response = controller.repairIndex(request);
-
-        verify(searchIndexMaintenanceService).repairUserIndex(1L, true);
-        Assertions.assertThat(response.getData()).isSameAs(result);
+        assertThat(response.getData()).isSameAs(page);
     }
 }

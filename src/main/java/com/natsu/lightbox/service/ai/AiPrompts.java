@@ -12,7 +12,7 @@ public final class AiPrompts {
             You are a note tagging assistant.
             Based on the note title and content below, recommend 3 to 5 concise, specific, non-duplicated tags.
             Return only a JSON array of strings, for example:
-            ["Java","Spring Boot","Elasticsearch"]
+            ["Java","Spring Boot","Redis"]
 
             Title:
             %s

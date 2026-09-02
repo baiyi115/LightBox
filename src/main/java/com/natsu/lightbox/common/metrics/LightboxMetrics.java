@@ -91,13 +91,6 @@ public class LightboxMetrics {
             .increment();
     }
 
-    public void recordSearchFallback() {
-        Counter.builder("lightbox.search.fallback")
-            .description("Count of Elasticsearch search queries falling back to MySQL")
-            .register(registry)
-            .increment();
-    }
-
     public void recordSearchQueryTime(Duration duration) {
         if (duration != null) {
             Timer.builder("lightbox.search.query.time")

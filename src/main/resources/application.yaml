@@ -25,10 +25,6 @@ spring:
       password: ${REDIS_PASSWORD}
       database: 0
       timeout: 5s
-  elasticsearch:
-    uris: http://127.0.0.1:9200
-    connection-timeout: 3s
-    socket-timeout: 10s
   flyway:
     enabled: true
     baseline-on-migrate: true

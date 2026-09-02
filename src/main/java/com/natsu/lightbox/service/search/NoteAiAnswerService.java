@@ -29,10 +29,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.elasticsearch.client.elc.NativeQuery;
-import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
-import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
@@ -47,7 +43,6 @@ public class NoteAiAnswerService {
     private static final String AI_ASK_CACHE_KEY_PREFIX = "lightbox:ai-search:answer:";
     private static final String AI_SEARCH_TIMEOUT_MESSAGE = "AI search request timed out";
 
-    private final ElasticsearchOperations elasticsearchOperations;
     private final AiClient aiClient;
     private final Executor aiTaskExecutor;
     private final StringRedisTemplate stringRedisTemplate;
@@ -55,22 +50,18 @@ public class NoteAiAnswerService {
     private final AiProperties aiProperties;
     private final NoteMapper noteMapper;
     private final DemoAccessPolicy demoAccessPolicy;
-    private final NoteSearchIndexOperations indexOperations;
-    private final NoteSearchQuerySupport querySupport;
+    private final AiSearchCacheService aiSearchCacheService;
     private final ConcurrentMap<String, CompletableFuture<AiSearchAnswerResponse>> inFlightAskRequests =
         new ConcurrentHashMap<>();
 
-    public NoteAiAnswerService(ElasticsearchOperations elasticsearchOperations,
-                               AiClient aiClient,
+    public NoteAiAnswerService(AiClient aiClient,
                                @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
                                StringRedisTemplate stringRedisTemplate,
                                ObjectMapper objectMapper,
                                AiProperties aiProperties,
                                NoteMapper noteMapper,
                                DemoAccessPolicy demoAccessPolicy,
-                               NoteSearchIndexOperations indexOperations,
-                               NoteSearchQuerySupport querySupport) {
-        this.elasticsearchOperations = elasticsearchOperations;
+                               AiSearchCacheService aiSearchCacheService) {
         this.aiClient = aiClient;
         this.aiTaskExecutor = aiTaskExecutor;
         this.stringRedisTemplate = stringRedisTemplate;
@@ -78,8 +69,7 @@ public class NoteAiAnswerService {
         this.aiProperties = aiProperties;
         this.noteMapper = noteMapper;
         this.demoAccessPolicy = demoAccessPolicy;
-        this.indexOperations = indexOperations;
-        this.querySupport = querySupport;
+        this.aiSearchCacheService = aiSearchCacheService;
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
@@ -220,23 +210,7 @@ public class NoteAiAnswerService {
         if (isolatedWorkspace) {
             return recallReferencesByDbLike(userId, keyword, limit);
         }
-        try {
-            indexOperations.ensureSearchAvailable();
-        } catch (Exception ex) {
-            log.warn("ES unavailable during AI recall, falling back to database LIKE search");
-            return recallReferencesByDbLike(userId, keyword, limit);
-        }
-
-        NativeQuery query = querySupport.buildSearchQuery(keyword, userId, PageRequest.of(0, limit));
-        try {
-            SearchHits<NoteDocument> searchHits = elasticsearchOperations.search(query, NoteDocument.class);
-            return searchHits.getSearchHits().stream()
-                .map(querySupport::toAiReference)
-                .toList();
-        } catch (Exception ex) {
-            log.warn("ES AI recall failed, falling back to database LIKE search", ex);
-            return recallReferencesByDbLike(userId, keyword, limit);
-        }
+        return recallReferencesByDbLike(userId, keyword, limit);
     }
 
     private List<AiSearchReference> recallReferencesByDbLike(Long userId, String keyword, int limit) {
@@ -333,7 +307,7 @@ public class NoteAiAnswerService {
 
     private String buildAiAskCacheKey(Long userId, String question) {
         String normalizedQuestion = question == null ? "" : question.trim().replaceAll("\\s+", " ");
-        String version = indexOperations.getSearchCacheVersion(userId);
+        String version = aiSearchCacheService.getSearchCacheVersion(userId);
         String questionHash = DigestUtils.md5DigestAsHex(normalizedQuestion.getBytes(StandardCharsets.UTF_8));
         return AI_ASK_CACHE_KEY_PREFIX + userId + ":" + version + ":" + questionHash;
     }

@@ -40,68 +40,6 @@ class AsyncTaskEnqueuerTest {
     }
 
     @Test
-    void shouldInsertNewTaskWhenNoPendingTaskExists() {
-        when(demoAccessPolicy.isIsolatedWorkspace()).thenReturn(false);
-        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 100L, AsyncTaskType.NOTE_SEARCH_SYNC.name()))
-            .thenReturn(null);
-
-        NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setUserId(1L);
-        note.setTitle("Hello World");
-        note.setContentPlain("Some content");
-        note.setUpdatedAt(LocalDateTime.now());
-
-        enqueuer.enqueueSearchSync(note);
-
-        ArgumentCaptor<AsyncTaskEntity> captor = ArgumentCaptor.forClass(AsyncTaskEntity.class);
-        verify(asyncTaskMapper).insert(captor.capture());
-        AsyncTaskEntity inserted = captor.getValue();
-
-        assertThat(inserted.getTaskType()).isEqualTo(AsyncTaskType.NOTE_SEARCH_SYNC.name());
-        assertThat(inserted.getAggregateType()).isEqualTo("NOTE");
-        assertThat(inserted.getAggregateId()).isEqualTo(100L);
-        assertThat(inserted.getUserId()).isEqualTo(1L);
-        assertThat(inserted.getStatus()).isEqualTo(AsyncTaskStatus.PENDING.name());
-        assertThat(inserted.getAttempts()).isZero();
-        assertThat(inserted.getMaxAttempts()).isEqualTo(5);
-    }
-
-    @Test
-    void shouldMergeAndUpsertWhenPendingTaskAlreadyExists() {
-        when(demoAccessPolicy.isIsolatedWorkspace()).thenReturn(false);
-
-        AsyncTaskEntity existing = AsyncTaskEntity.builder()
-            .id(42L)
-            .taskType(AsyncTaskType.NOTE_SEARCH_SYNC.name())
-            .aggregateType("NOTE")
-            .aggregateId(100L)
-            .userId(1L)
-            .status(AsyncTaskStatus.RETRY_WAIT.name())
-            .attempts(2)
-            .lastError("timeout")
-            .build();
-
-        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 100L, AsyncTaskType.NOTE_SEARCH_SYNC.name()))
-            .thenReturn(existing);
-
-        NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setUserId(1L);
-        note.setTitle("Updated Title");
-        note.setContentPlain("Updated content");
-
-        enqueuer.enqueueSearchSync(note);
-
-        verify(asyncTaskMapper, never()).insert(any(AsyncTaskEntity.class));
-        verify(asyncTaskMapper).updateById(existing);
-        assertThat(existing.getStatus()).isEqualTo(AsyncTaskStatus.PENDING.name());
-        assertThat(existing.getAttempts()).isZero();
-        assertThat(existing.getLastError()).isNull();
-        assertThat(existing.getPayloadJson()).contains("Updated Title");
-    }
-
-    @Test
     void shouldSkipEnqueuingWhenInIsolatedWorkspace() {
         when(demoAccessPolicy.isIsolatedWorkspace()).thenReturn(true);
 
@@ -109,8 +47,6 @@ class AsyncTaskEnqueuerTest {
         note.setId(100L);
         note.setUserId(1L);
 
-        enqueuer.enqueueSearchSync(note);
-        enqueuer.enqueueSearchDelete(100L, 1L);
         enqueuer.enqueueAiPipeline(note);
 
         verify(asyncTaskMapper, never()).insert(any(AsyncTaskEntity.class));
