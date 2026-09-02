@@ -121,7 +121,7 @@ instance.interceptors.response.use(
     if (status === 401 && !isCredentialAuthRequest) {
       expireAuthSession()
     } else if (status === 503) {
-      ElMessage.error(message || '搜索服务不可用，请确认 Elasticsearch 已启动')
+      ElMessage.error(message || '搜索服务暂时不可用，请稍后重试')
     } else {
       ElMessage.error(message || error.message || '网络错误')
     }

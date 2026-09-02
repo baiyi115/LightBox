@@ -2,7 +2,7 @@
 
 ## 1. 目标
 
-验证笔记更新、删除产生的数据同步副作用采用 Transactional Outbox 模式后，即使在业务事务提交与异步执行之间发生应用进程崩溃（SIGKILL），任务依然不丢失并在系统重启后恢复执行。
+验证笔记更新产生的 AI 管线副作用采用 Transactional Outbox 模式后，即使在业务事务提交与异步执行之间发生应用进程崩溃（SIGKILL），任务依然不丢失并在系统重启后恢复执行。
 
 ## 2. 演练设计与步骤
 
@@ -20,7 +20,7 @@ done
 ```
 
 **验证点**：
-- 业务事务内部同批写入 `note` 表与 `async_task` 表（`NOTE_SEARCH_SYNC` 与 `AI_PIPELINE` 类型）。
+- 业务事务内部同批写入 `note` 表与 `async_task` 表（`AI_PIPELINE` 类型）。
 - 同一笔记的多次更新会被 `AsyncTaskEnqueuer` 合并为单个 PENDING 任务，避免无限堆积。
 
 ### 2.2 步骤 2：模拟服务在任务处理中途崩溃 (Crash Simulation)
@@ -45,7 +45,7 @@ java -jar target/lightbox-0.0.1-SNAPSHOT.jar
 1. `leased_until` 过期后，`AsyncTaskWorker` 在下一次轮询拉取到超时的 `RUNNING` 任务。
 2. 指标 `lightbox_async_task_lease_recovered_total` 递增。
 3. 重新获取新的租约后任务被重新执行并最终进入 `SUCCEEDED` 状态。
-4. 检查 Elasticsearch 索引与 AI 摘要，确认所有 20 篇笔记的索引均同步完成，数据无遗漏。
+4. 检查 AI 摘要与标签任务，确认所有 20 篇笔记的处理结果均同步完成，数据无遗漏。
 
 ## 3. 指标观测项
 

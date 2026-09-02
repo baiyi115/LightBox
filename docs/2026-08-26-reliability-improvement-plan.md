@@ -8,7 +8,7 @@
 
 本计划不追求更多页面或更多技术组件，而是解决三个关键问题：
 
-1. 笔记保存后的搜索同步与 AI 处理不能依赖进程内线程池，应用崩溃后任务会丢失。
+1. 笔记保存后的 AI 处理不能依赖进程内线程池，应用崩溃后任务会丢失。
 2. Agent 执行过程目前主要在 JVM 内存中流转，缺少持久化状态、事件序和断线恢复能力。
 3. 项目已有大量可靠性设计，但缺少指标、故障演练和压测结果作为证据。
 
@@ -18,7 +18,7 @@
 
 - Agent 会话和消息已持久化到 MySQL，支持上下文预算、工具调用、SSE 和用户确认写操作。
 - AI 管线已有 Redis 幂等键、执行锁、重试、退避和死信记录。
-- 搜索已有 Elasticsearch 代码和 MySQL 降级路径。
+- 搜索已有 MySQL 关键词匹配路径。
 - 已有 Redis 缓存、缓存击穿保护、JWT 黑名单、接口限流和演示沙箱。
 - 已有 54 个测试文件、CI 和后端/前端构建。
 
@@ -29,8 +29,7 @@
 - `AgentService` 使用 JVM 内 `ConcurrentHashMap` 阻止同一会话并发，多实例部署时无效。
 - Agent 事件没有持久化序号，SSE 断线后无法恢复。
 - Agent 待确认操作只存在 Redis，TTL 过期后审批上下文丢失。
-- 搜索索引同步失败只有日志，没有积压、重试、状态和指标。
-- Docker Compose 中没有 Elasticsearch，但代码和依赖中存在 Elasticsearch。
+- AI 管线任务缺少可靠执行兜底。
 - 缺少 P95 耗时、缓存命中率、任务积压、Agent 工具失败率等可观测数据。
 
 ## 3. 非目标
@@ -50,7 +49,7 @@
 
 ### 4.1 目标
 
-把“笔记变更后的搜索同步、搜索删除、AI 管线”改为可持久化、可重试、可恢复、可观测的事务性任务。
+把“笔记变更后的 AI 管线”改为可持久化、可重试、可恢复、可观测的事务性任务。
 
 ### 4.2 数据结构
 
@@ -101,16 +100,14 @@ CREATE TABLE IF NOT EXISTS `async_task` (
 - `AsyncTaskWorker`
 - `AsyncTaskHandler` 接口
 - `AsyncTaskProperties`
-- `NoteSearchSyncHandler`
-- `NoteSearchDeleteHandler`
 - `AiPipelineHandler`
 
 ### 4.4 事务内入队
 
 - `NoteMutationSideEffects` 在笔记事务内调用 `AsyncTaskEnqueuer`。
-- 搜索同步、搜索删除、AI 管线分别写入 `async_task`。
+- AI 管线写入 `async_task`。
 - 缓存淘汰保持当前 after-commit 方式，因为缓存可以允许短时间过期，不需要持久任务。
-- Demo 隔离工作区仍然跳过搜索和 AI 任务。
+- Demo 隔离工作区仍然跳过 AI 任务。
 
 ### 4.5 同类型任务合并
 
@@ -144,7 +141,6 @@ WHERE id = #{id}
 ### 4.7 行为变化
 
 - `AIPipelineService` 增加同步入口，例如 `processNote(NoteEntity)`，由 Worker 调用；避免 Worker 内部再创建不可靠的线程池任务。
-- `NoteSearchIndexOperations` 的失败日志改为由任务状态和指标承载，不再只打 warn。
 - 保留现有 Redis 幂等键和锁作为额外去重，但不再作为唯一保障。
 
 ### 4.8 测试
@@ -162,7 +158,7 @@ WHERE id = #{id}
 ### 4.9 验收标准
 
 - 保存笔记后立即停止应用，重启后任务仍被执行。
-- 连续快速保存同一笔记后，最终搜索和 AI 结果与最新内容一致。
+  - 连续快速保存同一笔记后，最终 AI 结果与最新内容一致。
 - Worker 执行中崩溃后，任务能在租约过期后恢复。
 - Redis 不可用时任务进入重试或死信，不静默丢失。
 - `mvn test` 全绿，前端构建不受影响。
@@ -333,7 +329,6 @@ GET /api/agent/runs/{runId}/events?afterSeq={seq}
 - `lightbox.agent.run.failed`
 - `lightbox.agent.run.cancelled`
 - `lightbox.agent.sse.first_token`
-- `lightbox.search.fallback`
 - `lightbox.search.query.time`
 - `lightbox.cache.hit`
 - `lightbox.cache.miss`
@@ -358,10 +353,9 @@ management:
 2. 20 个并发笔记保存，观察 `async_task` 积压和最终一致。
 3. 笔记事务提交后立即停止应用，重启后确认任务完成。
 4. 停止 Redis，确认任务不静默丢失，重试和死信正常。
-5. 停止 Elasticsearch，确认搜索降级并记录 fallback 指标。
-6. 同一会话并发 Agent 请求，确认只有一个执行。
-7. SSE 中途断开，确认事件可恢复。
-8. Demo 会话过期清理，确认只清理一次。
+5. 同一会话并发 Agent 请求，确认只有一个执行。
+6. SSE 中途断开，确认事件可恢复。
+7. Demo 会话过期清理，确认只清理一次。
 
 ### 6.3 README 与 ROADMAP
 
@@ -373,26 +367,21 @@ management:
 
 ### 7.1 必须先解决的不一致
 
-代码中存在 Elasticsearch，但 `docker-compose.yml` 不包含 Elasticsearch。这会让面试官质疑架构描述与实际部署不一致。
+为适配低内存 VPS 部署，项目最终统一采用 MySQL 关键词匹配，不引入独立搜索引擎。这能保证代码、部署与资源约束一致。
 
-### 7.2 推荐方案
+### 7.2 最终方案
 
-默认采用“补齐 Elasticsearch 本地环境”：
-
-- 在 `docker-compose.yml` 增加单节点 Elasticsearch 8.x。
-- 设置 `discovery.type=single-node`、健康检查、内存限制和持久卷。
-- 更新 `.env.example` 和 README。
-- 保留 MySQL 搜索降级。
-
-如果后续发现本地无法运行 Elasticsearch，则选择“移除 Elasticsearch”方案，明确项目为 MySQL 关键词搜索，避免名不副实。
+- 删除独立搜索引擎依赖、索引同步任务和降级分支。
+- 普通搜索与 AI 引用召回统一使用 MySQL `LIKE`。
+- 后续如果数据规模或搜索质量要求提升，再评估独立全文检索组件。
 
 ### 7.3 检索评估
 
 新增 `docs/evaluation/`：
 
 - 准备 20～30 条真实查询，标记期望命中的笔记。
-- 分别记录 MySQL 关键词搜索和 Elasticsearch BM25 的 Recall@5、MRR 和 P95。
-- 只有数据证明自然语言查询有显著提升时，才考虑混合检索或 rerank。
+- 记录 MySQL 关键词搜索的 Recall@5、MRR 和 P95。
+- 结合低内存部署约束评估是否值得引入更重的检索组件。
 
 ## 8. P5：Demo 沙箱与安全收尾
 
@@ -430,13 +419,13 @@ management:
 
 完成 P1～P3 后，项目可以按以下主线介绍：
 
-> LightBox 是一个 AI 知识工作区。笔记变更通过 Transactional Outbox 进入可恢复的异步任务，保证搜索索引和 AI 管线不因进程崩溃丢失；Agent 执行使用持久化状态机和事件序，支持并发保护、审批恢复和 SSE 断线续传；所有关键链路都有指标和故障演练结果。
+> LightBox 是一个 AI 知识工作区。笔记变更通过 Transactional Outbox 进入可恢复的异步任务，保证 AI 管线不因进程崩溃丢失；Agent 执行使用持久化状态机和事件序，支持并发保护、审批恢复和 SSE 断线续传；所有关键链路都有指标和故障演练结果。
 
-这比“用了 Redis、Elasticsearch、SSE”更容易展示系统设计和故障处理能力。
+这比“用了 Redis、搜索中间件、SSE”更容易展示系统设计和故障处理能力。
 
 ## 11. 风险
 
 - P1 会改动笔记保存后的副作用链路，需要重点回归自动保存、删除和 Demo 隔离。
 - P2 会改动 Agent SSE 协议和前端解析，需要保留向后兼容字段。
-- 本地 Docker 不可用时，P4 的 Elasticsearch 联调无法完成，可先做代码与文档，不宣称已联调。
+- 搜索规模显著增大后，MySQL 关键词匹配可能需要重新评估全文索引或独立检索方案。
 - 当前工作区存在用户未提交修改，任何阶段都不得覆盖或回退这些内容。
