@@ -133,6 +133,10 @@ const liveAnnouncement = computed(() => {
   if (latestAssistant?.status === 'cancelled') return 'LightBox AI 已停止生成'
   return latestAssistant?.status === 'completed' ? 'LightBox AI 回答已完成' : ''
 })
+// 生成中/失败时显示为弱化状态行；完成或空闲时仅保留给屏幕阅读器，
+// 避免一条永久的"回答已完成"裸文本悬在对话区顶部像页面标题。
+const liveAnnouncementVisible = computed(() =>
+  generating.value || [...messages.value].reverse().find((message) => message.role === 'assistant')?.status === 'failed')
 
 watch(
   () => props.modelValue,
@@ -808,7 +812,12 @@ function regenerate(messageIndex: number) {
       @retry="retryConversations"
     />
 
-    <div class="agent-live" role="status" aria-live="polite">{{ liveAnnouncement }}</div>
+    <div
+      class="agent-live"
+      :class="{ 'agent-live--visible': liveAnnouncementVisible }"
+      role="status"
+      aria-live="polite"
+    >{{ liveAnnouncement }}</div>
     <div ref="chatBodyRef" class="agent-body lb-scroll">
       <button
         v-if="hasOlderMessages"
@@ -1030,6 +1039,27 @@ function regenerate(messageIndex: number) {
 </template>
 
 <style scoped>
+.agent-live {
+  /* Screen-reader-only by default: a permanent "回答已完成" line reads as a page title. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.agent-live--visible {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  white-space: normal;
+  padding: 10px 16px 0;
+  font-size: 12px;
+  color: var(--lb-text-faint, #9ca3af);
+}
+
 .agent-panel {
   position: relative;
   min-width: 0;
