@@ -131,7 +131,7 @@ public class AgentService {
             try {
                 recordingConsumer.accept(AgentEvent.conversationId(conversation.getId()));
                 recordingConsumer.accept(AgentEvent.sessionId(String.valueOf(conversation.getId())));
-                recordingConsumer.accept(AgentEvent.thinking("Thinking about your question..."));
+                recordingConsumer.accept(AgentEvent.thinking("正在思考你的问题…"));
                 boolean answered = false;
 
                 for (int round = 0; round < MAX_ROUNDS; round++) {
@@ -149,7 +149,7 @@ public class AgentService {
                     });
 
                     if (!StringUtils.hasText(answer)) {
-                        String fallback = "I couldn't process your request. Please try again.";
+                        String fallback = "这次没能生成回答，请重新提问试试。";
                         recordingConsumer.accept(AgentEvent.answer(fallback));
                         conversationService.failAssistant(
                             turn.assistantMessageId(), fallback, metadataJson(runMetadata));
@@ -198,7 +198,7 @@ public class AgentService {
                 }
 
                 if (!answered) {
-                    String message = "Agent reached the maximum tool-call rounds. Please narrow the request and try again.";
+                    String message = "已达到最大工具调用轮数，请缩小问题范围后重试。";
                     conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
                     if (agentRunService != null && runId != null) {
                         agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
@@ -207,9 +207,9 @@ public class AgentService {
                 }
             } catch (CancellationException ex) {
                 conversationService.cancelAssistant(
-                    turn.assistantMessageId(), "Generation stopped.", metadataJson(runMetadata));
+                    turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));
                 if (agentRunService != null && runId != null) {
-                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "Generation stopped.");
+                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "生成已停止。");
                 }
                 throw ex;
             } catch (Exception ex) {
@@ -219,7 +219,7 @@ public class AgentService {
                 // leak downstream endpoints or HTTP internals — send a generic line.
                 String userFacingMessage = ex instanceof BusinessException
                     ? ex.getMessage()
-                    : "Agent execution failed. Please try again.";
+                    : "Agent 执行失败，请稍后重试。";
                 conversationService.failAssistant(turn.assistantMessageId(), storedMessage, metadataJson(runMetadata));
                 if (agentRunService != null && runId != null) {
                     agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);

@@ -127,7 +127,7 @@ public class AgentController {
                     emitter.complete();
                 } catch (Exception ex) {
                     log.error("Agent chat failed", ex);
-                    sendErrorAndComplete(emitter, "Agent request failed. Please try again.");
+                    sendErrorAndComplete(emitter, "Agent 请求失败，请稍后重试");
                 } finally {
                     heartbeat.cancel(false);
                     SecurityContextHolder.setContext(previousContext);
@@ -180,7 +180,7 @@ public class AgentController {
                     emitter.complete();
                 } catch (Exception ex) {
                     log.error("AI operation failed", ex);
-                    sendErrorAndComplete(emitter, "AI operation failed. Please try again.");
+                    sendErrorAndComplete(emitter, "AI 处理失败，请稍后重试");
                 } finally {
                     heartbeat.cancel(false);
                 }

@@ -86,7 +86,14 @@ class AgentControllerTest {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         doThrow(new IllegalStateException("upstream unavailable"))
             .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any(), any());
-        var mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var mockMvc = MockMvcBuilders.standaloneSetup(controller)
+            // Mirror Boot's production converters: the plain standalone default writes
+            // SSE strings as ISO-8859-1, which turns Chinese into literal '?' bytes.
+            .setMessageConverters(
+                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(new ObjectMapper()),
+                new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8))
+            .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
+            .build();
 
         MvcResult stream = mockMvc.perform(post("/api/agent/chat")
                 .contentType("application/json")
@@ -99,7 +106,7 @@ class AgentControllerTest {
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("text/event-stream"))
             .andExpect(content().string(containsString("event:error")))
-            .andExpect(content().string(containsString("Agent request failed")));
+            .andExpect(content().string(containsString("Agent 请求失败")));
         Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
     }
 

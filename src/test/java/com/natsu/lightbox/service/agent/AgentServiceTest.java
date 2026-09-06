@@ -384,9 +384,9 @@ class AgentServiceTest {
         agentService.execute(1L, "keep searching", null, events::add);
 
         assertThat(events).anyMatch(event -> "error".equals(event.type())
-            && event.data().contains("maximum tool-call rounds"));
+            && event.data().contains("最大工具调用轮数"));
         verify(conversationService).failAssistant(eq(102L),
-            org.mockito.ArgumentMatchers.contains("maximum tool-call rounds"), any(String.class));
+            org.mockito.ArgumentMatchers.contains("最大工具调用轮数"), any(String.class));
         verify(aiClient, org.mockito.Mockito.times(5)).chatStream(any(), any(), any());
     }
 
