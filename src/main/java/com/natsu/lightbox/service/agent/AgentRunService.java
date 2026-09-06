@@ -106,7 +106,17 @@ public class AgentRunService {
         }
     }
 
+    /**
+     * Streaming deltas are delivered once to the live SSE client and never replayed;
+     * persisting one row per token would put hundreds of inserts per answer in the
+     * streaming hot path. Only durable events get a seq and a DB row.
+     */
+    private static final java.util.Set<String> TRANSIENT_EVENT_TYPES = java.util.Set.of("answer_delta");
+
     public AgentEvent recordEvent(Long runId, AgentEvent event) {
+        if (TRANSIENT_EVENT_TYPES.contains(event.type())) {
+            return event;
+        }
         long seq = runSequences.computeIfAbsent(runId, id -> new AtomicLong(runEventMapper.selectMaxSeqByRunId(id)))
             .incrementAndGet();
         AgentEvent eventWithSeq = event.withRunSeq(runId, seq);

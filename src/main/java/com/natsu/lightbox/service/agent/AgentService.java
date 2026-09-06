@@ -77,6 +77,16 @@ public class AgentService {
                         String legacySessionId,
                         Long currentNoteId,
                         Consumer<AgentEvent> eventConsumer) {
+        execute(userId, query, conversationId, legacySessionId, currentNoteId, null, eventConsumer);
+    }
+
+    public void execute(Long userId,
+                        String query,
+                        Long conversationId,
+                        String legacySessionId,
+                        Long currentNoteId,
+                        AtomicBoolean cancelled,
+                        Consumer<AgentEvent> eventConsumer) {
         AgentConversationEntity conversation = conversationService.resolveConversation(
             userId, conversationId, legacySessionId, query);
         AgentRunEntity run = null;
@@ -125,11 +135,15 @@ public class AgentService {
                 boolean answered = false;
 
                 for (int round = 0; round < MAX_ROUNDS; round++) {
+                    ensureNotCancelled(cancelled);
                     List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
                         turnMessages, userMessage, contextMessage);
                     String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
                         if (!StringUtils.hasText(chunk)) {
                             return;
+                        }
+                        if (cancelled != null && cancelled.get()) {
+                            throw new CancellationException("Client disconnected");
                         }
                         recordingConsumer.accept(AgentEvent.answerDelta(chunk));
                     });
@@ -149,6 +163,7 @@ public class AgentService {
                     if (toolCalls != null && !toolCalls.isEmpty()) {
                         List<AgentToolCall> completedToolCalls = new ArrayList<>(toolCalls.size());
                         for (AgentToolCall tc : toolCalls) {
+                            ensureNotCancelled(cancelled);
                             recordingConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
                             String result = toolExecutor.executeTool(tc, userId, recordingConsumer, runMetadata, turn, runId);
                             result = contextBudget.limitToTokenBudget(result, contextBudget.maxToolResultTokens());
@@ -199,12 +214,17 @@ public class AgentService {
                 throw ex;
             } catch (Exception ex) {
                 log.error("Agent execution failed for userId={}", userId, ex);
-                String message = "Agent execution failed: " + ex.getMessage();
-                conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
+                String storedMessage = "Agent execution failed: " + ex.getMessage();
+                // BusinessException messages are written for users; anything else may
+                // leak downstream endpoints or HTTP internals — send a generic line.
+                String userFacingMessage = ex instanceof BusinessException
+                    ? ex.getMessage()
+                    : "Agent execution failed. Please try again.";
+                conversationService.failAssistant(turn.assistantMessageId(), storedMessage, metadataJson(runMetadata));
                 if (agentRunService != null && runId != null) {
-                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
+                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);
                 }
-                recordingConsumer.accept(AgentEvent.error(message));
+                recordingConsumer.accept(AgentEvent.error(userFacingMessage));
             }
         } finally {
             if (agentRunService != null && runId != null) {
@@ -253,6 +273,12 @@ public class AgentService {
         AgentPendingAction action = pendingActionStore.claim(userId, actionId);
         if (action != null) {
             pendingActionStore.resolvePersisted(userId, action, "rejected");
+        }
+    }
+
+    private void ensureNotCancelled(AtomicBoolean cancelled) {
+        if (cancelled != null && cancelled.get()) {
+            throw new CancellationException("Client disconnected");
         }
     }
 

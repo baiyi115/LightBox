@@ -44,12 +44,16 @@ public class AiConfig {
         executor.setThreadNamePrefix("lightbox-ai-");
         executor.setCorePoolSize(4);
         executor.setMaxPoolSize(8);
-        executor.setQueueCapacity(32);
+        // Keep the queue small so maxPoolSize is actually reachable: with a large
+        // queue the pool never grows past corePoolSize, and overflow must reject
+        // (never CallerRuns — that would run a multi-minute agent turn on the
+        // Tomcat request thread and block the SSE handshake).
+        executor.setQueueCapacity(8);
         executor.setAllowCoreThreadTimeOut(true);
         executor.setKeepAliveSeconds(60);
         executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(10);
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setAwaitTerminationSeconds(30);
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.initialize();
         return executor;
     }

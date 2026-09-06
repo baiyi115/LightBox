@@ -152,6 +152,9 @@ public class OpenAiCompatibleClient implements AiClient {
         }
         body.put("stream", true);
 
+        // Tracks whether any chunk already reached the client: after that, a
+        // non-stream retry would duplicate the answer (and double the billing).
+        boolean[] emittedAnyChunk = {false};
         try {
             StringBuilder content = new StringBuilder();
             Map<Integer, StreamToolCall> toolCalls = new HashMap<>();
@@ -195,6 +198,7 @@ public class OpenAiCompatibleClient implements AiClient {
                                         // Avoid leaking partial prose into the UI when the model is actually
                                         // emitting tool calls for the agent loop.
                                         if (onChunk != null && toolCalls.isEmpty()) {
+                                            emittedAnyChunk[0] = true;
                                             onChunk.accept(chunk);
                                         }
                                     }
@@ -217,7 +221,16 @@ public class OpenAiCompatibleClient implements AiClient {
             }
             return content.toString();
         } catch (Exception e) {
+            // Client disconnects surface as CancellationException and must abort the run.
+            if (e instanceof java.util.concurrent.CancellationException cancellation) {
+                throw cancellation;
+            }
             log.error("Streaming chat failed", e);
+            if (emittedAnyChunk[0]) {
+                // The client already saw partial output; a silent full retry would
+                // duplicate the answer text. Surface the failure instead.
+                throw new RuntimeException("Streaming chat failed after emitting partial content", e);
+            }
             String fallback = chatWithTools(messages, tools);
             if (onChunk != null
                     && StringUtils.hasText(fallback)

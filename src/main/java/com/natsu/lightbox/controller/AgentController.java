@@ -2,7 +2,9 @@ package com.natsu.lightbox.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentRunService;
@@ -23,6 +25,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +53,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/api/agent")
 public class AgentController {
     private static final Logger log = LoggerFactory.getLogger(AgentController.class);
+    private static final long HEARTBEAT_INTERVAL_SECONDS = 20;
 
     private final AgentService agentService;
     private final AgentRunService agentRunService;
@@ -52,6 +61,11 @@ public class AgentController {
     private final ObjectMapper objectMapper;
     private final Executor aiTaskExecutor;
     private final UserAiQuotaService userAiQuotaService;
+    private final ScheduledExecutorService heartbeatScheduler = Executors.newSingleThreadScheduledExecutor(running -> {
+        Thread thread = new Thread(running, "lightbox-sse-heartbeat");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public AgentController(AgentService agentService,
                            AgentRunService agentRunService,
@@ -84,31 +98,45 @@ public class AgentController {
         if (userAiQuotaService != null) {
             userAiQuotaService.consume(userId);
         }
-        SseEmitter emitter = new SseEmitter(120_000L);
+        // No emitter timeout: an agent turn can legitimately run for minutes.
+        // Liveness is maintained by SSE heartbeats and disconnect cancellation below.
+        SseEmitter emitter = new SseEmitter(0L);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         SecurityContext taskContext = SecurityContextHolder.createEmptyContext();
         taskContext.setAuthentication(authentication);
 
-        aiTaskExecutor.execute(() -> {
-            SecurityContext previousContext = SecurityContextHolder.getContext();
-            try {
-                SecurityContextHolder.setContext(taskContext);
-                agentService.execute(userId, request.query, request.conversationId, request.sessionId, request.currentNoteId,
-                    event -> sendEvent(emitter, event.type(), event));
-                emitter.complete();
-            } catch (CancellationException ex) {
-                log.debug("Agent chat connection closed for userId={}", userId);
-                emitter.complete();
-            } catch (Exception ex) {
-                log.error("Agent chat failed", ex);
-                sendErrorAndComplete(emitter, "Agent request failed. Please try again.");
-            } finally {
-                SecurityContextHolder.setContext(previousContext);
-            }
+        AtomicBoolean clientDisconnected = new AtomicBoolean(false);
+        emitter.onError(throwable -> {
+            log.debug("Agent chat stream ended", throwable);
+            clientDisconnected.set(true);
         });
+        emitter.onTimeout(() -> clientDisconnected.set(true));
+        ScheduledFuture<?> heartbeat = startHeartbeat(emitter);
 
-        emitter.onTimeout(emitter::complete);
-        emitter.onError(throwable -> log.debug("Agent chat stream ended", throwable));
+        try {
+            aiTaskExecutor.execute(() -> {
+                SecurityContext previousContext = SecurityContextHolder.getContext();
+                try {
+                    SecurityContextHolder.setContext(taskContext);
+                    agentService.execute(userId, request.query, request.conversationId, request.sessionId,
+                        request.currentNoteId, clientDisconnected,
+                        event -> sendEvent(emitter, event.type(), event));
+                    emitter.complete();
+                } catch (CancellationException ex) {
+                    log.debug("Agent chat connection closed for userId={}", userId);
+                    emitter.complete();
+                } catch (Exception ex) {
+                    log.error("Agent chat failed", ex);
+                    sendErrorAndComplete(emitter, "Agent request failed. Please try again.");
+                } finally {
+                    heartbeat.cancel(false);
+                    SecurityContextHolder.setContext(previousContext);
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            heartbeat.cancel(false);
+            throw new BusinessException(ResultCode.TOO_MANY_REQUESTS, "AI service is busy, please try again shortly");
+        }
 
         return emitter;
     }
@@ -121,31 +149,46 @@ public class AgentController {
         if (userAiQuotaService != null) {
             userAiQuotaService.consume(userId);
         }
-        SseEmitter emitter = new SseEmitter(60_000L);
-
-        aiTaskExecutor.execute(() -> {
-            try {
-                String systemPrompt = AiPrompts.operateSystemPrompt(request.operation);
-                String userPrompt = AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
-                String transformed = aiClient.transformText(systemPrompt, userPrompt);
-
-                if (transformed != null && !transformed.isEmpty()) {
-                    sendEvent(emitter, "result", Map.of("text", transformed));
-                } else {
-                    sendEvent(emitter, "error", AgentEvent.error("AI returned an empty response."));
-                }
-                emitter.complete();
-            } catch (CancellationException ex) {
-                log.debug("AI operation connection closed");
-                emitter.complete();
-            } catch (Exception ex) {
-                log.error("AI operation failed", ex);
-                sendErrorAndComplete(emitter, "AI operation failed. Please try again.");
-            }
+        SseEmitter emitter = new SseEmitter(0L);
+        AtomicBoolean clientDisconnected = new AtomicBoolean(false);
+        emitter.onError(throwable -> {
+            log.debug("AI operation stream ended", throwable);
+            clientDisconnected.set(true);
         });
+        emitter.onTimeout(() -> clientDisconnected.set(true));
+        ScheduledFuture<?> heartbeat = startHeartbeat(emitter);
 
-        emitter.onTimeout(emitter::complete);
-        emitter.onError(throwable -> log.debug("AI operation stream ended", throwable));
+        try {
+            aiTaskExecutor.execute(() -> {
+                try {
+                    String systemPrompt = AiPrompts.operateSystemPrompt(request.operation);
+                    String userPrompt = AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
+                    String transformed = aiClient.transformText(systemPrompt, userPrompt);
+                    if (clientDisconnected.get()) {
+                        // Client is gone; do not spend more work on the response.
+                        emitter.complete();
+                        return;
+                    }
+                    if (transformed != null && !transformed.isEmpty()) {
+                        sendEvent(emitter, "result", Map.of("text", transformed));
+                    } else {
+                        sendEvent(emitter, "error", AgentEvent.error("AI returned an empty response."));
+                    }
+                    emitter.complete();
+                } catch (CancellationException ex) {
+                    log.debug("AI operation connection closed");
+                    emitter.complete();
+                } catch (Exception ex) {
+                    log.error("AI operation failed", ex);
+                    sendErrorAndComplete(emitter, "AI operation failed. Please try again.");
+                } finally {
+                    heartbeat.cancel(false);
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            heartbeat.cancel(false);
+            throw new BusinessException(ResultCode.TOO_MANY_REQUESTS, "AI service is busy, please try again shortly");
+        }
 
         return emitter;
     }
@@ -182,6 +225,21 @@ public class AgentController {
                                                                  @RequestParam(value = "afterSeq", required = false) Long afterSeq) {
         Long userId = SecurityUtils.getCurrentUserId();
         return ApiResponse.success(agentRunService.getEventsAfter(userId, runId, afterSeq));
+    }
+
+    /**
+     * Keeps the SSE connection alive through proxies that would otherwise close it
+     * during long tool calls with no data. A comment frame carries no event name,
+     * so clients ignore it.
+     */
+    private ScheduledFuture<?> startHeartbeat(SseEmitter emitter) {
+        return heartbeatScheduler.scheduleAtFixedRate(() -> {
+            try {
+                emitter.send(SseEmitter.event().comment("keep-alive"));
+            } catch (Exception ignored) {
+                // Client is likely gone; the next real send or onError callback surfaces it.
+            }
+        }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     private void sendEvent(SseEmitter emitter, String eventName, Object payload) {

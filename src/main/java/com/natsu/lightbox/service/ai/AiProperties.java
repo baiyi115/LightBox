@@ -24,6 +24,8 @@ public class AiProperties {
 
     private Pipeline pipeline = new Pipeline();
 
+    private Retention retention = new Retention();
+
     @Data
     public static class Context {
         private int maxHistoryMessages = 20;
@@ -46,6 +48,12 @@ public class AiProperties {
         private Duration retryBackoff = Duration.ofMillis(500);
         private Duration lockTtl = Duration.ofMinutes(5);
         private Duration idempotencyTtl = Duration.ofHours(1);
+    }
+
+    @Data
+    public static class Retention {
+        /** agent_run_event rows older than this are purged daily. */
+        private int agentEventDays = 30;
     }
 
 }
