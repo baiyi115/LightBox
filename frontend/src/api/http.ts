@@ -120,8 +120,10 @@ instance.interceptors.response.use(
     const isCredentialAuthRequest = /\/auth\/(login|register)\b/.test(requestUrl)
     if (status === 401 && !isCredentialAuthRequest) {
       expireAuthSession()
+    } else if (status === 409 && /^\/notes\/\d+$/.test(requestUrl)) {
+      // Note save conflicts are surfaced by the editor's conflict dialog.
     } else if (status === 503) {
-      ElMessage.error(message || '搜索服务暂时不可用，请稍后重试')
+      ElMessage.error(message || '服务暂时不可用，请稍后重试')
     } else {
       ElMessage.error(message || error.message || '网络错误')
     }

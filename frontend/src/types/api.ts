@@ -224,6 +224,8 @@ export interface NoteDetail {
   parentId: number | null
   sortOrder: number
   pinned: boolean
+  /** Optimistic-lock version returned by the backend; required for conflict detection. */
+  version?: number | null
   tags: TagResponse[]
   createdAt: string
   updatedAt: string
@@ -320,7 +322,10 @@ export interface CreateNotePayload {
   tagIds?: number[]
 }
 
-export type UpdateNotePayload = CreateNotePayload
+export interface UpdateNotePayload extends CreateNotePayload {
+  /** Optimistic-lock guard: the version the client last saw. 409 when outdated. */
+  expectedVersion?: number | null
+}
 
 export interface NoteQuery {
   pageNum?: number

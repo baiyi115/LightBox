@@ -20,8 +20,9 @@ import {
 } from '@element-plus/icons-vue'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
-import { updateNote } from '@/api/note'
+import { updateNote, getNoteDetail, createNote } from '@/api/note'
 import { uploadImage } from '@/api/file'
+import { isHttpStatus } from '@/api/http'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { operateAiText } from '@/api/agent'
@@ -29,6 +30,7 @@ import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
 import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
 import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
+import NoteConflictDialog, { type NoteConflictSide } from '@/components/editor/NoteConflictDialog.vue'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
 const AUTO_SAVE_DELAY_MS = 1200
@@ -1197,6 +1199,18 @@ async function openLinkEditor(range: Range | null) {
   }
 }
 
+// Only these schemes may be written into markdown links; javascript:/data: etc.
+// would execute in the (public) preview when a reader clicks the link.
+const SAFE_LINK_PROTOCOLS = ['http://', 'https://', 'mailto:']
+
+function isSafeLinkUrl(href: string) {
+  const candidate = href.trim()
+  if (/^(\/|#)/.test(candidate)) return true
+  return SAFE_LINK_PROTOCOLS.some((protocol) =>
+    candidate.toLowerCase().startsWith(protocol),
+  )
+}
+
 function confirmLinkEditor() {
   const range = linkEditorRange
   const selected = linkEditorText.value
@@ -1207,6 +1221,11 @@ function confirmLinkEditor() {
   }
   if (!href || href === 'https://' || href === 'http://') {
     ElMessage.warning('请输入有效链接地址')
+    linkEditorInputEl.value?.focus()
+    return
+  }
+  if (!isSafeLinkUrl(href)) {
+    ElMessage.warning('仅支持 http、https 或 mailto 链接')
     linkEditorInputEl.value?.focus()
     return
   }
@@ -1746,6 +1765,10 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   if (!detail.value) {
     return true
   }
+  if (conflictDialogOpen.value) {
+    // Never autosave into a conflict that is waiting for the user's decision.
+    return false
+  }
   if (inFlightSave) {
     queuedSave = true
     return inFlightSave
@@ -1772,6 +1795,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
     sortOrder: detail.value.sortOrder ?? 0,
     pinned: detail.value.pinned ?? false,
     tagIds: (detail.value.tags || []).map((tag) => tag.id),
+    expectedVersion: detail.value.version ?? undefined,
   }
 
   saving.value = true
@@ -1806,7 +1830,13 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
         tags: savedTags,
       })
       return true
-    } catch {
+    } catch (error) {
+      if (isHttpStatus(error, 409)) {
+        saveStatus.value = 'error'
+        persistCurrentDraft()
+        await handleSaveConflict()
+        return false
+      }
       saveStatus.value = 'error'
       persistCurrentDraft()
       return false
@@ -1823,6 +1853,108 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   })()
 
   return inFlightSave
+}
+
+const conflictDialogOpen = ref(false)
+const conflictBusy = ref(false)
+const conflictCloud = ref<NoteConflictSide | null>(null)
+const conflictLocal = ref<NoteConflictSide | null>(null)
+let conflictCloudNote: NoteDetail | null = null
+
+async function handleSaveConflict() {
+  const noteId = detail.value?.id
+  if (!noteId) {
+    return
+  }
+  clearSaveTimer()
+  conflictLocal.value = {
+    title: title.value.trim(),
+    contentMd: pendingContent,
+  }
+  conflictCloud.value = null
+  conflictDialogOpen.value = true
+  try {
+    const cloud = await getNoteDetail(noteId)
+    if (detail.value?.id !== noteId) {
+      conflictDialogOpen.value = false
+      return
+    }
+    conflictCloudNote = cloud
+    conflictCloud.value = {
+      title: cloud.title,
+      contentMd: cloud.contentMd ?? '',
+      updatedAt: cloud.updatedAt,
+      version: cloud.version ?? null,
+    }
+  } catch {
+    conflictDialogOpen.value = false
+    ElMessage.error('无法获取云端最新内容，请稍后重试')
+  }
+}
+
+async function resolveConflict(action: 'overwrite' | 'discard' | 'copy') {
+  const noteId = detail.value?.id
+  const cloud = conflictCloudNote
+  if (!noteId || !cloud) {
+    conflictDialogOpen.value = false
+    return
+  }
+  if (action === 'overwrite') {
+    conflictBusy.value = true
+    try {
+      // CAS against the version fetched when the conflict was detected.
+      detail.value = { ...detail.value!, version: cloud.version ?? null }
+      conflictDialogOpen.value = false
+      conflictCloudNote = null
+      await save({ silentValidation: true })
+    } finally {
+      conflictBusy.value = false
+    }
+    return
+  }
+  if (action === 'copy') {
+    conflictBusy.value = true
+    try {
+      const local = conflictLocal.value
+      const newId = await createNote({
+        title: local?.title || '未命名笔记',
+        contentMd: local?.contentMd ?? '',
+        folderId: detail.value?.folderId ?? null,
+        parentId: detail.value?.parentId ?? null,
+        tagIds: (detail.value?.tags || []).map((tag) => tag.id),
+      })
+      ElMessage.success('已另存为新笔记')
+      conflictDialogOpen.value = false
+      conflictCloudNote = null
+      await workspace.loadNotes(true)
+      await workspace.openNote(newId)
+    } catch {
+      // Error toast is handled by the HTTP interceptor.
+    } finally {
+      conflictBusy.value = false
+    }
+    return
+  }
+  // 'discard': drop local changes and load the committed cloud version.
+  syncingState = true
+  detail.value = cloneNote(cloud)
+  title.value = cloud.title
+  pendingContent = cloud.contentMd ?? ''
+  if (editorReady && vditor) {
+    setEditorValue(pendingContent)
+  }
+  lastSavedFingerprint = buildFingerprint(cloud.title, pendingContent, cloud.tags || [])
+  saveStatus.value = 'saved'
+  clearDraft(noteId)
+  syncingState = false
+  conflictDialogOpen.value = false
+  conflictCloudNote = null
+  ElMessage.success('已加载云端最新版本')
+}
+
+function onConflictDialogClose() {
+  conflictDialogOpen.value = false
+  conflictCloudNote = null
 }
 
 async function flushPendingSave(showValidation = false) {
@@ -2489,6 +2621,15 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
       <p>从左侧选择页面，或新建一篇笔记。</p>
       <button type="button" class="lb-empty-state__action" @click="createFirstPage">新建页面</button>
     </div>
+
+    <NoteConflictDialog
+      :open="conflictDialogOpen"
+      :cloud="conflictCloud"
+      :local="conflictLocal"
+      :busy="conflictBusy"
+      @resolve="resolveConflict"
+      @close="onConflictDialogClose"
+    />
   </section>
 </template>
 

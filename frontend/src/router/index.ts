@@ -143,6 +143,11 @@ router.beforeEach(async (to) => {
     return { name: 'login' }
   }
 
+  if (to.name === 'login' && auth.isAuthenticated()) {
+    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : null
+    return redirect || { name: 'workspace' }
+  }
+
   if (to.meta.public) {
     return true
   }
@@ -196,11 +201,6 @@ router.beforeEach(async (to) => {
   setTokenScope('user')
   if (runtime.mode !== 'NORMAL' && runtime.mode !== 'ADMIN') {
     runtime.enterNormal()
-  }
-
-  if (to.name === 'login' && auth.isAuthenticated()) {
-    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : null
-    return redirect || { name: 'workspace' }
   }
 
   return true

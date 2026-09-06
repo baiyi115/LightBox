@@ -310,17 +310,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function renameNote(noteId: number, nextTitle: string) {
     const title = nextTitle.trim()
     if (!title) return
-    const source = activeNote.value?.id === noteId
-      ? activeNote.value
-      : await getNoteDetail(noteId)
+    // The version must come from the server's committed state, not the local copy:
+    // a stale expectedVersion would fail the CAS check, and a full PUT built from a
+    // stale snapshot would revert content changed by another tab or session.
+    const fresh = await getNoteDetail(noteId)
+    const editingLocally = activeNote.value?.id === noteId
     const saved = await updateNoteApi(noteId, {
       title,
-      contentMd: source.contentMd || '',
-      folderId: source.folderId ?? null,
-      parentId: source.parentId ?? null,
-      sortOrder: source.sortOrder ?? 0,
-      pinned: source.pinned ?? false,
-      tagIds: (source.tags || []).map((tag) => tag.id),
+      contentMd: (editingLocally ? activeNote.value?.contentMd : null) ?? fresh.contentMd ?? '',
+      folderId: (editingLocally ? activeNote.value?.folderId : fresh.folderId) ?? null,
+      parentId: (editingLocally ? activeNote.value?.parentId : fresh.parentId) ?? null,
+      sortOrder: (editingLocally ? activeNote.value?.sortOrder : fresh.sortOrder) ?? 0,
+      pinned: editingLocally ? activeNote.value?.pinned ?? false : fresh.pinned ?? false,
+      tagIds: ((editingLocally ? activeNote.value?.tags : fresh.tags) || []).map((tag) => tag.id),
+      expectedVersion: fresh.version ?? undefined,
     })
     touchNoteSummary(noteId, saved.title, saved.updatedAt, saved)
   }
