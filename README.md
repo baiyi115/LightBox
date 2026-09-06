@@ -63,3 +63,25 @@ docker compose up -d mysql redis minio
 # 前端
 cd frontend && npm ci && npm run dev
 ```
+
+## 测试
+
+```bash
+./mvnw test                     # 后端全量测试（单元 + Testcontainers 集成冒烟）
+cd frontend && npm run build    # 前端类型检查与构建
+```
+
+集成冒烟测试（`MySqlMigrationSmokeTest`）会启动真实 MySQL/Redis 容器，验证 Flyway 迁移链、ngram FULLTEXT 中文检索与乐观锁并发行为；本机没有 Docker 时自动跳过。
+
+## 已知限制与部署注意
+
+- 部署在反向代理（nginx 等）之后时，必须把代理地址配置到 `LIGHTBOX_TRUSTED_PROXIES`，否则客户端 IP 按代理地址计算，影响限流与登录防爆破。
+- 关键词搜索依赖 MySQL ngram FULLTEXT 索引，要求 MySQL 5.7.3+。
+- AI 服务 API Key 存储于数据库 `ai_config` 表（管理端展示时掩码）；如不接受明文落库，可通过环境变量配置。
+- 访问令牌（JWT）由前端保存在 localStorage，有效期 12 小时；改密后旧令牌自动失效。
+- 多实例水平扩展未完整验证（异步任务租约无心跳续租、Agent 恢复按单实例设计），请以单实例部署。
+- Swagger/OpenAPI 仅在非生产环境开放。
+
+## License
+
+尚未选择开源许可证；如需二次分发请先联系作者补充 LICENSE。
