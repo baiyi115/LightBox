@@ -38,3 +38,9 @@ build/
 /docs/loadtest-report.md
 /scripts/loadtest/
 .oran/
+
+# build artifacts that must never be tracked
+META-INF/
+frontend/vite.config.js
+frontend/vite.config.d.ts
+frontend/*.tsbuildinfo
