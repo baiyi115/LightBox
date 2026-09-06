@@ -208,21 +208,37 @@ public class NoteAiAnswerService {
             return List.of();
         }
         if (isolatedWorkspace) {
-            return recallReferencesByDbLike(userId, keyword, limit);
+            return recallReferencesFromDb(userId, keyword, limit);
         }
-        return recallReferencesByDbLike(userId, keyword, limit);
+        return recallReferencesFromDb(userId, keyword, limit);
     }
 
-    private List<AiSearchReference> recallReferencesByDbLike(Long userId, String keyword, int limit) {
-        try {
-            return noteMapper.searchByLike(userId, keyword, Math.min(limit, NoteKeywordSearcher.DB_LIKE_FALLBACK_MAX_PAGE_SIZE), 0)
-                .stream()
-                .map(note -> new AiSearchReference(note.getId(), note.getTitle(), TextUtils.summarize(note.getContentPlain(), 200)))
-                .toList();
-        } catch (Exception ex) {
-            log.warn("DB LIKE AI recall failed", ex);
-            return List.of();
+    /**
+     * FULLTEXT (ngram) recall first so each keyword no longer forces a full
+     * content_plain scan; LIKE with an escaped keyword remains the fallback for
+     * short keywords and environments without the FULLTEXT index.
+     */
+    private List<AiSearchReference> recallReferencesFromDb(Long userId, String keyword, int limit) {
+        int cappedLimit = Math.min(limit, NoteKeywordSearcher.DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+        List<com.natsu.lightbox.entity.NoteEntity> notes = null;
+        if (keyword.trim().length() >= NoteKeywordSearcher.MIN_FULLTEXT_KEYWORD_LENGTH) {
+            try {
+                notes = noteMapper.searchByFulltext(userId, keyword, cappedLimit, 0);
+            } catch (Exception ex) {
+                log.warn("DB FULLTEXT AI recall failed, falling back to LIKE", ex);
+            }
         }
+        if (notes == null) {
+            try {
+                notes = noteMapper.searchByLike(userId, NoteKeywordSearcher.escapeLike(keyword), cappedLimit, 0);
+            } catch (Exception ex) {
+                log.warn("DB LIKE AI recall failed", ex);
+                return List.of();
+            }
+        }
+        return notes.stream()
+            .map(note -> new AiSearchReference(note.getId(), note.getTitle(), TextUtils.summarize(note.getContentPlain(), 200)))
+            .toList();
     }
 
     private List<AiSearchReference> mergeReferences(List<AiSearchReference> directReferences,

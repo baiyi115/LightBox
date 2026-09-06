@@ -75,13 +75,13 @@ class NoteSearchServiceTest {
     }
 
     @Test
-    void searchShouldQueryDatabaseLikeAndReturnPage() {
+    void searchShouldQueryFulltextAndReturnPage() {
         NoteEntity note = new NoteEntity();
         note.setId(100L);
         note.setTitle("JWT");
         note.setContentPlain("JWT token flow");
-        when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of(note));
-        when(noteMapper.countByLike(1L, "jwt")).thenReturn(25L);
+        when(noteMapper.searchByFulltext(1L, "jwt", 10, 20)).thenReturn(List.of(note));
+        when(noteMapper.countByFulltext(1L, "jwt")).thenReturn(25L);
         NoteSearchRequest request = new NoteSearchRequest();
         request.setKeyword("jwt");
         request.setPageNum(3);
@@ -96,12 +96,47 @@ class NoteSearchServiceTest {
     }
 
     @Test
+    void searchShouldFallBackToLikeWhenFulltextIsUnavailable() {
+        NoteEntity note = new NoteEntity();
+        note.setId(100L);
+        note.setTitle("JWT");
+        note.setContentPlain("JWT token flow");
+        when(noteMapper.searchByFulltext(eq(1L), eq("jwt"), any(Integer.class), any(Integer.class)))
+            .thenThrow(new RuntimeException("FULLTEXT index missing"));
+        when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of(note));
+        when(noteMapper.countByLike(1L, "jwt")).thenReturn(1L);
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("jwt");
+        request.setPageNum(3);
+        request.setPageSize(10);
+
+        var response = noteSearchService.search(request);
+
+        assertThat(response.getTotal()).isEqualTo(1L);
+        assertThat(response.getRecords()).extracting(NoteSearchResponse::getNoteId).containsExactly(100L);
+    }
+
+    @Test
+    void searchShouldUseLikeDirectlyForShortKeywords() {
+        when(noteMapper.searchByLike(1L, "a", 10, 0)).thenReturn(List.of());
+        when(noteMapper.countByLike(1L, "a")).thenReturn(0L);
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("a");
+        request.setPageNum(1);
+        request.setPageSize(10);
+
+        noteSearchService.search(request);
+
+        verify(noteMapper, org.mockito.Mockito.never()).searchByFulltext(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
     void searchNotesShouldRecallReferencesByDatabaseLike() {
         NoteEntity note = new NoteEntity();
         note.setId(100L);
         note.setTitle("Roadmap");
         note.setContentPlain("Deployment plan");
-        when(noteMapper.searchByLike(1L, "roadmap", 5, 0)).thenReturn(List.of(note));
+        when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0)).thenReturn(List.of(note));
 
         List<AiSearchReference> references = noteSearchService.searchNotes("roadmap", 1L);
 
@@ -117,10 +152,10 @@ class NoteSearchServiceTest {
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(any())).thenReturn(null);
         when(aiSearchCacheService.getSearchCacheVersion(1L)).thenReturn("0");
-        when(noteMapper.searchByLike(1L, "How is JWT used?", 5, 0)).thenReturn(List.of(note));
+        when(noteMapper.searchByFulltext(1L, "How is JWT used?", 5, 0)).thenReturn(List.of(note));
         when(aiClient.expandSearchKeywords("How is JWT used?")).thenReturn(List.of("token"));
         when(aiClient.extractSearchTopics("How is JWT used?")).thenReturn(List.of());
-        when(noteMapper.searchByLike(1L, "token", 3, 0)).thenReturn(List.of());
+        when(noteMapper.searchByFulltext(1L, "token", 3, 0)).thenReturn(List.of());
         when(aiClient.answerQuestion(eq("How is JWT used?"), any()))
             .thenReturn("JWT authentication is described in [100].");
         AiSearchRequest request = new AiSearchRequest();
