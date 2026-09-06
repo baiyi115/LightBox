@@ -44,7 +44,11 @@ public class NoteShareService {
             share.setCreatedAt(now);
         }
         share.setEnabled(true);
-        share.setExpiresAt(request == null ? null : request.getExpiresAt());
+        LocalDateTime expiresAt = request == null ? null : request.getExpiresAt();
+        if (expiresAt != null && !expiresAt.isAfter(now)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Share expiry must be in the future");
+        }
+        share.setExpiresAt(expiresAt);
         share.setUpdatedAt(now);
         if (share.getId() == null) {
             noteShareMapper.insert(share);

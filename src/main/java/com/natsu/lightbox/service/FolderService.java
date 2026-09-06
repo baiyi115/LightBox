@@ -120,6 +120,7 @@ public class FolderService {
                 .select("id")
                 .eq("user_id", userId)
                 .eq("folder_id", folderId)
+                .isNull("deleted_at")
                 .last("LIMIT 1"))
             .isEmpty();
     }

@@ -37,7 +37,7 @@ public class SetupService {
         return countAdmins() == 0;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UserProfileResponse initializeAdmin(SetupAdminRequest request) {
         if (siteConfigMapper.lockById(SITE_CONFIG_ID) == null) {
             throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Site config not initialized");

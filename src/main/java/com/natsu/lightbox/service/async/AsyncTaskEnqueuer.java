@@ -48,7 +48,7 @@ public class AsyncTaskEnqueuer {
         this(asyncTaskMapper, aiPipelineService, demoAccessPolicy, properties, objectMapper, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void enqueueAiPipeline(NoteEntity note) {
         if (demoAccessPolicy.isIsolatedWorkspace() || note == null || note.getId() == null) {
             return;

@@ -94,7 +94,7 @@ public class AiConfigService {
             .build();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AdminAiConfigResponse updateConfig(Long adminUserId, AdminAiConfigUpdateRequest request) {
         aiConfigMapper.lockById(CONFIG_ID);
         AiConfigEntity entity = aiConfigMapper.selectById(CONFIG_ID);

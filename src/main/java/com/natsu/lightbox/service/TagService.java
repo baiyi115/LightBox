@@ -53,7 +53,13 @@ public class TagService {
         tagEntity.setUserId(userId);
         tagEntity.setName(request.getName().trim());
         tagEntity.setColor(request.getColor());
-        tagMapper.insert(tagEntity);
+        // uk_tag_user_name is the authoritative guard; a concurrent duplicate
+        // surfaces as a duplicate-key error and must read as a 409, not a 500.
+        try {
+            tagMapper.insert(tagEntity);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw new BusinessException(ResultCode.CONFLICT, "Tag name already exists");
+        }
         evictTagList(userId);
         return tagEntity.getId();
     }
@@ -65,7 +71,11 @@ public class TagService {
         checkTagNameUnique(userId, request.getName().trim(), tagId);
         tagEntity.setName(request.getName().trim());
         tagEntity.setColor(request.getColor());
-        tagMapper.updateById(tagEntity);
+        try {
+            tagMapper.updateById(tagEntity);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw new BusinessException(ResultCode.CONFLICT, "Tag name already exists");
+        }
         evictAllNoteCaches(userId);
         evictTagList(userId);
     }

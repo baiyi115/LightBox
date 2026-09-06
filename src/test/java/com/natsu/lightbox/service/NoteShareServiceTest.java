@@ -74,7 +74,7 @@ class NoteShareServiceTest {
         when(noteMapper.selectOne(any())).thenReturn(buildNote());
 
         UpdateNoteShareRequest request = new UpdateNoteShareRequest();
-        request.setExpiresAt(LocalDateTime.of(2026, 7, 8, 12, 0));
+        request.setExpiresAt(LocalDateTime.now().plusDays(7));
 
         var response = noteShareService.enableShare(100L, request);
 
