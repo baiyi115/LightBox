@@ -1,6 +1,7 @@
 package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.dto.LoginRequest;
 import com.natsu.lightbox.dto.RegisterRequest;
@@ -29,6 +30,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @RateLimit(permits = 5, windowSeconds = 3600, key = "auth-register")
     @OperationLog(module = "AUTH", operationType = "REGISTER", description = "User register")
     public ApiResponse<UserProfileResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResponse.success(authService.register(request));

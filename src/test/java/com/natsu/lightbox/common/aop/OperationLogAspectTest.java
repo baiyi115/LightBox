@@ -39,7 +39,8 @@ class OperationLogAspectTest {
 
     @Test
     void aroundShouldPersistOperationLog() throws Throwable {
-        OperationLogAspect aspect = new OperationLogAspect(operationLogMapper);
+        OperationLogAspect aspect = new OperationLogAspect(operationLogMapper,
+            new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
         OperationLog operationLog = DummyHandler.class.getMethod("handle").getAnnotation(OperationLog.class);
 
         MockHttpServletRequest request = new MockHttpServletRequest();

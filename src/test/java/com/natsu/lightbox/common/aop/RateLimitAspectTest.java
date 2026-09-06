@@ -1,8 +1,10 @@
 package com.natsu.lightbox.common.aop;
 
+import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.UserEntity;
+import com.natsu.lightbox.security.ClientIpProperties;
 import com.natsu.lightbox.security.LoginUser;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +50,7 @@ class RateLimitAspectTest {
 
     @BeforeEach
     void setUp() {
-        rateLimitAspect = new RateLimitAspect(redisTemplate);
+        rateLimitAspect = new RateLimitAspect(redisTemplate, new ClientIpResolver(new ClientIpProperties()));
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
@@ -110,12 +112,28 @@ class RateLimitAspectTest {
     }
 
     @Test
-    void shouldResolveSafeClientIpFromXForwardedFor() throws Throwable {
+    void shouldResolveRightmostUntrustedIpFromForwardedChain() throws Throwable {
         request.addHeader("X-Forwarded-For", "203.0.113.195, 198.51.100.1");
         when(rateLimit.key()).thenReturn("ip-check");
         when(rateLimit.windowSeconds()).thenReturn(10);
         when(rateLimit.permits()).thenReturn(5);
-        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:203.0.113.195")), any(), any(), any()))
+        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:198.51.100.1")), any(), any(), any()))
+            .thenReturn(List.of(1L, 4L, 0L));
+        when(joinPoint.proceed()).thenReturn("ok");
+
+        Object result = rateLimitAspect.around(joinPoint, rateLimit);
+
+        assertThat(result).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldIgnoreForwardedHeaderWhenRemoteAddrIsNotTrusted() throws Throwable {
+        request.addHeader("X-Forwarded-For", "1.2.3.4");
+        request.setRemoteAddr("192.168.1.100");
+        when(rateLimit.key()).thenReturn("ip-check");
+        when(rateLimit.windowSeconds()).thenReturn(10);
+        when(rateLimit.permits()).thenReturn(5);
+        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:192.168.1.100")), any(), any(), any()))
             .thenReturn(List.of(1L, 4L, 0L));
         when(joinPoint.proceed()).thenReturn("ok");
 

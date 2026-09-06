@@ -1,7 +1,7 @@
 package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
-import com.natsu.lightbox.common.ClientIpUtils;
+import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
@@ -23,13 +23,16 @@ public class PublicDemoController {
     private final DemoConfigService demoConfigService;
     private final DemoSessionService demoSessionService;
     private final DemoPreviewCodeService previewCodeService;
+    private final ClientIpResolver clientIpResolver;
 
     public PublicDemoController(DemoConfigService demoConfigService,
                                 DemoSessionService demoSessionService,
-                                DemoPreviewCodeService previewCodeService) {
+                                DemoPreviewCodeService previewCodeService,
+                                ClientIpResolver clientIpResolver) {
         this.demoConfigService = demoConfigService;
         this.demoSessionService = demoSessionService;
         this.previewCodeService = previewCodeService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @GetMapping("/status")
@@ -40,7 +43,7 @@ public class PublicDemoController {
     @RateLimit(permits = 5, windowSeconds = 600, key = "public-demo-session")
     @PostMapping("/sessions")
     public ApiResponse<DemoSessionResponse> createSession(HttpServletRequest request) {
-        return ApiResponse.success(demoSessionService.createPublicSession(ClientIpUtils.resolve(request)));
+        return ApiResponse.success(demoSessionService.createPublicSession(clientIpResolver.resolve(request)));
     }
 
     @RateLimit(permits = 10, windowSeconds = 600, key = "public-demo-preview")
@@ -48,6 +51,6 @@ public class PublicDemoController {
     public ApiResponse<DemoSessionResponse> exchangePreview(@RequestBody Map<String, String> body,
                                                             HttpServletRequest request) {
         String code = body == null ? null : body.get("code");
-        return ApiResponse.success(previewCodeService.exchange(code, ClientIpUtils.resolve(request)));
+        return ApiResponse.success(previewCodeService.exchange(code, clientIpResolver.resolve(request)));
     }
 }

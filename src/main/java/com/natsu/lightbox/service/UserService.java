@@ -7,6 +7,7 @@ import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.UserMapper;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.security.UserTokenRevocationRegistry;
 import com.natsu.lightbox.vo.UserProfileResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,14 @@ public class UserService {
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final UserTokenRevocationRegistry tokenRevocationRegistry;
 
-    public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder) {
+    public UserService(UserMapper userMapper,
+                       PasswordEncoder passwordEncoder,
+                       UserTokenRevocationRegistry tokenRevocationRegistry) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
+        this.tokenRevocationRegistry = tokenRevocationRegistry;
     }
 
     public UserProfileResponse getCurrentUser() {
@@ -43,6 +48,9 @@ public class UserService {
         }
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
+        // Tokens issued before this moment (e.g. a stolen one on another device)
+        // stop passing authentication even though their jti was never blacklisted.
+        tokenRevocationRegistry.revokeTokensIssuedBefore(loginUser.getUserId());
     }
 }
 

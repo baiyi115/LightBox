@@ -1,5 +1,6 @@
 package com.natsu.lightbox.common.aop;
 
+import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.security.SecurityUtils;
@@ -7,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Collections;
 import java.util.List;
-import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -28,14 +28,15 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class RateLimitAspect {
 
     private static final String KEY_PREFIX = "lightbox:ratelimit:";
-    private static final Pattern SAFE_IP_PATTERN = Pattern.compile("^[a-fA-F0-9:.]+$");
 
     private final StringRedisTemplate redisTemplate;
     private final DefaultRedisScript<List> rateLimitScript;
+    private final ClientIpResolver clientIpResolver;
 
     @SuppressWarnings("unchecked")
-    public RateLimitAspect(StringRedisTemplate redisTemplate) {
+    public RateLimitAspect(StringRedisTemplate redisTemplate, ClientIpResolver clientIpResolver) {
         this.redisTemplate = redisTemplate;
+        this.clientIpResolver = clientIpResolver;
         this.rateLimitScript = new DefaultRedisScript<>();
         this.rateLimitScript.setScriptSource(
             new ResourceScriptSource(new ClassPathResource("scripts/sliding_window_rate_limit.lua")));
@@ -92,30 +93,12 @@ public class RateLimitAspect {
         RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
         if (attrs instanceof ServletRequestAttributes servletAttrs) {
             HttpServletRequest request = servletAttrs.getRequest();
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                String firstIp = forwarded.split(",")[0].trim();
-                if (isValidIp(firstIp)) {
-                    return firstIp;
-                }
-            }
-            String realIp = request.getHeader("X-Real-IP");
-            if (realIp != null && !realIp.isBlank()) {
-                String trimmed = realIp.trim();
-                if (isValidIp(trimmed)) {
-                    return trimmed;
-                }
-            }
-            String remoteAddr = request.getRemoteAddr();
-            if (remoteAddr != null && !remoteAddr.isBlank() && isValidIp(remoteAddr)) {
-                return remoteAddr;
+            String resolved = clientIpResolver.resolve(request);
+            if (resolved != null && !resolved.isBlank()) {
+                return resolved;
             }
         }
         return "unknown";
-    }
-
-    private boolean isValidIp(String ip) {
-        return ip != null && !ip.isBlank() && ip.length() <= 45 && SAFE_IP_PATTERN.matcher(ip).matches();
     }
 
     private void setRetryAfterHeader(long retryAfter) {

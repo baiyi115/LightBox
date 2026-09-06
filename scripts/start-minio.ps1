@@ -5,9 +5,13 @@ $data = "D:\minio-data"
 if (-not (Test-Path $bin)) { throw "MinIO binary not found: $bin" }
 if (-not (Test-Path $data)) { throw "MinIO data dir not found: $data" }
 
-# Prefer explicit env, then IDE-local defaults used by LightBox run config.
-$user = if ($env:MINIO_ACCESS_KEY) { $env:MINIO_ACCESS_KEY } elseif ($env:MINIO_ROOT_USER) { $env:MINIO_ROOT_USER } else { "241105241105" }
-$pass = if ($env:MINIO_SECRET_KEY) { $env:MINIO_SECRET_KEY } elseif ($env:MINIO_ROOT_PASSWORD) { $env:MINIO_ROOT_PASSWORD } else { "241105241105" }
+# Credentials must come from the environment; a default would leak a weak
+# password into every developer machine and invites reuse in production.
+$user = if ($env:MINIO_ACCESS_KEY) { $env:MINIO_ACCESS_KEY } elseif ($env:MINIO_ROOT_USER) { $env:MINIO_ROOT_USER } else { $null }
+$pass = if ($env:MINIO_SECRET_KEY) { $env:MINIO_SECRET_KEY } elseif ($env:MINIO_ROOT_PASSWORD) { $env:MINIO_ROOT_PASSWORD } else { $null }
+if (-not $user -or -not $pass) {
+  throw "MinIO credentials missing: set MINIO_ACCESS_KEY/MINIO_SECRET_KEY (or MINIO_ROOT_USER/MINIO_ROOT_PASSWORD) before starting MinIO."
+}
 
 try {
   $resp = Invoke-WebRequest -Uri "http://127.0.0.1:9000/minio/health/live" -UseBasicParsing -TimeoutSec 1

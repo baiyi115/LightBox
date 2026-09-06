@@ -55,14 +55,13 @@ public class AuthService {
         }
         boolean usernameExists = userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
             .eq(UserEntity::getUsername, request.getUsername())) > 0;
-        if (usernameExists) {
-            throw new BusinessException(ResultCode.CONFLICT, "Username already exists");
-        }
 
         boolean emailExists = userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
             .eq(UserEntity::getEmail, request.getEmail())) > 0;
-        if (emailExists) {
-            throw new BusinessException(ResultCode.CONFLICT, "Email already exists");
+        // One unified message for both cases so responses cannot be used to probe
+        // which usernames or emails are already registered.
+        if (usernameExists || emailExists) {
+            throw new BusinessException(ResultCode.CONFLICT, "Username or email is already registered");
         }
 
         UserEntity userEntity = new UserEntity();

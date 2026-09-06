@@ -18,6 +18,13 @@ spring:
     url: jdbc:mysql://127.0.0.1:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: lightbox
     password: ${MYSQL_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 5000
+      # Must stay below MySQL's wait_timeout so the server never kills idle connections.
+      max-lifetime: 1500000
+      leak-detection-threshold: 60000
   data:
     redis:
       host: 127.0.0.1
@@ -80,11 +87,17 @@ lightbox:
       capacity: 5
       refill-per-second: 2.0
       acquire-timeout: 10s
+    retention:
+      agent-event-days: 30
   security:
     login-rate-limit:
       enabled: true
       max-failures: 5
       lock-ttl: 10m
+    # Only requests arriving from these IPs/CIDRs may set X-Forwarded-For / X-Real-IP.
+    # Extend this list when deploying behind a reverse proxy (e.g. nginx, traefik).
+    client-ip:
+      trusted-proxies: 127.0.0.1, ::1
     jwt:
       secret: ${JWT_SECRET}
       access-token-ttl: PT12H

@@ -54,12 +54,14 @@ public class JwtTokenProvider {
         Claims claims = parseClaims(token);
         Number actorId = claims.get("actor_uid", Number.class);
         Date expiration = claims.getExpiration();
+        Date issuedAt = claims.getIssuedAt();
         return new TokenContext(
             claims.getId(),
             claims.getSubject(),
             AuthTokenType.from(claims.get("token_type", String.class)),
             actorId == null ? null : actorId.longValue(),
             claims.get("demo_session_id", String.class),
+            issuedAt == null ? null : issuedAt.toInstant(),
             expiration == null ? null : expiration.toInstant());
     }
 
@@ -93,6 +95,7 @@ public class JwtTokenProvider {
         AuthTokenType tokenType,
         Long actorUserId,
         String demoSessionId,
+        Instant issuedAt,
         Instant expiresAt
     ) {}
 }

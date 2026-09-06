@@ -1,5 +1,6 @@
 package com.natsu.lightbox.security;
 
+import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,13 +20,23 @@ public class LoginAttemptLimiter {
 
     private static final String KEY_PREFIX = "lightbox:security:login-fail:";
     private static final String UNKNOWN_IP = "unknown";
+    private static final org.springframework.data.redis.core.script.DefaultRedisScript<Long> INCREMENT_WITH_TTL =
+        new org.springframework.data.redis.core.script.DefaultRedisScript<>(
+            "local v = redis.call('INCR', KEYS[1]) "
+                + "if v == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end "
+                + "return v",
+            Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
     private final LoginRateLimitProperties properties;
+    private final ClientIpResolver clientIpResolver;
 
-    public LoginAttemptLimiter(StringRedisTemplate stringRedisTemplate, LoginRateLimitProperties properties) {
+    public LoginAttemptLimiter(StringRedisTemplate stringRedisTemplate,
+                               LoginRateLimitProperties properties,
+                               ClientIpResolver clientIpResolver) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.properties = properties;
+        this.clientIpResolver = clientIpResolver;
     }
 
     public void checkAllowed(String username) {
@@ -50,10 +61,13 @@ public class LoginAttemptLimiter {
             return;
         }
         try {
-            String key = buildKey(username);
-            Long attempts = stringRedisTemplate.opsForValue().increment(key);
-            if (attempts != null && attempts == 1L) {
-                stringRedisTemplate.expire(key, properties.getLockTtl());
+            // Atomic INCR + conditional PEXPIRE: separate increment/expire calls could
+            // leave a key without TTL (permanent lock) if the process died in between.
+            Long attempts = stringRedisTemplate.execute(INCREMENT_WITH_TTL,
+                java.util.List.of(buildKey(username)),
+                String.valueOf(properties.getLockTtl().toMillis()));
+            if (attempts != null) {
+                log.debug("Login failure recorded, attempts={}", attempts);
             }
         } catch (Exception ex) {
             log.warn("Failed to record login failure, username={}", username, ex);
@@ -82,15 +96,7 @@ public class LoginAttemptLimiter {
         if (!(requestAttributes instanceof ServletRequestAttributes servletRequestAttributes)) {
             return UNKNOWN_IP;
         }
-        HttpServletRequest request = servletRequestAttributes.getRequest();
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(forwardedFor)) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (StringUtils.hasText(realIp)) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr();
+        String resolved = clientIpResolver.resolve(servletRequestAttributes.getRequest());
+        return StringUtils.hasText(resolved) ? resolved : UNKNOWN_IP;
     }
 }

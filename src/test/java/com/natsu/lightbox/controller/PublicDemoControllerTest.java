@@ -49,12 +49,26 @@ class PublicDemoControllerTest {
             1L, 5, Map.of("NOTE_EDIT", true));
         when(demoSessionService.createPublicSession("203.0.113.8")).thenReturn(response);
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader("X-Forwarded-For", "203.0.113.8, 10.0.0.1");
+        request.addHeader("X-Forwarded-For", "203.0.113.8");
+
+        assertThat(controller().createSession(request).getData()).isSameAs(response);
+    }
+
+    @Test
+    void createSessionShouldIgnoreForwardedHeaderFromUntrustedRemoteAddr() {
+        DemoSessionResponse response = new DemoSessionResponse(
+            "session", "token", "Bearer", LocalDateTime.now().plusHours(1),
+            1L, 5, Map.of("NOTE_EDIT", true));
+        when(demoSessionService.createPublicSession("198.51.100.7")).thenReturn(response);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("198.51.100.7");
+        request.addHeader("X-Forwarded-For", "1.2.3.4");
 
         assertThat(controller().createSession(request).getData()).isSameAs(response);
     }
 
     private PublicDemoController controller() {
-        return new PublicDemoController(demoConfigService, demoSessionService, previewCodeService);
+        return new PublicDemoController(demoConfigService, demoSessionService, previewCodeService,
+            new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
     }
 }

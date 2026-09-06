@@ -1,9 +1,9 @@
 package com.natsu.lightbox.common.aop;
 
+import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.entity.OperationLogEntity;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.security.SecurityUtils;
-import com.natsu.lightbox.common.ClientIpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +21,11 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class OperationLogAspect {
 
     private final OperationLogMapper operationLogMapper;
+    private final ClientIpResolver clientIpResolver;
 
-    public OperationLogAspect(OperationLogMapper operationLogMapper) {
+    public OperationLogAspect(OperationLogMapper operationLogMapper, ClientIpResolver clientIpResolver) {
         this.operationLogMapper = operationLogMapper;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @Around("@annotation(operationLog)")
@@ -61,7 +63,7 @@ public class OperationLogAspect {
             if (request != null) {
                 entity.setRequestUri(request.getRequestURI());
                 entity.setRequestMethod(request.getMethod());
-                entity.setIp(ClientIpUtils.resolve(request));
+                entity.setIp(clientIpResolver.resolve(request));
             }
             operationLogMapper.insert(entity);
         } catch (Exception ex) {
