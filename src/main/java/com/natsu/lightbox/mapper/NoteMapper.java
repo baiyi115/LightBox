@@ -30,5 +30,31 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
             "OR content_plain LIKE CONCAT('%', #{keyword}, '%'))")
     long countByLike(@Param("userId") Long userId,
                      @Param("keyword") String keyword);
+
+    @Select("SELECT * FROM note " +
+            "WHERE user_id = #{userId} " +
+            "AND deleted_at IS NULL " +
+            "AND MATCH(title, content_plain) AGAINST (#{keyword}) " +
+            "ORDER BY MATCH(title, content_plain) AGAINST (#{keyword}) DESC, updated_at DESC " +
+            "LIMIT #{limit} OFFSET #{offset}")
+    List<NoteEntity> searchByFulltext(@Param("userId") Long userId,
+                                      @Param("keyword") String keyword,
+                                      @Param("limit") int limit,
+                                      @Param("offset") int offset);
+
+    @Select("SELECT COUNT(*) FROM note " +
+            "WHERE user_id = #{userId} " +
+            "AND deleted_at IS NULL " +
+            "AND MATCH(title, content_plain) AGAINST (#{keyword})")
+    long countByFulltext(@Param("userId") Long userId,
+                         @Param("keyword") String keyword);
+
+    @Select("SELECT (SELECT COUNT(*) FROM note " +
+            "WHERE user_id = #{userId} AND id != #{noteId} AND content_md LIKE CONCAT('%', #{objectKey}, '%')) " +
+            "+ (SELECT COUNT(*) FROM note_revision " +
+            "WHERE user_id = #{userId} AND note_id != #{noteId} AND content_md LIKE CONCAT('%', #{objectKey}, '%'))")
+    long countOtherImageReferences(@Param("userId") Long userId,
+                                   @Param("noteId") Long noteId,
+                                   @Param("objectKey") String objectKey);
 }
 

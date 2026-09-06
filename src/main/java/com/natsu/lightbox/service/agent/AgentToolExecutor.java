@@ -166,7 +166,10 @@ public class AgentToolExecutor {
     }
 
     public Long approveUpdateNote(AgentPendingAction action) {
-        NoteDetailResponse current = noteService.getNoteDetail(action.getNoteId());
+        // Read the committed state, not the 30-min cached detail: metadata captured
+        // when the action was proposed may be stale, and the update needs the live
+        // version for the optimistic-lock check.
+        NoteDetailResponse current = noteService.getFreshNoteDetail(action.getNoteId());
         UpdateNoteRequest req = new UpdateNoteRequest();
         req.setTitle(StringUtils.hasText(action.getTitle()) ? action.getTitle() : current.getTitle());
         req.setContentMd(action.getContentMd() != null ? action.getContentMd() : current.getContentMd());
@@ -176,6 +179,7 @@ public class AgentToolExecutor {
         req.setPinned(current.getPinned());
         req.setTagIds(current.getTags() == null ? List.of()
             : current.getTags().stream().map(TagResponse::getId).toList());
+        req.setExpectedVersion(current.getVersion());
         noteService.updateNote(action.getNoteId(), req);
         return action.getNoteId();
     }

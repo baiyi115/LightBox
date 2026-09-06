@@ -233,6 +233,46 @@ public class ImageService {
         objects.clear();
     }
 
+    /**
+     * Deletes explicit object keys (best effort) — used for orphan-image GC after
+     * a note is permanently purged. Never throws: storage cleanup must not fail
+     * the surrounding business flow.
+     */
+    public void deleteObjects(java.util.Collection<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+        try {
+            List<DeleteObject> batch = new ArrayList<>(objectKeys.size());
+            for (String key : objectKeys) {
+                if (StringUtils.hasText(key)) {
+                    batch.add(new DeleteObject(key));
+                }
+            }
+            removeObjects(batch);
+        } catch (Exception ex) {
+            log.warn("Failed to delete {} orphan image objects", objectKeys.size(), ex);
+        }
+    }
+
+    /**
+     * Extracts note-image object keys embedded in markdown (upload URLs point at
+     * the public file endpoint and always carry the {@code note-images/} prefix).
+     */
+    public java.util.LinkedHashSet<String> extractImageObjectKeys(String markdown) {
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        if (!StringUtils.hasText(markdown)) {
+            return keys;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+            .compile(imagePrefix() + "/[A-Za-z0-9._/\\-]+")
+            .matcher(markdown);
+        while (matcher.find()) {
+            keys.add(matcher.group());
+        }
+        return keys;
+    }
+
     private void validateFile(MultipartFile file, String contentType) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Image file cannot be empty");

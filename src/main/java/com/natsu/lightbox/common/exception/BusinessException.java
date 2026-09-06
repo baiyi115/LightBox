@@ -7,14 +7,19 @@ import lombok.Getter;
 public class BusinessException extends RuntimeException {
 
     private final int code;
+    private final transient Object data;
 
     public BusinessException(ResultCode resultCode) {
-        super(resultCode.getMessage());
-        this.code = resultCode.getCode();
+        this(resultCode, resultCode.getMessage(), null);
     }
 
     public BusinessException(ResultCode resultCode, String message) {
+        this(resultCode, message, null);
+    }
+
+    public BusinessException(ResultCode resultCode, String message, Object data) {
         super(message);
         this.code = resultCode.getCode();
+        this.data = data;
     }
 }

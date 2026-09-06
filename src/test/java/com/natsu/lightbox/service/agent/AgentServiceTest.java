@@ -402,7 +402,7 @@ class AgentServiceTest {
             .build();
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Original title")
             .contentMd("old body")
@@ -410,6 +410,7 @@ class AgentServiceTest {
             .parentId(3L)
             .sortOrder(4)
             .pinned(true)
+            .version(7L)
             .tags(List.of(TagResponse.builder().id(11L).name("Java").build()))
             .build());
 
@@ -427,6 +428,7 @@ class AgentServiceTest {
         assertThat(request.getSortOrder()).isEqualTo(4);
         assertThat(request.getPinned()).isTrue();
         assertThat(request.getTagIds()).containsExactly(11L);
+        assertThat(request.getExpectedVersion()).isEqualTo(7L);
     }
 
     @Test
@@ -441,7 +443,7 @@ class AgentServiceTest {
             .build();
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Original title")
             .contentMd("old body")

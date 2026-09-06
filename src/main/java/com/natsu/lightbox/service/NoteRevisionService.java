@@ -37,6 +37,26 @@ public class NoteRevisionService {
         this.mutationSideEffects = mutationSideEffects;
     }
 
+    /**
+     * Captures the fields a revision snapshot needs from the pre-update entity.
+     * Callers mutate the original entity in place for the CAS update, so the
+     * snapshot must be taken from a copy made before mutation.
+     */
+    public static NoteEntity copyPreUpdateState(NoteEntity source) {
+        NoteEntity copy = new NoteEntity();
+        copy.setId(source.getId());
+        copy.setUserId(source.getUserId());
+        copy.setTitle(source.getTitle());
+        copy.setContentMd(source.getContentMd());
+        copy.setContentPlain(source.getContentPlain());
+        copy.setFolderId(source.getFolderId());
+        copy.setParentId(source.getParentId());
+        copy.setSortOrder(source.getSortOrder());
+        copy.setPinned(source.getPinned());
+        copy.setUpdatedAt(source.getUpdatedAt());
+        return copy;
+    }
+
     public void saveSnapshot(NoteEntity noteEntity) {
         if (noteEntity == null || noteEntity.getId() == null || noteEntity.getUserId() == null) {
             return;
@@ -125,7 +145,7 @@ public class NoteRevisionService {
         NoteEntity noteEntity = getNoteByUser(noteId, userId);
         NoteRevisionEntity revisionEntity = getRevisionByUser(noteId, revisionId, userId);
 
-        saveSnapshot(noteEntity);
+        NoteEntity preRestoreState = copyPreUpdateState(noteEntity);
 
         noteEntity.setTitle(revisionEntity.getTitle());
         noteEntity.setContentMd(revisionEntity.getContentMd());
@@ -135,7 +155,10 @@ public class NoteRevisionService {
         noteEntity.setSortOrder(revisionEntity.getSortOrder());
         noteEntity.setPinned(revisionEntity.getPinned());
         noteEntity.setUpdatedAt(LocalDateTime.now());
-        noteMapper.updateById(noteEntity);
+        if (noteMapper.updateById(noteEntity) == 0) {
+            throw new BusinessException(ResultCode.CONFLICT, "Note has been modified concurrently, please reload and retry");
+        }
+        saveSnapshot(preRestoreState);
 
         mutationSideEffects.afterContentChange(noteEntity);
     }
@@ -143,6 +166,15 @@ public class NoteRevisionService {
     public void deleteByNoteId(Long noteId) {
         noteRevisionMapper.delete(new LambdaQueryWrapper<NoteRevisionEntity>()
             .eq(NoteRevisionEntity::getNoteId, noteId));
+    }
+
+    public List<String> findRevisionContents(Long noteId) {
+        return noteRevisionMapper.selectList(new LambdaQueryWrapper<NoteRevisionEntity>()
+                .eq(NoteRevisionEntity::getNoteId, noteId))
+            .stream()
+            .map(NoteRevisionEntity::getContentMd)
+            .filter(java.util.Objects::nonNull)
+            .toList();
     }
 
     private int nextVersionNo(NoteRevisionEntity latestRevision) {

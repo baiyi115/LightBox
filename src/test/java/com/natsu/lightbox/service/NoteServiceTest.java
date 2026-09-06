@@ -25,6 +25,7 @@ import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -62,6 +63,10 @@ class NoteServiceTest {
     private DemoAccessPolicy demoAccessPolicy;
     @Mock
     private AiSearchCacheService aiSearchCacheService;
+    @Mock
+    private NoteConflictSnapshotReader conflictSnapshotReader;
+    @Mock
+    private ImageService imageService;
     private NoteService noteService;
 
     @BeforeEach
@@ -70,11 +75,13 @@ class NoteServiceTest {
             asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService);
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService,
-            noteRevisionService, noteShareService, cacheService, mutationSideEffects);
+            noteRevisionService, noteShareService, cacheService, mutationSideEffects,
+            conflictSnapshotReader, imageService);
         lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
             Supplier<?> loader = invocation.getArgument(2);
             return loader.get();
         });
+        lenient().when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -214,6 +221,100 @@ class NoteServiceTest {
     }
 
     @Test
+    void updateNoteShouldThrowConflictWhenExpectedVersionDoesNotMatch() {
+        NoteEntity noteEntity = buildExistingNote();
+        noteEntity.setVersion(2L);
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+        when(conflictSnapshotReader.read(eq(100L), eq(1L)))
+            .thenReturn(NoteConflictResponse.builder().version(5L).updatedAt(LocalDateTime.now()).build());
+
+        UpdateNoteRequest request = new UpdateNoteRequest();
+        request.setTitle("Conflicting update");
+        request.setContentMd("# new content");
+        request.setExpectedVersion(1L);
+
+        var conflict = org.junit.jupiter.api.Assertions.assertThrows(
+            com.natsu.lightbox.common.exception.BusinessException.class,
+            () -> noteService.updateNote(100L, request)
+        );
+        assertThat(conflict.getData()).isInstanceOf(NoteConflictResponse.class);
+        assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(5L);
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateNoteShouldThrowConflictWhenUpdateRowsIsZero() {
+        NoteEntity noteEntity = buildExistingNote();
+        noteEntity.setVersion(1L);
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
+        when(conflictSnapshotReader.read(eq(100L), eq(1L)))
+            .thenReturn(NoteConflictResponse.builder().version(4L).updatedAt(LocalDateTime.now()).build());
+
+        UpdateNoteRequest request = new UpdateNoteRequest();
+        request.setTitle("Concurrent update title");
+        request.setContentMd("# new content");
+
+        var conflict = org.junit.jupiter.api.Assertions.assertThrows(
+            com.natsu.lightbox.common.exception.BusinessException.class,
+            () -> noteService.updateNote(100L, request)
+        );
+        assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(4L);
+        // Snapshot must only be written after the CAS succeeds, otherwise racing
+        // transactions collide on the revision unique key before the 409 surfaces.
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateNoteShouldSnapshotPreUpdateStateAfterCasSucceeds() {
+        NoteEntity noteEntity = buildExistingNote();
+        noteEntity.setVersion(1L);
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+
+        UpdateNoteRequest request = new UpdateNoteRequest();
+        request.setTitle("Updated title");
+        request.setContentMd("# new content");
+
+        noteService.updateNote(100L, request);
+
+        ArgumentCaptor<NoteEntity> snapshotCaptor = ArgumentCaptor.forClass(NoteEntity.class);
+        verify(noteRevisionService).saveSnapshotIfChanged(
+            snapshotCaptor.capture(), eq("Updated title"), eq("# new content"), any(), any(), any(), any(), any());
+        assertThat(snapshotCaptor.getValue().getTitle()).isEqualTo("Spring Boot Search");
+        assertThat(snapshotCaptor.getValue().getContentMd()).isEqualTo("# ES\ncontent");
+    }
+
+    @Test
+    void deleteNoteShouldThrowConflictWhenConcurrentlyModified() {
+        NoteEntity noteEntity = buildExistingNote();
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
+        when(conflictSnapshotReader.read(eq(100L), eq(1L)))
+            .thenReturn(NoteConflictResponse.builder().version(4L).build());
+
+        var conflict = org.junit.jupiter.api.Assertions.assertThrows(
+            com.natsu.lightbox.common.exception.BusinessException.class,
+            () -> noteService.deleteNote(100L)
+        );
+        assertThat(conflict.getData()).isInstanceOf(NoteConflictResponse.class);
+        verify(noteShareService, never()).disableShare(any(), any());
+    }
+
+    @Test
+    void pinNoteShouldThrowConflictWhenConcurrentlyModified() {
+        NoteEntity noteEntity = buildExistingNote();
+        noteEntity.setPinned(false);
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+            com.natsu.lightbox.common.exception.BusinessException.class,
+            () -> noteService.pinNote(100L, true)
+        );
+        verify(noteMapper).updateById(any(NoteEntity.class));
+    }
+
+    @Test
     void listNotesShouldFilterByTagWithoutPrefetchingNoteIds() {
         Page<NoteEntity> page = new Page<>(1, 20);
         page.setRecords(List.of());
@@ -297,12 +398,35 @@ class NoteServiceTest {
     @Test
     void purgeNoteShouldDeleteDataPermanently() {
         when(noteMapper.selectOne(any())).thenReturn(buildExistingNote());
+        when(noteRevisionService.findRevisionContents(100L)).thenReturn(List.of());
+        when(imageService.extractImageObjectKeys(any())).thenReturn(new java.util.LinkedHashSet<>());
 
         noteService.purgeNote(100L);
 
         verify(noteShareService).disableShare(100L, 1L);
         verify(noteTagMapper).delete(any());
         verify(noteRevisionService).deleteByNoteId(100L);
+        verify(noteMapper).deleteById(100L);
+    }
+
+    @Test
+    void purgeNoteShouldCleanOrphanImagesAndKeepSharedOnes() {
+        when(noteMapper.selectOne(any())).thenReturn(buildExistingNote());
+        when(noteRevisionService.findRevisionContents(100L)).thenReturn(List.of());
+        when(imageService.extractImageObjectKeys(any()))
+            .thenReturn(new java.util.LinkedHashSet<>(List.of(
+                "note-images/1/a.png", "note-images/1/b.png")));
+        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/a.png")).thenReturn(2L);
+        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/b.png")).thenReturn(0L);
+
+        noteService.purgeNote(100L);
+
+        // No active transaction in the test, so the after-commit task runs inline.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<String>> cleanupCaptor =
+            ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(imageService).deleteObjects(cleanupCaptor.capture());
+        assertThat(cleanupCaptor.getValue()).containsExactly("note-images/1/b.png");
         verify(noteMapper).deleteById(100L);
     }
 

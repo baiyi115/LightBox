@@ -37,6 +37,10 @@ public class NoteEntity {
     @TableField("is_pinned")
     private Boolean pinned;
 
+    @com.baomidou.mybatisplus.annotation.Version
+    @TableField("version")
+    private Long version;
+
     private String summary;
 
     @TableField("created_at")

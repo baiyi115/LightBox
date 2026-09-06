@@ -58,6 +58,18 @@ public class NoteMutationSideEffects {
         scheduleNoteCachesEvict(userId, noteId);
     }
 
+    /**
+     * Deletes the given MinIO objects after the purge transaction commits, so a
+     * rollback never removes images a still-committed note still references.
+     */
+    public void scheduleOrphanImageCleanup(java.util.Collection<String> objectKeys, ImageService imageService) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+        afterCommitExecutor.execute("purge-orphan-images",
+            () -> imageService.deleteObjects(objectKeys));
+    }
+
     public void afterTagChange(Long noteId, Long userId) {
         scheduleNoteCachesEvict(userId, noteId);
     }

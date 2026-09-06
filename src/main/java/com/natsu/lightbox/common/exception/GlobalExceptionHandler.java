@@ -2,6 +2,7 @@ package com.natsu.lightbox.common.exception;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.ResultCode;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -14,6 +15,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -21,8 +23,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
-        return response(ex.getCode(), ex.getMessage());
+    public ResponseEntity<ApiResponse<Object>> handleBusinessException(BusinessException ex) {
+        return response(ex.getCode(), ex.getMessage(), ex.getData());
     }
 
     @ExceptionHandler(BindException.class)
@@ -37,7 +39,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraintViolationException(ConstraintViolationException ex) {
-        return response(ResultCode.BAD_REQUEST, ex.getMessage());
+        // Violation messages from our own annotations are user-facing; the raw
+        // ex.getMessage() would also expose method names and parameter paths.
+        String message = ex.getConstraintViolations().stream()
+            .map(ConstraintViolation::getMessage)
+            .collect(Collectors.joining("; "));
+        return response(ResultCode.BAD_REQUEST,
+            message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException ex) {
+        return response(413, "Uploaded file is too large");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -68,10 +81,14 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ApiResponse<Void>> response(int code, String message) {
+        return response(code, message, null);
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> response(int code, String message, T data) {
         HttpStatus status = HttpStatus.resolve(code);
         if (status == null) {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
         }
-        return ResponseEntity.status(status).body(new ApiResponse<>(code, message, null));
+        return ResponseEntity.status(status).body(new ApiResponse<>(code, message, data));
     }
 }

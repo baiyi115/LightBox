@@ -138,6 +138,7 @@ class NoteRevisionServiceTest {
         revisionEntity.setPinned(false);
         revisionEntity.setCreatedAt(LocalDateTime.now().minusMinutes(5));
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
         when(noteRevisionMapper.selectList(any()))
             .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
             .thenReturn(List.of(
@@ -183,6 +184,7 @@ class NoteRevisionServiceTest {
         revisionEntity.setPinned(false);
         revisionEntity.setCreatedAt(LocalDateTime.now().minusMinutes(5));
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
         when(noteRevisionMapper.selectList(any()))
             .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
             .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))));
@@ -193,6 +195,33 @@ class NoteRevisionServiceTest {
         verify(noteMapper).updateById(noteCaptor.capture());
         assertThat(noteCaptor.getValue().getParentId()).isNull();
         assertThat(noteCaptor.getValue().getSortOrder()).isEqualTo(3);
+    }
+
+    @Test
+    void restoreRevisionShouldThrowConflictWhenCasUpdateMatchesNoRows() {
+        NoteEntity currentNote = buildCurrentNote();
+        when(noteMapper.selectOne(any())).thenReturn(currentNote);
+
+        NoteRevisionEntity revisionEntity = new NoteRevisionEntity();
+        revisionEntity.setId(21L);
+        revisionEntity.setNoteId(100L);
+        revisionEntity.setUserId(1L);
+        revisionEntity.setVersionNo(2);
+        revisionEntity.setTitle("Restored title");
+        revisionEntity.setContentMd("# Restored");
+        revisionEntity.setContentPlain("Restored plain text");
+        revisionEntity.setFolderId(8L);
+        revisionEntity.setPinned(false);
+        revisionEntity.setCreatedAt(LocalDateTime.now().minusMinutes(5));
+        when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
+        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+            com.natsu.lightbox.common.exception.BusinessException.class,
+            () -> noteRevisionService.restoreRevision(100L, 21L)
+        );
+        // The pre-restore snapshot must not be written when the restore loses the race.
+        verify(noteRevisionMapper, never()).insert(any(NoteRevisionEntity.class));
     }
 
     @Test

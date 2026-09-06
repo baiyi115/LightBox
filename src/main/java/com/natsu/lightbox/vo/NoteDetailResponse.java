@@ -21,6 +21,7 @@ public class NoteDetailResponse {
     private Long parentId;
     private Integer sortOrder;
     private Boolean pinned;
+    private Long version;
     private List<TagResponse> tags;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

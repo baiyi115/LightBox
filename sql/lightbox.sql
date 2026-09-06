@@ -1,4 +1,8 @@
-﻿CREATE DATABASE IF NOT EXISTS `lightbox`
+﻿-- V1 baseline snapshot: Flyway is configured with baseline-on-migrate and
+-- baseline-version 1, so this file must stay at the PRE-V2 schema exactly.
+-- Never add post-V1 schema changes here (they would collide with migrations
+-- V2..V7 on a fresh install) - create a new Flyway migration instead.
+CREATE DATABASE IF NOT EXISTS `lightbox`
   DEFAULT CHARACTER SET utf8mb4
   DEFAULT COLLATE utf8mb4_unicode_ci;
 
@@ -142,13 +146,11 @@ CREATE TABLE IF NOT EXISTS `agent_conversation` (
   `user_id` BIGINT NOT NULL,
   `title` VARCHAR(120) NOT NULL,
   `status` VARCHAR(32) NOT NULL DEFAULT 'active',
-  `active_run_id` BIGINT DEFAULT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `archived_at` DATETIME DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_agent_conversation_user_updated` (`user_id`, `updated_at`, `id`),
-  KEY `idx_agent_conversation_active_run` (`active_run_id`),
   CONSTRAINT `fk_agent_conversation_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -167,91 +169,8 @@ CREATE TABLE IF NOT EXISTS `agent_message` (
   CONSTRAINT `fk_agent_message_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `agent_conversation` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `async_task` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `task_type` VARCHAR(48) NOT NULL,
-  `aggregate_type` VARCHAR(48) NOT NULL,
-  `aggregate_id` BIGINT NOT NULL,
-  `user_id` BIGINT NOT NULL,
-  `payload_json` JSON NOT NULL,
-  `status` VARCHAR(16) NOT NULL DEFAULT 'PENDING',
-  `fingerprint` VARCHAR(64) DEFAULT NULL,
-  `attempts` INT NOT NULL DEFAULT 0,
-  `max_attempts` INT NOT NULL DEFAULT 5,
-  `next_run_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `last_error` VARCHAR(1024) DEFAULT NULL,
-  `lease_token` VARCHAR(64) DEFAULT NULL,
-  `leased_until` DATETIME(3) DEFAULT NULL,
-  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_async_task_status_next` (`status`, `next_run_at`, `id`),
-  KEY `idx_async_task_aggregate` (`aggregate_type`, `aggregate_id`, `status`),
-  KEY `idx_async_task_user_status` (`user_id`, `status`, `id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `agent_run` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `conversation_id` BIGINT NOT NULL,
-  `user_id` BIGINT NOT NULL,
-  `status` VARCHAR(24) NOT NULL,
-  `trigger_type` VARCHAR(24) NOT NULL DEFAULT 'CHAT',
-  `input_query` TEXT,
-  `current_note_id` BIGINT DEFAULT NULL,
-  `error_message` VARCHAR(1024) DEFAULT NULL,
-  `started_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `finished_at` DATETIME(3) DEFAULT NULL,
-  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_agent_run_conversation` (`conversation_id`, `id`),
-  KEY `idx_agent_run_user_status` (`user_id`, `status`, `updated_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `agent_run_event` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `run_id` BIGINT NOT NULL,
-  `seq` BIGINT NOT NULL,
-  `event_type` VARCHAR(32) NOT NULL,
-  `payload_json` JSON DEFAULT NULL,
-  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_agent_run_event_seq` (`run_id`, `seq`),
-  KEY `idx_agent_run_event_run` (`run_id`, `id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `agent_pending_action` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `action_id` VARCHAR(64) NOT NULL,
-  `user_id` BIGINT NOT NULL,
-  `conversation_id` BIGINT NOT NULL,
-  `run_id` BIGINT DEFAULT NULL,
-  `assistant_message_id` BIGINT DEFAULT NULL,
-  `tool_call_id` VARCHAR(64) DEFAULT NULL,
-  `action_type` VARCHAR(32) NOT NULL,
-  `payload_json` JSON NOT NULL,
-  `status` VARCHAR(16) NOT NULL DEFAULT 'PENDING',
-  `expires_at` DATETIME(3) NOT NULL,
-  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_agent_pending_action_id` (`action_id`),
-  KEY `idx_agent_pending_action_user_status` (`user_id`, `status`, `expires_at`),
-  KEY `idx_agent_pending_action_conversation` (`conversation_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `ai_config` (
-  `id` BIGINT NOT NULL,
-  `base_url` VARCHAR(255) NOT NULL DEFAULT '',
-  `api_key` VARCHAR(255) NOT NULL DEFAULT '',
-  `model` VARCHAR(64) NOT NULL DEFAULT '',
-  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
-  `daily_free_quota` INT NOT NULL DEFAULT 50,
-  `updated_by` BIGINT DEFAULT NULL,
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `ai_config` (`id`, `base_url`, `api_key`, `model`, `enabled`, `daily_free_quota`)
-SELECT 1, '', '', '', 1, 50
-WHERE NOT EXISTS (SELECT 1 FROM `ai_config` WHERE `id` = 1);

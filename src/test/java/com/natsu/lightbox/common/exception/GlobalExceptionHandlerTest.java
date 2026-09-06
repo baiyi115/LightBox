@@ -21,6 +21,17 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void businessExceptionShouldCarryDataPayload() {
+        var data = new Object();
+        var response = handler.handleBusinessException(
+            new BusinessException(ResultCode.CONFLICT, "Note has been modified", data));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getData()).isSameAs(data);
+    }
+
+    @Test
     void serviceUnavailableExceptionShouldUseMatchingHttpStatus() {
         var response = handler.handleBusinessException(
             new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Search is unavailable"));

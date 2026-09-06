@@ -48,6 +48,8 @@ public class NoteService {
     private final NoteShareService noteShareService;
     private final NoteCacheService cacheService;
     private final NoteMutationSideEffects mutationSideEffects;
+    private final NoteConflictSnapshotReader conflictSnapshotReader;
+    private final ImageService imageService;
 
     public NoteService(NoteMapper noteMapper,
                        FolderMapper folderMapper,
@@ -56,7 +58,9 @@ public class NoteService {
                        NoteRevisionService noteRevisionService,
                        NoteShareService noteShareService,
                        NoteCacheService cacheService,
-                       NoteMutationSideEffects mutationSideEffects) {
+                       NoteMutationSideEffects mutationSideEffects,
+                       NoteConflictSnapshotReader conflictSnapshotReader,
+                       ImageService imageService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.noteTagMapper = noteTagMapper;
@@ -65,6 +69,8 @@ public class NoteService {
         this.noteShareService = noteShareService;
         this.cacheService = cacheService;
         this.mutationSideEffects = mutationSideEffects;
+        this.conflictSnapshotReader = conflictSnapshotReader;
+        this.imageService = imageService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -108,14 +114,19 @@ public class NoteService {
         boolean noteChanged = hasNoteChanged(noteEntity, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
         boolean tagChanged = !currentTagIds.equals(nextTagIds);
 
+        if (request.getExpectedVersion() != null && !Objects.equals(noteEntity.getVersion(), request.getExpectedVersion())) {
+            throw conflict(noteId, "Note has been modified by another operation, please reload and retry");
+        }
+
         if (!noteChanged && !tagChanged) {
             return toDetailResponse(noteEntity);
         }
 
-        if (noteChanged) {
-            noteRevisionService.saveSnapshotIfChanged(
-                noteEntity, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
-        }
+        // The revision snapshot captures the pre-update state, but it must only be
+        // written after the optimistic-lock CAS succeeds: inserting it first would
+        // let two racing transactions compute the same versionNo and turn the
+        // loser's 409 into a duplicate-key 500.
+        NoteEntity preUpdateState = noteChanged ? NoteRevisionService.copyPreUpdateState(noteEntity) : null;
 
         if (noteChanged || tagChanged) {
             noteEntity.setUpdatedAt(LocalDateTime.now());
@@ -128,11 +139,15 @@ public class NoteService {
             noteEntity.setParentId(parentId);
             noteEntity.setSortOrder(sortOrder);
             noteEntity.setPinned(pinned);
-            noteMapper.updateById(noteEntity);
-        } else if (tagChanged) {
-            noteMapper.updateById(noteEntity);
         }
-
+        int updatedRows = noteMapper.updateById(noteEntity);
+        if (updatedRows == 0) {
+            throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
+        }
+        if (noteChanged) {
+            noteRevisionService.saveSnapshotIfChanged(
+                preUpdateState, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
+        }
         if (tagChanged) {
             tagService.replaceNoteTags(noteId, userId, nextTagIds, currentTagIds);
         }
@@ -144,6 +159,11 @@ public class NoteService {
         return toDetailResponse(noteEntity);
     }
 
+    private BusinessException conflict(Long noteId, String message) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return new BusinessException(ResultCode.CONFLICT, message, conflictSnapshotReader.read(noteId, userId));
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void deleteNote(Long noteId) {
         Long userId = SecurityUtils.getCurrentUserId();
@@ -151,7 +171,9 @@ public class NoteService {
         LocalDateTime now = LocalDateTime.now();
         noteEntity.setDeletedAt(now);
         noteEntity.setUpdatedAt(now);
-        noteMapper.updateById(noteEntity);
+        if (noteMapper.updateById(noteEntity) == 0) {
+            throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
+        }
         noteShareService.disableShare(noteId, userId);
         mutationSideEffects.afterDelete(noteId, userId);
     }
@@ -185,12 +207,28 @@ public class NoteService {
     @Transactional(rollbackFor = Exception.class)
     public void purgeNote(Long noteId) {
         Long userId = SecurityUtils.getCurrentUserId();
-        getNoteByUser(noteId, userId);
+        NoteEntity noteEntity = getNoteByUser(noteId, userId);
         noteShareService.disableShare(noteId, userId);
+
+        // Collect every image embedded in the note and its revisions before the
+        // rows disappear; images still referenced elsewhere survive the cleanup.
+        java.util.LinkedHashSet<String> imageKeys = new java.util.LinkedHashSet<>();
+        imageKeys.addAll(imageService.extractImageObjectKeys(noteEntity.getContentMd()));
+        for (String revisionContent : noteRevisionService.findRevisionContents(noteId)) {
+            imageKeys.addAll(imageService.extractImageObjectKeys(revisionContent));
+        }
+        java.util.LinkedHashSet<String> orphanKeys = new java.util.LinkedHashSet<>();
+        for (String key : imageKeys) {
+            if (noteMapper.countOtherImageReferences(userId, noteId, key) == 0) {
+                orphanKeys.add(key);
+            }
+        }
+
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getNoteId, noteId));
         noteRevisionService.deleteByNoteId(noteId);
         noteMapper.deleteById(noteId);
         mutationSideEffects.afterDelete(noteId, userId);
+        mutationSideEffects.scheduleOrphanImageCleanup(orphanKeys, imageService);
     }
 
     public NoteDetailResponse getNoteDetail(Long noteId) {
@@ -291,9 +329,20 @@ public class NoteService {
         }
         noteEntity.setPinned(pinned);
         noteEntity.setUpdatedAt(LocalDateTime.now());
-        noteMapper.updateById(noteEntity);
+        if (noteMapper.updateById(noteEntity) == 0) {
+            throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
+        }
         // Pin is metadata for ranking/search, not content; skip AI pipeline.
         mutationSideEffects.afterIndexMetadataChange(noteEntity);
+    }
+
+    /**
+     * Cache-bypassing detail read for callers that must act on the latest committed
+     * state (e.g. Agent-approved updates) and need the live version for the CAS check.
+     */
+    public NoteDetailResponse getFreshNoteDetail(Long noteId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return toDetailResponse(getActiveNoteByUser(noteId, userId));
     }
 
     private NoteDetailResponse toDetailResponse(NoteEntity noteEntity) {
@@ -306,6 +355,7 @@ public class NoteService {
             .parentId(noteEntity.getParentId())
             .sortOrder(normalizeSortOrder(noteEntity.getSortOrder()))
             .pinned(noteEntity.getPinned())
+            .version(noteEntity.getVersion())
             .tags(tagService.listTagsByNoteId(noteEntity.getId()))
             .createdAt(noteEntity.getCreatedAt())
             .updatedAt(noteEntity.getUpdatedAt())
