@@ -84,4 +84,4 @@ cd frontend && npm run build    # 前端类型检查与构建
 
 ## License
 
-尚未选择开源许可证；如需二次分发请先联系作者补充 LICENSE。
+本项目基于 [MIT License](./LICENSE) 开源。
