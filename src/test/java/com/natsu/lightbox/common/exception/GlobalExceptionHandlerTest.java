@@ -21,6 +21,19 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void malformedRequestBodyShouldReturn400() {
+        var response = handler.handleHttpMessageNotReadableException(
+            new org.springframework.http.converter.HttpMessageNotReadableException(
+                "Invalid UTF-8 start byte", new org.springframework.http.HttpInputMessage() {
+                    public java.io.InputStream getBody() { return null; }
+                    public org.springframework.http.HttpHeaders getHeaders() { return null; }
+                }));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody().getMessage()).isEqualTo("Malformed request body");
+    }
+
+    @Test
     void businessExceptionShouldCarryDataPayload() {
         var data = new Object();
         var response = handler.handleBusinessException(

@@ -15,6 +15,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -46,6 +47,13 @@ public class GlobalExceptionHandler {
             .collect(Collectors.joining("; "));
         return response(ResultCode.BAD_REQUEST,
             message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleHttpMessageNotReadableException(HttpMessageNotReadableException ex) {
+        // Malformed JSON / invalid encoding is the client's mistake; a 500 here
+        // would hide it behind a server-fault and trigger false alerts.
+        return response(ResultCode.BAD_REQUEST, "Malformed request body");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
