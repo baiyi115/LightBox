@@ -1,0 +1,20 @@
+spring:
+  data:
+    redis:
+      # Containers provide host/port via @ServiceConnection; the main yaml's
+      # ${REDIS_PASSWORD} placeholder must not be evaluated in tests.
+      password: ""
+
+lightbox:
+  security:
+    jwt:
+      secret: "test-secret-0123456789abcdef0123456789abcdef"
+  storage:
+    minio:
+      endpoint: http://127.0.0.1:9000
+      public-url: /api/public/files
+      access-key: test-access-key
+      secret-key: test-secret-key
+      bucket: lightbox
+      image-prefix: note-images
+      max-file-size: 5242880
