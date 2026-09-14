@@ -24,6 +24,7 @@ public class AsyncTaskEnqueuer {
     private final AsyncTaskProperties properties;
     private final ObjectMapper objectMapper;
     private final LightboxMetrics metrics;
+    private final AsyncTaskMqProducer mqProducer;
 
     @Autowired
     public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
@@ -31,13 +32,15 @@ public class AsyncTaskEnqueuer {
                              DemoAccessPolicy demoAccessPolicy,
                              AsyncTaskProperties properties,
                              ObjectMapper objectMapper,
-                             @Autowired(required = false) LightboxMetrics metrics) {
+                             @Autowired(required = false) LightboxMetrics metrics,
+                             @Autowired(required = false) AsyncTaskMqProducer mqProducer) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.aiPipelineService = aiPipelineService;
         this.demoAccessPolicy = demoAccessPolicy;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+        this.mqProducer = mqProducer;
     }
 
     public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
@@ -45,7 +48,7 @@ public class AsyncTaskEnqueuer {
                              DemoAccessPolicy demoAccessPolicy,
                              AsyncTaskProperties properties,
                              ObjectMapper objectMapper) {
-        this(asyncTaskMapper, aiPipelineService, demoAccessPolicy, properties, objectMapper, null);
+        this(asyncTaskMapper, aiPipelineService, demoAccessPolicy, properties, objectMapper, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -78,6 +81,7 @@ public class AsyncTaskEnqueuer {
             existing.setUpdatedAt(now);
             asyncTaskMapper.updateById(existing);
             log.debug("Merged async task id={}, type={}, aggregateId={}", existing.getId(), taskType, aggregateId);
+            notifyMq(existing.getId());
         } else {
             AsyncTaskEntity newTask = AsyncTaskEntity.builder()
                 .taskType(taskType.name())
@@ -95,7 +99,14 @@ public class AsyncTaskEnqueuer {
                 .build();
             asyncTaskMapper.insert(newTask);
             log.debug("Enqueued new async task type={}, aggregateId={}", taskType, aggregateId);
+            notifyMq(newTask.getId());
         }
         metrics.recordAsyncTaskEnqueued(taskType.name());
+    }
+
+    private void notifyMq(Long taskId) {
+        if (mqProducer != null) {
+            mqProducer.notifyTaskCommitted(taskId);
+        }
     }
 }

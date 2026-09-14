@@ -1,6 +1,15 @@
 server:
   port: 8088
 
+rocketmq:
+  # defaultMQProducer is gated on @ConditionalOnProperty(["name-server",
+  # "producer.group"]) — which treats a PRESENT-BUT-EMPTY value as a match (the
+  # bean is then created and dies on Assert.hasText). So producer.group must
+  # NOT appear here at all when MQ is off: supply it via the environment
+  # (ROCKETMQ_PRODUCER_GROUP) wherever the bridge is enabled, together with
+  # ROCKETMQ_NAME_SERVER.
+  name-server: ${ROCKETMQ_NAME_SERVER:}
+
 spring:
   profiles:
     default: local
@@ -64,6 +73,13 @@ logging:
     com.natsu.lightbox: info
 
 lightbox:
+  async-task:
+    mq:
+      # MQ bridge is opt-in; the polling Worker stays the default path.
+      enabled: ${LIGHTBOX_MQ_ENABLED:false}
+      topic: lightbox-async-task
+      consumer-group: lightbox-async-task-consumer
+      disable-worker-when-enabled: ${LIGHTBOX_MQ_DISABLE_WORKER:false}
   cors:
     allowed-origins: http://localhost:5173
   ai:

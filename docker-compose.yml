@@ -24,6 +24,15 @@ services:
       JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC}
       # Cache kill switch for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
+      # Async-task MQ bridge (T3): notification-driven outbox consumption.
+      # Both default on for this stack since the RocketMQ services ship with it.
+      # producer.group must come from the env (NOT application.yaml): the
+      # starter's autoconfig matches on property presence, so a yaml default
+      # would force producer creation even where no name-server is set.
+      ROCKETMQ_NAME_SERVER: ${ROCKETMQ_NAME_SERVER:-rocketmq-namesrv:9876}
+      ROCKETMQ_PRODUCER_GROUP: ${ROCKETMQ_PRODUCER_GROUP:-lightbox-producer}
+      LIGHTBOX_MQ_ENABLED: ${LIGHTBOX_MQ_ENABLED:-true}
+      LIGHTBOX_MQ_DISABLE_WORKER: ${LIGHTBOX_MQ_DISABLE_WORKER:-false}
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:${APP_PORT:-8088}:8088"
@@ -34,6 +43,10 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      rocketmq-namesrv:
+        condition: service_started
+      rocketmq-broker:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/api/system/ping >/dev/null 2>&1"]
       interval: 15s
@@ -103,6 +116,30 @@ services:
       retries: 12
       start_period: 15s
     mem_limit: 160m
+
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.1
+    container_name: lightbox-rocketmq-namesrv
+    restart: unless-stopped
+    # The image entrypoint only maps "nameserver"/"broker" as $1 to ./mqnamesrv;
+    # a custom command must use ./ because WORKDIR (the bin dir) is not on PATH.
+    command: ./mqnamesrv
+    environment:
+      JAVA_OPT_EXT: "-Xms128m -Xmx128m"
+    mem_limit: 256m
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.1
+    container_name: lightbox-rocketmq-broker
+    restart: unless-stopped
+    command: ./mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
+    environment:
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+    volumes:
+      - ./docker/rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
+    depends_on:
+      - rocketmq-namesrv
+    mem_limit: 448m
 
 volumes:
   mysql_data:
