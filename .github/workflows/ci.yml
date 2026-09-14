@@ -50,3 +50,24 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+  # The two jobs above prove frontend and backend build separately; this one
+  # proves the multi-stage Dockerfile still assembles them into a runnable
+  # image (frontend dist copied into the JAR's static resources). Buildx with
+  # the gha cache keeps layer reuse across runs; nothing is pushed.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        run: >
+          docker buildx build
+          --cache-from type=gha
+          --cache-to type=gha,mode=max
+          --tag lightbox:ci
+          .
