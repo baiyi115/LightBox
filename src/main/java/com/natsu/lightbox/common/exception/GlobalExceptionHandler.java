@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -59,6 +60,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Void>> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException ex) {
         return response(413, "Uploaded file is too large");
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingServletRequestPartException(
+        MissingServletRequestPartException ex) {
+        // An absent required part (e.g. uploading without the "file" field) is
+        // a client mistake; without this handler it fell through to the 500
+        // catch-all.
+        return response(ResultCode.BAD_REQUEST, "Missing required part: " + ex.getRequestPartName());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

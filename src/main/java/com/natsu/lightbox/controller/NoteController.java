@@ -8,8 +8,10 @@ import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
+import com.natsu.lightbox.service.async.AsyncTaskQueryService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
+import com.natsu.lightbox.vo.AsyncTaskResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
@@ -38,10 +40,13 @@ public class NoteController {
 
     private final NoteService noteService;
     private final NoteRevisionService noteRevisionService;
+    private final AsyncTaskQueryService asyncTaskQueryService;
 
-    public NoteController(NoteService noteService, NoteRevisionService noteRevisionService) {
+    public NoteController(NoteService noteService, NoteRevisionService noteRevisionService,
+                          AsyncTaskQueryService asyncTaskQueryService) {
         this.noteService = noteService;
         this.noteRevisionService = noteRevisionService;
+        this.asyncTaskQueryService = asyncTaskQueryService;
     }
 
     @PostMapping
@@ -85,6 +90,11 @@ public class NoteController {
     @GetMapping("/{id}")
     public ApiResponse<NoteDetailResponse> getNoteDetail(@PathVariable Long id) {
         return ApiResponse.success(noteService.getNoteDetail(id));
+    }
+
+    @GetMapping("/{id}/tasks")
+    public ApiResponse<List<AsyncTaskResponse>> getNoteTasks(@PathVariable Long id) {
+        return ApiResponse.success(asyncTaskQueryService.listTasksByNoteId(id));
     }
 
     @GetMapping
