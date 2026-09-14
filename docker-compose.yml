@@ -22,6 +22,8 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
       MINIO_BUCKET: ${MINIO_BUCKET:-lightbox}
       JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC}
+      # Cache kill switch for A/B load testing; default keeps caching on.
+      LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:${APP_PORT:-8088}:8088"
