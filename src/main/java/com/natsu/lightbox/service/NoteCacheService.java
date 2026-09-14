@@ -13,6 +13,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -43,22 +44,32 @@ public class NoteCacheService {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final LightboxMetrics metrics;
+    private final boolean cacheEnabled;
     private final ConcurrentMap<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
 
     @Autowired
     public NoteCacheService(StringRedisTemplate redisTemplate,
                             ObjectMapper objectMapper,
-                            @Autowired(required = false) LightboxMetrics metrics) {
+                            @Autowired(required = false) LightboxMetrics metrics,
+                            @Value("${lightbox.cache.enabled:true}") boolean cacheEnabled) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+        this.cacheEnabled = cacheEnabled;
     }
 
     public NoteCacheService(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
-        this(redisTemplate, objectMapper, null);
+        this(redisTemplate, objectMapper, null, true);
     }
 
     public <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, Duration ttl) {
+        // The kill switch bypasses Redis AND the per-key singleflight lock: a
+        // locked no-op cache would serialize same-key loads and measure lock
+        // contention instead of the origin path. Used for A/B load testing
+        // where every request must reach the database.
+        if (!cacheEnabled) {
+            return loader.get();
+        }
         CacheLookup<T> hit = readCache(key, typeRef);
         if (hit.hit()) {
             return hit.value();

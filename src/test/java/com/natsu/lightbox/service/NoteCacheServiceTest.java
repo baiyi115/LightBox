@@ -142,4 +142,19 @@ class NoteCacheServiceTest {
         verify(redisTemplate).scan(any(ScanOptions.class));
         verify(redisTemplate).delete(List.of("lightbox:note:list:1:a", "lightbox:note:list:1:b"));
     }
+
+    @Test
+    void getOrLoadWithCacheDisabledShouldBypassRedisAndSingleflight() {
+        NoteCacheService disabled = new NoteCacheService(redisTemplate, objectMapper, null, false);
+
+        TagResponse result = disabled.getOrLoad(
+            "lightbox:note:detail:1",
+            new TypeReference<TagResponse>() {},
+            () -> TagResponse.builder().id(11L).name("direct").build(),
+            Duration.ofMinutes(10));
+
+        assertThat(result.getName()).isEqualTo("direct");
+        // Neither a cache read nor a write may happen on the origin path.
+        verify(redisTemplate, never()).opsForValue();
+    }
 }
