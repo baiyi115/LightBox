@@ -44,3 +44,10 @@ META-INF/
 frontend/vite.config.js
 frontend/vite.config.d.ts
 frontend/*.tsbuildinfo
+
+### 改进过程产物（本地保留，不进远端） ###
+/metrics.md
+/docs/recon.md
+/docs/mq-design.md
+/docs/rag-design.md
+/docs/architecture.md
