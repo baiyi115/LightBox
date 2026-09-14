@@ -20,6 +20,7 @@ public class AsyncTaskWorker {
 
     private final AsyncTaskMapper asyncTaskMapper;
     private final AsyncTaskProperties properties;
+    private final AsyncTaskMqProperties mqProperties;
     private final Map<AsyncTaskType, AsyncTaskHandler> handlerMap;
     private final LightboxMetrics metrics;
 
@@ -27,9 +28,11 @@ public class AsyncTaskWorker {
     public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
                            AsyncTaskProperties properties,
                            List<AsyncTaskHandler> handlers,
-                           @Autowired(required = false) LightboxMetrics metrics) {
+                           @Autowired(required = false) LightboxMetrics metrics,
+                           @Autowired(required = false) AsyncTaskMqProperties mqProperties) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.properties = properties;
+        this.mqProperties = mqProperties;
         this.handlerMap = new EnumMap<>(AsyncTaskType.class);
         for (AsyncTaskHandler handler : handlers) {
             handlerMap.put(handler.type(), handler);
@@ -40,12 +43,17 @@ public class AsyncTaskWorker {
     public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
                            AsyncTaskProperties properties,
                            List<AsyncTaskHandler> handlers) {
-        this(asyncTaskMapper, properties, handlers, null);
+        this(asyncTaskMapper, properties, handlers, null, null);
     }
 
     @Scheduled(fixedDelayString = "${lightbox.async-task.poll-interval-ms:500}")
     public void pollAndProcess() {
         if (!properties.isEnabled()) {
+            return;
+        }
+        // When the MQ bridge takes over exclusively, the Worker stays as the
+        // disabled fallback; when both run, the lease arbitrates races.
+        if (mqProperties != null && mqProperties.isEnabled() && mqProperties.isDisableWorkerWhenEnabled()) {
             return;
         }
         try {
