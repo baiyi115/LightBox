@@ -3,15 +3,17 @@ package com.natsu.lightbox.service;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.storage.LocalStorageProperties;
 import com.natsu.lightbox.service.storage.MinioProperties;
+import com.natsu.lightbox.service.storage.StorageProperties;
 import com.natsu.lightbox.service.storage.StoredImage;
 import com.natsu.lightbox.vo.ImageUploadResponse;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
 import io.minio.GetObjectResponse;
+import io.minio.ListObjectsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
-import io.minio.ListObjectsArgs;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectsArgs;
 import io.minio.Result;
@@ -20,19 +22,33 @@ import io.minio.StatObjectResponse;
 import io.minio.messages.DeleteError;
 import io.minio.messages.DeleteObject;
 import io.minio.messages.Item;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,36 +66,82 @@ public class ImageService {
         "image/gif", Set.of(".gif"),
         "image/webp", Set.of(".webp")
     );
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
 
     private final MinioClient minioClient;
     private final MinioProperties minioProperties;
+    private final LocalStorageProperties localProperties;
+    private final StorageProperties storageProperties;
     private final AtomicBoolean bucketReady = new AtomicBoolean();
 
     public ImageService(MinioClient minioClient, MinioProperties minioProperties) {
+        this(minioClient, minioProperties, null, new StorageProperties("minio"));
+    }
+
+    public ImageService(LocalStorageProperties localProperties) {
+        this(null, null, localProperties, new StorageProperties("local"));
+    }
+
+    @Autowired
+    public ImageService(@Autowired(required = false) MinioClient minioClient,
+                        @Autowired(required = false) MinioProperties minioProperties,
+                        @Autowired(required = false) LocalStorageProperties localProperties,
+                        @Autowired(required = false) StorageProperties storageProperties) {
         this.minioClient = minioClient;
         this.minioProperties = minioProperties;
+        this.localProperties = localProperties != null ? localProperties : new LocalStorageProperties(null, null, null, 0);
+        this.storageProperties = storageProperties != null ? storageProperties : new StorageProperties(minioClient != null ? "minio" : "local");
     }
 
     public ImageUploadResponse uploadNoteImage(MultipartFile file) {
         String contentType = normalizeContentType(file);
         validateFile(file, contentType);
         Long userId = SecurityUtils.getCurrentUserId();
+        if (userId == null) {
+            userId = 0L;
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Failed to read image bytes");
+        }
+
         String originalFilename = sanitizeFilename(file.getOriginalFilename());
         String extension = resolveExtension(originalFilename, contentType);
-        String objectKey = minioProperties.imagePrefix() + "/" + userId + "/"
-            + LocalDate.now().format(DATE_FORMATTER) + "/" + UUID.randomUUID() + extension;
+        String sha256Hex = calculateSha256(bytes);
 
-        ensureBucketExists();
-        try (InputStream inputStream = file.getInputStream()) {
-            minioClient.putObject(PutObjectArgs.builder()
-                .bucket(minioProperties.bucket())
-                .object(objectKey)
-                .stream(inputStream, file.getSize(), -1)
-                .contentType(contentType)
-                .build());
-        } catch (Exception ex) {
-            throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Failed to upload image");
+        // 2-level directory sharding by SHA-256 hash prefix
+        String shard1 = sha256Hex.substring(0, 2);
+        String shard2 = sha256Hex.substring(2, 4);
+
+        // User isolation: {imagePrefix}/{userId}/{shard1}/{shard2}/{sha256Hex}{extension}
+        String objectKey = imagePrefix() + "/" + userId + "/"
+            + shard1 + "/" + shard2 + "/" + sha256Hex + extension;
+
+        if (isLocalMode()) {
+            Path targetPath = resolveLocalPath(objectKey);
+            try {
+                Files.createDirectories(targetPath.getParent());
+                if (!Files.exists(targetPath)) {
+                    Files.write(targetPath, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                }
+            } catch (IOException ex) {
+                log.error("Failed to store image to local storage at {}", targetPath, ex);
+                throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Failed to upload image");
+            }
+        } else {
+            ensureBucketExists();
+            try (InputStream inputStream = new ByteArrayInputStream(bytes)) {
+                minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(minioProperties.bucket())
+                    .object(objectKey)
+                    .stream(inputStream, bytes.length, -1)
+                    .contentType(contentType)
+                    .build());
+            } catch (Exception ex) {
+                throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Failed to upload image");
+            }
         }
 
         String url = buildFileUrl(objectKey);
@@ -95,24 +157,46 @@ public class ImageService {
 
     public StoredImage openPublicImage(String objectKey) {
         String normalizedKey = normalizePublicObjectKey(objectKey);
-        try {
-            StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
-                .bucket(minioProperties.bucket())
-                .object(normalizedKey)
-                .build());
-            String contentType = stat.contentType();
+
+        if (isLocalMode()) {
+            Path targetPath = resolveLocalPath(normalizedKey);
+
+            if (!Files.exists(targetPath) || !Files.isRegularFile(targetPath)) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+            }
+
+            String contentType = probeContentType(targetPath);
             if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
                 throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
             }
-            GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
-                .bucket(minioProperties.bucket())
-                .object(normalizedKey)
-                .build());
-            return new StoredImage(stream, contentType, stat.size());
-        } catch (BusinessException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+
+            try {
+                long size = Files.size(targetPath);
+                InputStream stream = Files.newInputStream(targetPath, StandardOpenOption.READ);
+                return new StoredImage(stream, contentType, size);
+            } catch (IOException ex) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+            }
+        } else {
+            try {
+                StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
+                    .bucket(minioProperties.bucket())
+                    .object(normalizedKey)
+                    .build());
+                String contentType = stat.contentType();
+                if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
+                    throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+                }
+                GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
+                    .bucket(minioProperties.bucket())
+                    .object(normalizedKey)
+                    .build());
+                return new StoredImage(stream, contentType, stat.size());
+            } catch (BusinessException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "Image not found");
+            }
         }
     }
 
@@ -120,47 +204,91 @@ public class ImageService {
         if (userId == null) {
             return;
         }
-        deleteByPrefix(minioProperties.imagePrefix() + "/" + userId + "/");
+        deleteByPrefix(imagePrefix() + "/" + userId + "/");
     }
 
     public List<String> listByPrefix(String prefix) {
         if (!StringUtils.hasText(prefix)) {
             return List.of();
         }
-        List<String> keys = new ArrayList<>();
-        try {
-            Iterable<Result<Item>> objects = minioClient.listObjects(ListObjectsArgs.builder()
-                .bucket(minioProperties.bucket())
-                .prefix(normalizePrefix(prefix))
-                .recursive(true)
-                .build());
-            for (Result<Item> result : objects) {
-                Item item = result.get();
-                if (item != null && !item.isDir() && StringUtils.hasText(item.objectName())) {
-                    keys.add(item.objectName());
-                }
+        String normalized = normalizePrefix(prefix);
+
+        if (isLocalMode()) {
+            Path root = getUploadRootDir();
+            Path prefixDir = root.resolve(normalized).normalize();
+            if (!prefixDir.startsWith(root) || !Files.exists(prefixDir)) {
+                return List.of();
             }
-        } catch (Exception ex) {
-            log.warn("Failed to list objects by prefix={}", prefix, ex);
+
+            List<String> keys = new ArrayList<>();
+            try (Stream<Path> stream = Files.walk(prefixDir)) {
+                stream.filter(Files::isRegularFile).forEach(path -> {
+                    Path relative = root.relativize(path);
+                    keys.add(relative.toString().replace('\\', '/'));
+                });
+            } catch (IOException ex) {
+                log.warn("Failed to list local files by prefix={}", prefix, ex);
+            }
+            Collections.sort(keys);
+            return keys;
+        } else {
+            List<String> keys = new ArrayList<>();
+            try {
+                Iterable<Result<Item>> objects = minioClient.listObjects(ListObjectsArgs.builder()
+                    .bucket(minioProperties.bucket())
+                    .prefix(normalized)
+                    .recursive(true)
+                    .build());
+                for (Result<Item> result : objects) {
+                    Item item = result.get();
+                    if (item != null && !item.isDir() && StringUtils.hasText(item.objectName())) {
+                        keys.add(item.objectName());
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to list objects by prefix={}", prefix, ex);
+            }
+            return keys;
         }
-        return keys;
     }
 
     public void deleteByPrefix(String prefix) {
         if (!StringUtils.hasText(prefix)) {
             return;
         }
-        try {
-            List<DeleteObject> batch = new ArrayList<>(1000);
-            for (String objectKey : listByPrefix(prefix)) {
-                batch.add(new DeleteObject(objectKey));
-                if (batch.size() == 1000) {
-                    removeObjects(batch);
-                }
+        String normalized = normalizePrefix(prefix);
+
+        if (isLocalMode()) {
+            Path root = getUploadRootDir();
+            Path targetDir = root.resolve(normalized).normalize();
+            if (!targetDir.startsWith(root) || !Files.exists(targetDir)) {
+                return;
             }
-            removeObjects(batch);
-        } catch (Exception ex) {
-            log.warn("Failed to delete objects by prefix={}", prefix, ex);
+
+            try (Stream<Path> stream = Files.walk(targetDir)) {
+                stream.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ex) {
+                        log.warn("Failed to delete local file {}", path, ex);
+                    }
+                });
+            } catch (IOException ex) {
+                log.warn("Failed to delete directory by prefix={}", prefix, ex);
+            }
+        } else {
+            try {
+                List<DeleteObject> batch = new ArrayList<>(1000);
+                for (String objectKey : listByPrefix(prefix)) {
+                    batch.add(new DeleteObject(objectKey));
+                    if (batch.size() == 1000) {
+                        removeMinioObjects(batch);
+                    }
+                }
+                removeMinioObjects(batch);
+            } catch (Exception ex) {
+                log.warn("Failed to delete objects by prefix={}", prefix, ex);
+            }
         }
     }
 
@@ -170,34 +298,113 @@ public class ImageService {
         }
         String from = normalizePrefix(sourcePrefix);
         String to = normalizePrefix(targetPrefix);
-        Map<String, String> copied = new java.util.LinkedHashMap<>();
-        try {
-            for (String sourceKey : listByPrefix(from)) {
+        Map<String, String> copied = new LinkedHashMap<>();
+
+        if (isLocalMode()) {
+            List<String> sourceKeys = listByPrefix(from);
+            Path root = getUploadRootDir();
+
+            for (String sourceKey : sourceKeys) {
                 if (!sourceKey.startsWith(from)) {
                     continue;
                 }
-                String targetKey = to + sourceKey.substring(from.length());
-                try (GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
-                    .bucket(minioProperties.bucket())
-                    .object(sourceKey)
-                    .build())) {
-                    StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
-                        .bucket(minioProperties.bucket())
-                        .object(sourceKey)
-                        .build());
-                    minioClient.putObject(PutObjectArgs.builder()
-                        .bucket(minioProperties.bucket())
-                        .object(targetKey)
-                        .stream(stream, stat.size(), -1)
-                        .contentType(stat.contentType())
-                        .build());
+                String subPath = sourceKey.substring(from.length());
+                String targetKey = to + subPath;
+
+                Path srcPath = root.resolve(sourceKey).normalize();
+                Path dstPath = root.resolve(targetKey).normalize();
+
+                if (!srcPath.startsWith(root) || !dstPath.startsWith(root)) {
+                    continue;
+                }
+
+                try {
+                    Files.createDirectories(dstPath.getParent());
+                    Files.copy(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING);
                     copied.put(sourceKey, targetKey);
+                } catch (IOException ex) {
+                    log.warn("Failed to copy {} to {}", srcPath, dstPath, ex);
                 }
             }
-        } catch (Exception ex) {
-            log.warn("Failed to copy objects from {} to {}", from, to, ex);
+        } else {
+            try {
+                for (String sourceKey : listByPrefix(from)) {
+                    if (!sourceKey.startsWith(from)) {
+                        continue;
+                    }
+                    String targetKey = to + sourceKey.substring(from.length());
+                    try (GetObjectResponse stream = minioClient.getObject(GetObjectArgs.builder()
+                        .bucket(minioProperties.bucket())
+                        .object(sourceKey)
+                        .build())) {
+                        StatObjectResponse stat = minioClient.statObject(StatObjectArgs.builder()
+                            .bucket(minioProperties.bucket())
+                            .object(sourceKey)
+                            .build());
+                        minioClient.putObject(PutObjectArgs.builder()
+                            .bucket(minioProperties.bucket())
+                            .object(targetKey)
+                            .stream(stream, stat.size(), -1)
+                            .contentType(stat.contentType())
+                            .build());
+                        copied.put(sourceKey, targetKey);
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to copy objects from {} to {}", from, to, ex);
+            }
         }
+
         return Map.copyOf(copied);
+    }
+
+    public void deleteObjects(Collection<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+
+        if (isLocalMode()) {
+            Path root = getUploadRootDir();
+            for (String key : objectKeys) {
+                if (!StringUtils.hasText(key)) {
+                    continue;
+                }
+                try {
+                    Path targetPath = root.resolve(normalizePrefix(key).replaceAll("/$", "")).normalize();
+                    if (targetPath.startsWith(root) && Files.isRegularFile(targetPath)) {
+                        Files.deleteIfExists(targetPath);
+                    }
+                } catch (Exception ex) {
+                    log.warn("Failed to delete local object key {}", key, ex);
+                }
+            }
+        } else {
+            try {
+                List<DeleteObject> batch = new ArrayList<>(objectKeys.size());
+                for (String key : objectKeys) {
+                    if (StringUtils.hasText(key)) {
+                        batch.add(new DeleteObject(key));
+                    }
+                }
+                removeMinioObjects(batch);
+            } catch (Exception ex) {
+                log.warn("Failed to delete {} orphan image objects", objectKeys.size(), ex);
+            }
+        }
+    }
+
+    public LinkedHashSet<String> extractImageObjectKeys(String markdown) {
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        if (!StringUtils.hasText(markdown)) {
+            return keys;
+        }
+        Matcher matcher = Pattern
+            .compile(Pattern.quote(imagePrefix()) + "/[A-Za-z0-9._/\\-]+")
+            .matcher(markdown);
+        while (matcher.find()) {
+            keys.add(matcher.group());
+        }
+        return keys;
     }
 
     public String publicUrlForObject(String objectKey) {
@@ -205,72 +412,57 @@ public class ImageService {
     }
 
     public String imagePrefix() {
-        return minioProperties.imagePrefix();
+        if (isLocalMode()) {
+            return localProperties.imagePrefix();
+        }
+        return minioProperties != null ? minioProperties.imagePrefix() : "note-images";
     }
 
-    private String normalizePrefix(String prefix) {
-        String normalized = prefix.replace('\\', '/');
-        while (normalized.startsWith("/")) {
-            normalized = normalized.substring(1);
-        }
-        if (!normalized.endsWith("/")) {
-            normalized = normalized + "/";
-        }
-        return normalized;
+    public boolean isLocalMode() {
+        return storageProperties == null || storageProperties.isLocal() || minioClient == null;
     }
 
-    private void removeObjects(List<DeleteObject> objects) throws Exception {
-        if (objects.isEmpty()) {
-            return;
-        }
-        Iterable<Result<DeleteError>> results = minioClient.removeObjects(RemoveObjectsArgs.builder()
-            .bucket(minioProperties.bucket())
-            .objects(List.copyOf(objects))
-            .build());
-        for (Result<DeleteError> result : results) {
-            result.get();
-        }
-        objects.clear();
-    }
-
-    /**
-     * Deletes explicit object keys (best effort) — used for orphan-image GC after
-     * a note is permanently purged. Never throws: storage cleanup must not fail
-     * the surrounding business flow.
-     */
-    public void deleteObjects(java.util.Collection<String> objectKeys) {
-        if (objectKeys == null || objectKeys.isEmpty()) {
-            return;
-        }
+    private Path getUploadRootDir() {
+        Path root = Paths.get(localProperties.uploadDir()).toAbsolutePath().normalize();
         try {
-            List<DeleteObject> batch = new ArrayList<>(objectKeys.size());
-            for (String key : objectKeys) {
-                if (StringUtils.hasText(key)) {
-                    batch.add(new DeleteObject(key));
-                }
+            if (!Files.exists(root)) {
+                Files.createDirectories(root);
             }
-            removeObjects(batch);
-        } catch (Exception ex) {
-            log.warn("Failed to delete {} orphan image objects", objectKeys.size(), ex);
+        } catch (IOException ex) {
+            log.error("Failed to initialize upload root directory {}", root, ex);
         }
+        return root;
     }
 
-    /**
-     * Extracts note-image object keys embedded in markdown (upload URLs point at
-     * the public file endpoint and always carry the {@code note-images/} prefix).
-     */
-    public java.util.LinkedHashSet<String> extractImageObjectKeys(String markdown) {
-        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
-        if (!StringUtils.hasText(markdown)) {
-            return keys;
+    private Path resolveLocalPath(String objectKey) {
+        Path root = getUploadRootDir();
+        String sanitizedKey = objectKey.replace('\\', '/');
+        while (sanitizedKey.startsWith("/")) {
+            sanitizedKey = sanitizedKey.substring(1);
         }
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-            .compile(imagePrefix() + "/[A-Za-z0-9._/\\-]+")
-            .matcher(markdown);
-        while (matcher.find()) {
-            keys.add(matcher.group());
+        Path resolved = root.resolve(sanitizedKey).normalize();
+        if (!resolved.startsWith(root)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Invalid image path traversal");
         }
-        return keys;
+        return resolved;
+    }
+
+    private String calculateSha256(byte[] data) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(data);
+            StringBuilder hexString = new StringBuilder(2 * hash.length);
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) {
+                    hexString.append('0');
+                }
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm not available", ex);
+        }
     }
 
     private void validateFile(MultipartFile file, String contentType) {
@@ -280,9 +472,10 @@ public class ImageService {
         if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Only jpg, png, gif and webp images are supported");
         }
-        if (file.getSize() > minioProperties.maxFileSize()) {
+        long maxFileSize = isLocalMode() ? localProperties.maxFileSize() : (minioProperties != null ? minioProperties.maxFileSize() : 5 * 1024 * 1024);
+        if (file.getSize() > maxFileSize) {
             throw new BusinessException(ResultCode.BAD_REQUEST,
-                "Image size cannot exceed " + (minioProperties.maxFileSize() / 1024 / 1024) + "MB");
+                "Image size cannot exceed " + (maxFileSize / 1024 / 1024) + "MB");
         }
         String extension = resolveExtension(sanitizeFilename(file.getOriginalFilename()), contentType);
         if (!ALLOWED_EXTENSIONS_BY_CONTENT_TYPE.getOrDefault(contentType, Set.of()).contains(extension)) {
@@ -312,6 +505,20 @@ public class ImageService {
         } catch (Exception ex) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Image storage is unavailable");
         }
+    }
+
+    private void removeMinioObjects(List<DeleteObject> objects) throws Exception {
+        if (objects.isEmpty()) {
+            return;
+        }
+        Iterable<Result<DeleteError>> results = minioClient.removeObjects(RemoveObjectsArgs.builder()
+            .bucket(minioProperties.bucket())
+            .objects(List.copyOf(objects))
+            .build());
+        for (Result<DeleteError> result : results) {
+            result.get();
+        }
+        objects.clear();
     }
 
     private String resolveExtension(String originalFilename, String contentType) {
@@ -389,7 +596,9 @@ public class ImageService {
     }
 
     private String buildFileUrl(String objectKey) {
-        String baseUrl = trimTrailingSlash(minioProperties.publicUrl());
+        String baseUrl = isLocalMode()
+            ? trimTrailingSlash(localProperties.publicUrl())
+            : (minioProperties != null ? trimTrailingSlash(minioProperties.publicUrl()) : "/api/public/files");
         return baseUrl + "/" + objectKey;
     }
 
@@ -398,12 +607,39 @@ public class ImageService {
         while (normalized.startsWith("/")) {
             normalized = normalized.substring(1);
         }
-        String requiredPrefix = minioProperties.imagePrefix() + "/";
+        String requiredPrefix = imagePrefix() + "/";
         if (!StringUtils.hasText(normalized)
             || !normalized.startsWith(requiredPrefix)
             || normalized.contains("../")
             || normalized.endsWith("/..")) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Invalid image path");
+        }
+        return normalized;
+    }
+
+    private String probeContentType(Path path) {
+        try {
+            String probed = Files.probeContentType(path);
+            if (StringUtils.hasText(probed)) {
+                return probed.toLowerCase(Locale.ROOT);
+            }
+        } catch (IOException ignored) {
+        }
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        return "application/octet-stream";
+    }
+
+    private String normalizePrefix(String prefix) {
+        String normalized = prefix.replace('\\', '/');
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        if (!normalized.endsWith("/")) {
+            normalized = normalized + "/";
         }
         return normalized;
     }
