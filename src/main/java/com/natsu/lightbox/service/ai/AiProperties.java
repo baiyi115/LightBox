@@ -17,6 +17,8 @@ public class AiProperties {
     private String baseUrl;
     private String apiKey;
     private String model;
+    private String embeddingModel = "text-embedding-3-small";
+    private boolean vectorSearchEnabled = true;
 
     private Context context = new Context();
 

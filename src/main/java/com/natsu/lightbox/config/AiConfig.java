@@ -2,7 +2,9 @@ package com.natsu.lightbox.config;
 
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiConfigService;
+import com.natsu.lightbox.service.ai.EmbeddingClient;
 import com.natsu.lightbox.service.ai.OpenAiCompatibleClient;
+import com.natsu.lightbox.service.ai.OpenAiCompatibleEmbeddingClient;
 import com.natsu.lightbox.service.storage.MinioProperties;
 import io.minio.MinioClient;
 import java.util.concurrent.Executor;
@@ -36,6 +38,14 @@ public class AiConfig {
                                            AiProperties aiProperties,
                                            ObjectMapper objectMapper) {
         return new OpenAiCompatibleClient(aiRestClient, aiConfigService, aiProperties, objectMapper);
+    }
+
+    @Bean
+    public EmbeddingClient embeddingClient(RestClient aiRestClient,
+                                           AiConfigService aiConfigService,
+                                           AiProperties aiProperties,
+                                           ObjectMapper objectMapper) {
+        return new OpenAiCompatibleEmbeddingClient(aiRestClient, aiConfigService, aiProperties, objectMapper);
     }
 
     @Bean("aiTaskExecutor")

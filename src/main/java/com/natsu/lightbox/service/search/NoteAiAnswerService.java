@@ -13,6 +13,8 @@ import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.vo.AiSearchAnswerResponse;
 import com.natsu.lightbox.vo.AiSearchReferenceResponse;
+import com.natsu.lightbox.service.search.vector.VectorSearchResult;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,6 +30,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -51,6 +54,7 @@ public class NoteAiAnswerService {
     private final NoteMapper noteMapper;
     private final DemoAccessPolicy demoAccessPolicy;
     private final AiSearchCacheService aiSearchCacheService;
+    private final VectorSearchService vectorSearchService;
     private final ConcurrentMap<String, CompletableFuture<AiSearchAnswerResponse>> inFlightAskRequests =
         new ConcurrentHashMap<>();
 
@@ -62,6 +66,20 @@ public class NoteAiAnswerService {
                                NoteMapper noteMapper,
                                DemoAccessPolicy demoAccessPolicy,
                                AiSearchCacheService aiSearchCacheService) {
+        this(aiClient, aiTaskExecutor, stringRedisTemplate, objectMapper, aiProperties,
+            noteMapper, demoAccessPolicy, aiSearchCacheService, null);
+    }
+
+    @Autowired
+    public NoteAiAnswerService(AiClient aiClient,
+                               @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
+                               StringRedisTemplate stringRedisTemplate,
+                               ObjectMapper objectMapper,
+                               AiProperties aiProperties,
+                               NoteMapper noteMapper,
+                               DemoAccessPolicy demoAccessPolicy,
+                               AiSearchCacheService aiSearchCacheService,
+                               @Autowired(required = false) VectorSearchService vectorSearchService) {
         this.aiClient = aiClient;
         this.aiTaskExecutor = aiTaskExecutor;
         this.stringRedisTemplate = stringRedisTemplate;
@@ -70,6 +88,7 @@ public class NoteAiAnswerService {
         this.noteMapper = noteMapper;
         this.demoAccessPolicy = demoAccessPolicy;
         this.aiSearchCacheService = aiSearchCacheService;
+        this.vectorSearchService = vectorSearchService;
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
@@ -103,7 +122,9 @@ public class NoteAiAnswerService {
     }
 
     public List<AiSearchReference> searchNotes(String query, Long userId) {
-        return recallReferences(userId, query, AI_REFERENCE_LIMIT, demoAccessPolicy.isIsolatedWorkspace());
+        List<AiSearchReference> lexical = recallReferences(userId, query, AI_REFERENCE_LIMIT, demoAccessPolicy.isIsolatedWorkspace());
+        List<AiSearchReference> vector = recallVectorReferences(userId, query, AI_REFERENCE_LIMIT);
+        return mergeWithRrf(lexical, vector, AI_REFERENCE_LIMIT);
     }
 
     private void completeAiAnswerFuture(CompletableFuture<AiSearchAnswerResponse> future,
@@ -128,6 +149,8 @@ public class NoteAiAnswerService {
         }
         CompletableFuture<List<AiSearchReference>> directRecallFuture = safeSupplyAsync("direct recall",
             () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT, isolatedWorkspace), List.of());
+        CompletableFuture<List<AiSearchReference>> vectorRecallFuture = safeSupplyAsync("vector recall",
+            () -> recallVectorReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
         CompletableFuture<List<String>> expandedKeywordsFuture = safeSupplyAsync("keyword expansion",
             () -> aiClient.expandSearchKeywords(request.getQuestion()), List.of());
         CompletableFuture<List<String>> topicKeywordsFuture = safeSupplyAsync("topic extraction",
@@ -140,7 +163,10 @@ public class NoteAiAnswerService {
 
         List<AiSearchReference> references;
         try {
-            references = directRecallFuture
+            CompletableFuture<List<AiSearchReference>> hybridRecallFuture = directRecallFuture
+                .thenCombine(vectorRecallFuture, (direct, vector) -> mergeWithRrf(direct, vector, AI_REFERENCE_LIMIT));
+
+            references = hybridRecallFuture
                 .thenCombine(expandedRecallFuture, this::mergeReferences)
                 .join();
         } catch (CompletionException ex) {
@@ -239,6 +265,60 @@ public class NoteAiAnswerService {
         return notes.stream()
             .map(note -> new AiSearchReference(note.getId(), note.getTitle(), TextUtils.summarize(note.getContentPlain(), 200)))
             .toList();
+    }
+
+    private List<AiSearchReference> recallVectorReferences(Long userId, String question, int limit) {
+        if (vectorSearchService == null || !vectorSearchService.isAvailable() || !StringUtils.hasText(question)) {
+            return List.of();
+        }
+        try {
+            List<VectorSearchResult> results = vectorSearchService.search(userId, question, limit, 0.35);
+            return results.stream()
+                .map(r -> new AiSearchReference(r.getNoteId(), r.getTitle(), TextUtils.summarize(r.getText(), 200)))
+                .toList();
+        } catch (Exception ex) {
+            log.warn("Vector recall failed, bypassing", ex);
+            return List.of();
+        }
+    }
+
+    private List<AiSearchReference> mergeWithRrf(List<AiSearchReference> lexicalReferences,
+                                                 List<AiSearchReference> vectorReferences,
+                                                 int limit) {
+        if (vectorReferences == null || vectorReferences.isEmpty()) {
+            return lexicalReferences != null ? lexicalReferences : List.of();
+        }
+        if (lexicalReferences == null || lexicalReferences.isEmpty()) {
+            return vectorReferences;
+        }
+
+        final int k = 60;
+        Map<Long, Double> rrfScores = new LinkedHashMap<>();
+        Map<Long, AiSearchReference> refMap = new LinkedHashMap<>();
+
+        for (int rank = 0; rank < lexicalReferences.size(); rank++) {
+            AiSearchReference ref = lexicalReferences.get(rank);
+            rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
+            refMap.putIfAbsent(ref.noteId(), ref);
+        }
+
+        for (int rank = 0; rank < vectorReferences.size(); rank++) {
+            AiSearchReference ref = vectorReferences.get(rank);
+            rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
+            refMap.putIfAbsent(ref.noteId(), ref);
+        }
+
+        List<Map.Entry<Long, Double>> sorted = new ArrayList<>(rrfScores.entrySet());
+        sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+
+        List<AiSearchReference> merged = new ArrayList<>();
+        for (Map.Entry<Long, Double> entry : sorted) {
+            merged.add(refMap.get(entry.getKey()));
+            if (merged.size() >= limit) {
+                break;
+            }
+        }
+        return merged;
     }
 
     private List<AiSearchReference> mergeReferences(List<AiSearchReference> directReferences,

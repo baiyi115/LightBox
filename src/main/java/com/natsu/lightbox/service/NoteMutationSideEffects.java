@@ -5,6 +5,8 @@ import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -15,17 +17,29 @@ public class NoteMutationSideEffects {
     private final NoteCacheService cacheService;
     private final DemoAccessPolicy demoAccessPolicy;
     private final AiSearchCacheService aiSearchCacheService;
+    private final VectorSearchService vectorSearchService;
 
     public NoteMutationSideEffects(AsyncTaskEnqueuer asyncTaskEnqueuer,
                                    AfterCommitExecutor afterCommitExecutor,
                                    NoteCacheService cacheService,
                                    DemoAccessPolicy demoAccessPolicy,
                                    AiSearchCacheService aiSearchCacheService) {
+        this(asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService, null);
+    }
+
+    @Autowired
+    public NoteMutationSideEffects(AsyncTaskEnqueuer asyncTaskEnqueuer,
+                                   AfterCommitExecutor afterCommitExecutor,
+                                   NoteCacheService cacheService,
+                                   DemoAccessPolicy demoAccessPolicy,
+                                   AiSearchCacheService aiSearchCacheService,
+                                   @Autowired(required = false) VectorSearchService vectorSearchService) {
         this.asyncTaskEnqueuer = asyncTaskEnqueuer;
         this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
         this.demoAccessPolicy = demoAccessPolicy;
         this.aiSearchCacheService = aiSearchCacheService;
+        this.vectorSearchService = vectorSearchService;
     }
 
     public void afterCreate(NoteEntity note) {
@@ -54,6 +68,10 @@ public class NoteMutationSideEffects {
     public void afterDelete(Long noteId, Long userId) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
             scheduleAiCacheInvalidation(userId);
+            if (vectorSearchService != null) {
+                afterCommitExecutor.execute("vector-delete-note",
+                    () -> vectorSearchService.deleteNote(userId, noteId));
+            }
         }
         scheduleNoteCachesEvict(userId, noteId);
     }

@@ -1,10 +1,12 @@
 package com.natsu.lightbox.service.ai;
 
 import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.Executor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +18,7 @@ public class AIPipelineService {
     private final AiTagService aiTagService;
     private final AiSummaryService aiSummaryService;
     private final AiKeywordService aiKeywordService;
+    private final VectorSearchService vectorSearchService;
     private final AiPipelineTaskRunner taskRunner;
     private final Executor aiTaskExecutor;
 
@@ -24,9 +27,20 @@ public class AIPipelineService {
                              AiKeywordService aiKeywordService,
                              AiPipelineTaskRunner taskRunner,
                              @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
+        this(aiTagService, aiSummaryService, aiKeywordService, null, taskRunner, aiTaskExecutor);
+    }
+
+    @Autowired
+    public AIPipelineService(AiTagService aiTagService,
+                             AiSummaryService aiSummaryService,
+                             AiKeywordService aiKeywordService,
+                             @Autowired(required = false) VectorSearchService vectorSearchService,
+                             AiPipelineTaskRunner taskRunner,
+                             @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
         this.aiTagService = aiTagService;
         this.aiSummaryService = aiSummaryService;
         this.aiKeywordService = aiKeywordService;
+        this.vectorSearchService = vectorSearchService;
         this.taskRunner = taskRunner;
         this.aiTaskExecutor = aiTaskExecutor;
     }
@@ -45,6 +59,11 @@ public class AIPipelineService {
             taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity)));
         aiTaskExecutor.execute(() ->
             taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity)));
+        if (vectorSearchService != null) {
+            aiTaskExecutor.execute(() ->
+                taskRunner.run("vector-index", noteId, userId, fingerprint, () ->
+                    vectorSearchService.indexNote(userId, noteId, noteEntity.getTitle(), noteEntity.getContentPlain())));
+        }
     }
 
     public void processNoteSync(NoteEntity noteEntity) {
@@ -58,6 +77,10 @@ public class AIPipelineService {
         taskRunner.run("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity));
         taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity));
         taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity));
+        if (vectorSearchService != null) {
+            taskRunner.run("vector-index", noteId, userId, fingerprint, () ->
+                vectorSearchService.indexNote(userId, noteId, noteEntity.getTitle(), noteEntity.getContentPlain()));
+        }
     }
 
     public String fingerprint(NoteEntity noteEntity) {
