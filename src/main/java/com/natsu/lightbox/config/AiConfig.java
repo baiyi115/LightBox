@@ -21,7 +21,7 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableConfigurationProperties({AiProperties.class, MinioProperties.class, LocalStorageProperties.class, StorageProperties.class})
+@EnableConfigurationProperties({AiProperties.class, LocalStorageProperties.class, StorageProperties.class})
 public class AiConfig {
 
     @Bean
@@ -71,12 +71,16 @@ public class AiConfig {
         return executor;
     }
 
-    @Bean
+    @Configuration
     @ConditionalOnProperty(name = "lightbox.storage.type", havingValue = "minio")
-    public MinioClient minioClient(MinioProperties minioProperties) {
-        return MinioClient.builder()
-            .endpoint(minioProperties.endpoint())
-            .credentials(minioProperties.accessKey(), minioProperties.secretKey())
-            .build();
+    @EnableConfigurationProperties(MinioProperties.class)
+    static class MinioStorageConfig {
+        @Bean
+        public MinioClient minioClient(MinioProperties minioProperties) {
+            return MinioClient.builder()
+                .endpoint(minioProperties.endpoint())
+                .credentials(minioProperties.accessKey(), minioProperties.secretKey())
+                .build();
+        }
     }
 }
