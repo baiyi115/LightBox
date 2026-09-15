@@ -37,7 +37,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         if (config == null || !config.isVectorSearchEnabled()) {
             return false;
         }
-        return StringUtils.hasText(config.getBaseUrl()) && StringUtils.hasText(config.getApiKey());
+        String effectiveBaseUrl = config.getEffectiveEmbeddingBaseUrl();
+        String effectiveApiKey = config.getEffectiveEmbeddingApiKey();
+        return StringUtils.hasText(effectiveBaseUrl) && StringUtils.hasText(effectiveApiKey);
     }
 
     @Override
@@ -60,7 +62,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             ? config.getEmbeddingModel()
             : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel() : "text-embedding-3-small");
 
-        String endpoint = resolveEmbeddingEndpoint(config.getBaseUrl());
+        String baseUrl = config != null ? config.getEffectiveEmbeddingBaseUrl() : aiProperties.getBaseUrl();
+        String apiKey = config != null ? config.getEffectiveEmbeddingApiKey() : aiProperties.getApiKey();
+        String endpoint = resolveEmbeddingEndpoint(baseUrl);
         Map<String, Object> body = new HashMap<>();
         body.put("model", embeddingModel);
         body.put("input", texts.size() == 1 ? texts.get(0) : texts);
@@ -68,7 +72,7 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         try {
             JsonNode response = restClient.post()
                 .uri(endpoint)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()
@@ -132,6 +136,8 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             .apiKey(aiProperties.getApiKey())
             .model(aiProperties.getModel())
             .embeddingModel(aiProperties.getEmbeddingModel())
+            .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
+            .embeddingApiKey(aiProperties.getEmbeddingApiKey())
             .vectorSearchEnabled(aiProperties.isVectorSearchEnabled())
             .enabled(aiProperties.isEnabled())
             .build();

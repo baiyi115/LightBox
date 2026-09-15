@@ -31,6 +31,12 @@ public class AiConfigEntity {
     @TableField("embedding_model")
     private String embeddingModel;
 
+    @TableField("embedding_base_url")
+    private String embeddingBaseUrl;
+
+    @TableField("embedding_api_key")
+    private String embeddingApiKey;
+
     @TableField("vector_search_enabled")
     private Boolean vectorSearchEnabled;
 

@@ -152,6 +152,9 @@ export interface AdminAiConfig {
   configured?: boolean
   model: string
   embeddingModel?: string
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
+  hasEmbeddingApiKey?: boolean
   vectorSearchEnabled?: boolean
   enabled: boolean
   dailyFreeQuota: number
@@ -164,6 +167,8 @@ export interface AdminAiConfigUpdate {
   apiKey?: string | null
   model: string
   embeddingModel?: string | null
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
   vectorSearchEnabled?: boolean
   enabled: boolean
   dailyFreeQuota: number
@@ -174,6 +179,8 @@ export interface AdminAiConfigTestRequest {
   apiKey?: string | null
   model?: string | null
   embeddingModel?: string | null
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
   testType?: 'chat' | 'embedding' | null
 }
 

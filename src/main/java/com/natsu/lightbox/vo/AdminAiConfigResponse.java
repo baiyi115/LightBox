@@ -15,6 +15,9 @@ public class AdminAiConfigResponse {
     private String apiKey;
     private String model;
     private String embeddingModel;
+    private String embeddingBaseUrl;
+    private String embeddingApiKey;
+    private Boolean hasEmbeddingApiKey;
     private Boolean vectorSearchEnabled;
     private Boolean enabled;
     private Integer dailyFreeQuota;

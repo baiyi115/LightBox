@@ -14,6 +14,9 @@ services:
       AI_BASEURL: ${AI_BASEURL:-}
       AI_APIKEY: ${AI_APIKEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
+      AI_EMBEDDING_BASEURL: ${AI_EMBEDDING_BASEURL:-}
+      AI_EMBEDDING_APIKEY: ${AI_EMBEDDING_APIKEY:-}
       JAVA_OPTS: ${JAVA_OPTS:--Xms64m -Xmx200m -Xss384k -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:CICompilerCount=2 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}
       TZ: Asia/Shanghai
     ports:

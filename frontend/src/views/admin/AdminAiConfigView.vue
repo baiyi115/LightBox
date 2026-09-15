@@ -4,10 +4,12 @@ import {
   Check,
   Close,
   Cpu,
+  Hide,
   Lightning,
   Refresh,
   Search,
   Timer,
+  View,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { getAiConfig, testAiConfig, updateAiConfig } from '@/api/admin'
@@ -23,6 +25,8 @@ const saving = ref(false)
 const testingChat = ref(false)
 const testingEmbedding = ref(false)
 const showApiKey = ref(false)
+const showEmbeddingApiKey = ref(false)
+const useCustomEmbeddingEndpoint = ref(false)
 
 const currentConfig = ref<AdminAiConfig | null>(null)
 const chatTestResult = ref<AdminAiConfigTestResponse | null>(null)
@@ -33,6 +37,8 @@ const form = reactive<AdminAiConfigUpdate>({
   apiKey: '',
   model: 'gpt-4o-mini',
   embeddingModel: 'text-embedding-3-small',
+  embeddingBaseUrl: '',
+  embeddingApiKey: '',
   vectorSearchEnabled: true,
   enabled: true,
   dailyFreeQuota: 50,
@@ -44,6 +50,14 @@ const hasApiKeyConfigured = computed(() => {
 
 const maskedApiKey = computed(() => {
   return currentConfig.value?.apiKeyMasked || currentConfig.value?.apiKey || '未配置'
+})
+
+const hasEmbeddingApiKeyConfigured = computed(() => {
+  return !!currentConfig.value?.hasEmbeddingApiKey || !!currentConfig.value?.embeddingApiKey
+})
+
+const maskedEmbeddingApiKey = computed(() => {
+  return currentConfig.value?.embeddingApiKey || '未配置'
 })
 
 interface ProviderPreset {
@@ -66,8 +80,8 @@ const presets: ProviderPreset[] = [
     name: 'DeepSeek (深度求索)',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
-    embeddingModel: 'text-embedding-3-small',
-    hint: '高性价比对话大模型',
+    embeddingModel: 'BAAI/bge-m3',
+    hint: '高性价比对话大模型（可搭配第三方向量端点）',
   },
   {
     name: '硅基流动 (SiliconFlow)',
@@ -92,11 +106,72 @@ const presets: ProviderPreset[] = [
   },
 ]
 
+interface EmbeddingModelPreset {
+  name: string
+  model: string
+  provider: string
+  dimension: string
+  recommendedBaseUrl?: string
+}
+
+const embeddingPresets: EmbeddingModelPreset[] = [
+  {
+    name: 'text-embedding-3-small',
+    model: 'text-embedding-3-small',
+    provider: 'OpenAI',
+    dimension: '1536维',
+    recommendedBaseUrl: 'https://api.openai.com/v1',
+  },
+  {
+    name: 'text-embedding-3-large',
+    model: 'text-embedding-3-large',
+    provider: 'OpenAI',
+    dimension: '3072维',
+    recommendedBaseUrl: 'https://api.openai.com/v1',
+  },
+  {
+    name: 'BAAI/bge-m3 (推荐)',
+    model: 'BAAI/bge-m3',
+    provider: '硅基流动 / 本地',
+    dimension: '1024维',
+    recommendedBaseUrl: 'https://api.siliconflow.cn/v1',
+  },
+  {
+    name: 'text-embedding-v3 (通义千问)',
+    model: 'text-embedding-v3',
+    provider: '阿里云',
+    dimension: '1024维',
+    recommendedBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  },
+  {
+    name: 'BAAI/bge-large-zh-v1.5',
+    model: 'BAAI/bge-large-zh-v1.5',
+    provider: '硅基流动 / 本地',
+    dimension: '1024维',
+    recommendedBaseUrl: 'https://api.siliconflow.cn/v1',
+  },
+  {
+    name: 'nomic-embed-text (本地轻量)',
+    model: 'nomic-embed-text',
+    provider: 'Ollama',
+    dimension: '768维',
+    recommendedBaseUrl: 'http://localhost:11434/v1',
+  },
+]
+
 function applyPreset(preset: ProviderPreset) {
   form.baseUrl = preset.baseUrl
   form.model = preset.model
   form.embeddingModel = preset.embeddingModel
   ElMessage.info(`已应用 ${preset.name} 预设`)
+}
+
+function applyEmbeddingPreset(preset: EmbeddingModelPreset) {
+  form.embeddingModel = preset.model
+  if (useCustomEmbeddingEndpoint.value && !form.embeddingBaseUrl?.trim() && preset.recommendedBaseUrl) {
+    form.embeddingBaseUrl = preset.recommendedBaseUrl
+  }
+  ElMessage.info(`已选用 Embedding 模型: ${preset.model}`)
 }
 
 onMounted(async () => {
@@ -111,6 +186,9 @@ async function loadConfig() {
     form.baseUrl = config.baseUrl || 'https://api.openai.com/v1'
     form.model = config.model || 'gpt-4o-mini'
     form.embeddingModel = config.embeddingModel || 'text-embedding-3-small'
+    form.embeddingBaseUrl = config.embeddingBaseUrl || ''
+    form.embeddingApiKey = ''
+    useCustomEmbeddingEndpoint.value = !!config.embeddingBaseUrl || !!config.hasEmbeddingApiKey
     form.vectorSearchEnabled = config.vectorSearchEnabled !== false
     form.enabled = config.enabled !== false
     form.dailyFreeQuota = config.dailyFreeQuota ?? 50
@@ -141,6 +219,8 @@ async function handleSave() {
       apiKey: form.apiKey?.trim() ? form.apiKey.trim() : undefined,
       model: form.model.trim(),
       embeddingModel: form.embeddingModel?.trim() ? form.embeddingModel.trim() : 'text-embedding-3-small',
+      embeddingBaseUrl: useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : '',
+      embeddingApiKey: useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
       vectorSearchEnabled: form.vectorSearchEnabled,
       enabled: form.enabled,
       dailyFreeQuota: Math.max(0, Number(form.dailyFreeQuota) || 0),
@@ -148,6 +228,7 @@ async function handleSave() {
     const updated = await updateAiConfig(payload)
     currentConfig.value = updated
     form.apiKey = ''
+    form.embeddingApiKey = ''
     ElMessage.success('AI 与向量检索配置已保存并即时生效')
   } catch (err) {
     if (!isHandledError(err)) {
@@ -196,7 +277,11 @@ async function handleTestChat() {
 }
 
 async function handleTestEmbedding() {
-  if (!form.baseUrl.trim()) {
+  const effectiveBaseUrl = (useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim())
+    ? form.embeddingBaseUrl.trim()
+    : form.baseUrl.trim()
+
+  if (!effectiveBaseUrl) {
     ElMessage.warning('请先输入 Base URL 再进行测试')
     return
   }
@@ -212,6 +297,8 @@ async function handleTestEmbedding() {
       baseUrl: form.baseUrl.trim(),
       apiKey: form.apiKey?.trim() ? form.apiKey.trim() : undefined,
       embeddingModel: form.embeddingModel.trim(),
+      embeddingBaseUrl: useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : undefined,
+      embeddingApiKey: useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
       testType: 'embedding',
     })
     embeddingTestResult.value = res
@@ -469,16 +556,87 @@ async function handleTestEmbedding() {
             <label>
               <span>Embedding 嵌入模型名称<em class="admin-required">*</em></span>
             </label>
+            <div class="embedding-presets-row">
+              <span class="embedding-preset-label">快捷选择推荐模型:</span>
+              <div class="embedding-preset-chips">
+                <button
+                  v-for="ep in embeddingPresets"
+                  :key="ep.model"
+                  type="button"
+                  class="embedding-preset-chip"
+                  :class="{ 'is-active': form.embeddingModel === ep.model }"
+                  @click="applyEmbeddingPreset(ep)"
+                  :title="`${ep.provider} · ${ep.dimension}`"
+                >
+                  <span class="ep-name">{{ ep.name }}</span>
+                  <span class="ep-meta">{{ ep.dimension }}</span>
+                </button>
+              </div>
+            </div>
             <input
               v-model="form.embeddingModel"
               type="text"
               class="admin-input"
-              placeholder="例如: text-embedding-3-small 或 BAAI/bge-m3"
+              placeholder="可直接输入任意自定义模型，例如: text-embedding-3-small, BAAI/bge-m3, text-embedding-v3"
             />
             <span class="admin-hint">
-              提供 <code>/embeddings</code> 端点的标准模型名称，文本切片将自动调用该端点生成高维向量并存入 Redis。
+              提供 <code>/embeddings</code> 端点的模型名称，文本切片将调用该端点生成高维向量并存入 Redis。可直接手动输入任意模型名称。
             </span>
           </div>
+
+          <!-- Independent Custom Embedding Endpoint Toggle -->
+          <label class="admin-checkbox-card admin-checkbox-card--nested" :class="{ 'is-active': useCustomEmbeddingEndpoint }">
+            <input v-model="useCustomEmbeddingEndpoint" type="checkbox" />
+            <div class="admin-checkbox-card__body">
+              <strong>使用独立的 Embedding 端点与 API Key (按需配置)</strong>
+              <small>
+                主对话服务（如 DeepSeek 官方 API）不提供向量接口时，开启此项可将 Embedding 请求路由到独立的提供商（如硅基流动 SiliconFlow、通义千问 DashScope 或本地 Ollama）。未勾选时默认继承上方的通用 Base URL 与 API Key。
+              </small>
+            </div>
+          </label>
+
+          <template v-if="useCustomEmbeddingEndpoint">
+            <div class="admin-form-group">
+              <label>
+                <span>独立 Embedding Base URL</span>
+              </label>
+              <input
+                v-model="form.embeddingBaseUrl"
+                type="text"
+                class="admin-input"
+                placeholder="例如: https://api.siliconflow.cn/v1 或 http://localhost:11434/v1 (留空则继承主地址)"
+              />
+              <span class="admin-hint">
+                向量服务提供商的基础 API 地址，留空则默认回退使用主 Base URL。
+              </span>
+            </div>
+
+            <div class="admin-form-group">
+              <label>
+                <span>独立 Embedding API Key</span>
+              </label>
+              <div class="input-with-action">
+                <input
+                  v-model="form.embeddingApiKey"
+                  :type="showEmbeddingApiKey ? 'text' : 'password'"
+                  class="admin-input"
+                  :placeholder="hasEmbeddingApiKeyConfigured ? `已配置独立密钥 (${maskedEmbeddingApiKey})，留空保持不变` : '请输入独立向量提供商的 API Key (本地 Ollama 可不填)'"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="admin-btn admin-btn--ghost"
+                  @click="showEmbeddingApiKey = !showEmbeddingApiKey"
+                  :title="showEmbeddingApiKey ? '隐藏独立 Key' : '显示独立 Key'"
+                >
+                  <el-icon><component :is="showEmbeddingApiKey ? Hide : View" /></el-icon>
+                </button>
+              </div>
+              <span class="admin-hint">
+                独立向量服务专属的身份凭据。若留空且未输入新密钥，系统将自动继承使用主 API Key。
+              </span>
+            </div>
+          </template>
 
           <!-- Embedding Test Banner -->
           <div
@@ -633,6 +791,77 @@ async function handleTestEmbedding() {
 .preset-chip small {
   font-size: 11.5px;
   color: var(--lb-text-muted);
+}
+
+.embedding-presets-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.embedding-preset-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--lb-text-secondary, #475467);
+}
+
+.embedding-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.embedding-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--lb-radius-sm, 6px);
+  border: 1px solid var(--lb-border, #eaecf0);
+  background: var(--lb-surface-subtle, #f8f9fa);
+  color: var(--lb-text-primary, #1d2939);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.embedding-preset-chip:hover {
+  border-color: var(--lb-primary, #0f766e);
+  background: var(--lb-surface-hover, #f0fdfa);
+}
+
+.embedding-preset-chip.is-active {
+  border-color: var(--lb-primary, #0f766e);
+  background: var(--lb-primary-soft, #e6fffa);
+  color: var(--lb-primary-dark, #0d5f58);
+  font-weight: 600;
+}
+
+.embedding-preset-chip .ep-meta {
+  font-size: 10.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--lb-text-muted, #667085);
+}
+
+.admin-checkbox-card--nested {
+  margin-top: 14px;
+  margin-bottom: 14px;
+  background: var(--lb-surface-subtle, #fcfcfd);
+  border-left: 3px solid var(--lb-primary, #0f766e);
+}
+
+.admin-btn--ghost {
+  background: transparent;
+  border: 1px solid var(--lb-border, #eaecf0);
+  color: var(--lb-text-secondary, #475467);
+  padding: 0 10px;
+}
+
+.admin-btn--ghost:hover {
+  background: var(--lb-surface-hover, #f8f9fa);
 }
 
 .input-with-action {

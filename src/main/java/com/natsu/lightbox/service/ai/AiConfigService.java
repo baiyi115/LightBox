@@ -57,6 +57,14 @@ public class AiConfigService {
             ? entity.getEmbeddingModel().trim()
             : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel().trim() : "text-embedding-3-small");
 
+        String embeddingBaseUrl = (entity != null && StringUtils.hasText(entity.getEmbeddingBaseUrl()))
+            ? entity.getEmbeddingBaseUrl().trim()
+            : (StringUtils.hasText(aiProperties.getEmbeddingBaseUrl()) ? aiProperties.getEmbeddingBaseUrl().trim() : null);
+
+        String embeddingApiKey = (entity != null && StringUtils.hasText(entity.getEmbeddingApiKey()))
+            ? entity.getEmbeddingApiKey().trim()
+            : (StringUtils.hasText(aiProperties.getEmbeddingApiKey()) ? aiProperties.getEmbeddingApiKey().trim() : null);
+
         boolean vectorSearchEnabled = (entity != null && entity.getVectorSearchEnabled() != null)
             ? entity.getVectorSearchEnabled()
             : aiProperties.isVectorSearchEnabled();
@@ -70,6 +78,8 @@ public class AiConfigService {
             .apiKey(apiKey)
             .model(model)
             .embeddingModel(embeddingModel)
+            .embeddingBaseUrl(embeddingBaseUrl)
+            .embeddingApiKey(embeddingApiKey)
             .vectorSearchEnabled(vectorSearchEnabled)
             .enabled(enabled)
             .dailyFreeQuota(dailyFreeQuota)
@@ -88,6 +98,9 @@ public class AiConfigService {
         String apiKey = entity != null ? maskApiKey(entity.getApiKey()) : "";
         String model = entity != null && entity.getModel() != null ? entity.getModel() : "";
         String embeddingModel = entity != null && entity.getEmbeddingModel() != null ? entity.getEmbeddingModel() : effective.getEmbeddingModel();
+        String embeddingBaseUrl = entity != null && entity.getEmbeddingBaseUrl() != null ? entity.getEmbeddingBaseUrl() : (effective.getEmbeddingBaseUrl() != null ? effective.getEmbeddingBaseUrl() : "");
+        String embeddingApiKey = entity != null ? maskApiKey(entity.getEmbeddingApiKey()) : "";
+        Boolean hasEmbeddingApiKey = entity != null && StringUtils.hasText(entity.getEmbeddingApiKey());
         Boolean vectorSearchEnabled = entity != null && entity.getVectorSearchEnabled() != null ? entity.getVectorSearchEnabled() : effective.isVectorSearchEnabled();
         Boolean enabled = entity != null && entity.getEnabled() != null ? entity.getEnabled() : effective.isEnabled();
         Integer dailyFreeQuota = entity != null && entity.getDailyFreeQuota() != null ? entity.getDailyFreeQuota() : effective.getDailyFreeQuota();
@@ -99,6 +112,9 @@ public class AiConfigService {
             .apiKey(apiKey)
             .model(model)
             .embeddingModel(embeddingModel)
+            .embeddingBaseUrl(embeddingBaseUrl)
+            .embeddingApiKey(embeddingApiKey)
+            .hasEmbeddingApiKey(hasEmbeddingApiKey)
             .vectorSearchEnabled(vectorSearchEnabled)
             .enabled(enabled)
             .dailyFreeQuota(dailyFreeQuota)
@@ -119,6 +135,8 @@ public class AiConfigService {
                 .apiKey("")
                 .model("")
                 .embeddingModel("text-embedding-3-small")
+                .embeddingBaseUrl("")
+                .embeddingApiKey("")
                 .vectorSearchEnabled(true)
                 .enabled(true)
                 .dailyFreeQuota(50)
@@ -134,6 +152,9 @@ public class AiConfigService {
         if (request.getEmbeddingModel() != null) {
             entity.setEmbeddingModel(request.getEmbeddingModel().trim());
         }
+        if (request.getEmbeddingBaseUrl() != null) {
+            entity.setEmbeddingBaseUrl(request.getEmbeddingBaseUrl().trim());
+        }
         if (request.getVectorSearchEnabled() != null) {
             entity.setVectorSearchEnabled(request.getVectorSearchEnabled());
         }
@@ -148,6 +169,12 @@ public class AiConfigService {
             // If masked, keep existing key
             if (!isMasked(newKey)) {
                 entity.setApiKey(newKey);
+            }
+        }
+        if (request.getEmbeddingApiKey() != null) {
+            String newEmbeddingKey = request.getEmbeddingApiKey().trim();
+            if (!isMasked(newEmbeddingKey)) {
+                entity.setEmbeddingApiKey(newEmbeddingKey);
             }
         }
 
@@ -184,16 +211,36 @@ public class AiConfigService {
                 ? request.getEmbeddingModel().trim()
                 : (effective != null ? effective.getEmbeddingModel() : "");
 
-            if (!StringUtils.hasText(targetBaseUrl) || !StringUtils.hasText(targetApiKey) || !StringUtils.hasText(targetEmbeddingModel)) {
+            String targetEmbeddingBaseUrl = "";
+            if (request != null && StringUtils.hasText(request.getEmbeddingBaseUrl())) {
+                targetEmbeddingBaseUrl = request.getEmbeddingBaseUrl().trim();
+            } else if (StringUtils.hasText(targetBaseUrl)) {
+                targetEmbeddingBaseUrl = targetBaseUrl;
+            } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingBaseUrl())) {
+                targetEmbeddingBaseUrl = effective.getEffectiveEmbeddingBaseUrl();
+            }
+
+            String targetEmbeddingApiKey = "";
+            if (request != null && StringUtils.hasText(request.getEmbeddingApiKey()) && !isMasked(request.getEmbeddingApiKey())) {
+                targetEmbeddingApiKey = request.getEmbeddingApiKey().trim();
+            } else if (request != null && isMasked(request.getEmbeddingApiKey()) && effective != null) {
+                targetEmbeddingApiKey = effective.getEffectiveEmbeddingApiKey();
+            } else if (StringUtils.hasText(targetApiKey)) {
+                targetEmbeddingApiKey = targetApiKey;
+            } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingApiKey())) {
+                targetEmbeddingApiKey = effective.getEffectiveEmbeddingApiKey();
+            }
+
+            if (!StringUtils.hasText(targetEmbeddingBaseUrl) || !StringUtils.hasText(targetEmbeddingApiKey) || !StringUtils.hasText(targetEmbeddingModel)) {
                 return AdminAiConfigTestResponse.builder()
                     .success(false)
                     .model(targetEmbeddingModel)
-                    .message("Base URL、API Key 或 Embedding 模型名称未配置完整")
+                    .message("Embedding 基础地址 (Base URL)、API Key 或模型名称未配置完整")
                     .latencyMs(null)
                     .build();
             }
 
-            String endpoint = OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(targetBaseUrl);
+            String endpoint = OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(targetEmbeddingBaseUrl);
             SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
             requestFactory.setConnectTimeout(5000);
             requestFactory.setReadTimeout(10000);
@@ -208,7 +255,7 @@ public class AiConfigService {
 
                 JsonNode response = testClient.post()
                     .uri(endpoint)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetApiKey)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetEmbeddingApiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
