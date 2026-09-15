@@ -60,120 +60,6 @@ const maskedEmbeddingApiKey = computed(() => {
   return currentConfig.value?.embeddingApiKey || '未配置'
 })
 
-interface ProviderPreset {
-  name: string
-  baseUrl: string
-  model: string
-  embeddingModel: string
-  hint: string
-}
-
-const presets: ProviderPreset[] = [
-  {
-    name: 'OpenAI (官方)',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
-    embeddingModel: 'text-embedding-3-small',
-    hint: '标准 OpenAI API，全功能支持',
-  },
-  {
-    name: 'DeepSeek (深度求索)',
-    baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-    embeddingModel: 'BAAI/bge-m3',
-    hint: '高性价比对话大模型（可搭配第三方向量端点）',
-  },
-  {
-    name: '硅基流动 (SiliconFlow)',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    model: 'deepseek-ai/DeepSeek-V3',
-    embeddingModel: 'BAAI/bge-m3',
-    hint: '国内高速大模型与开源 Embedding 托管',
-  },
-  {
-    name: '通义千问 (Qwen)',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-plus',
-    embeddingModel: 'text-embedding-v3',
-    hint: '阿里云 DashScope OpenAI 兼容模式',
-  },
-  {
-    name: 'Ollama (本地部署)',
-    baseUrl: 'http://localhost:11434/v1',
-    model: 'qwen2.5:7b',
-    embeddingModel: 'bge-m3',
-    hint: '本地私有化大模型与向量服务',
-  },
-]
-
-interface EmbeddingModelPreset {
-  name: string
-  model: string
-  provider: string
-  dimension: string
-  recommendedBaseUrl?: string
-}
-
-const embeddingPresets: EmbeddingModelPreset[] = [
-  {
-    name: 'text-embedding-3-small',
-    model: 'text-embedding-3-small',
-    provider: 'OpenAI',
-    dimension: '1536维',
-    recommendedBaseUrl: 'https://api.openai.com/v1',
-  },
-  {
-    name: 'text-embedding-3-large',
-    model: 'text-embedding-3-large',
-    provider: 'OpenAI',
-    dimension: '3072维',
-    recommendedBaseUrl: 'https://api.openai.com/v1',
-  },
-  {
-    name: 'BAAI/bge-m3 (推荐)',
-    model: 'BAAI/bge-m3',
-    provider: '硅基流动 / 本地',
-    dimension: '1024维',
-    recommendedBaseUrl: 'https://api.siliconflow.cn/v1',
-  },
-  {
-    name: 'text-embedding-v3 (通义千问)',
-    model: 'text-embedding-v3',
-    provider: '阿里云',
-    dimension: '1024维',
-    recommendedBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  },
-  {
-    name: 'BAAI/bge-large-zh-v1.5',
-    model: 'BAAI/bge-large-zh-v1.5',
-    provider: '硅基流动 / 本地',
-    dimension: '1024维',
-    recommendedBaseUrl: 'https://api.siliconflow.cn/v1',
-  },
-  {
-    name: 'nomic-embed-text (本地轻量)',
-    model: 'nomic-embed-text',
-    provider: 'Ollama',
-    dimension: '768维',
-    recommendedBaseUrl: 'http://localhost:11434/v1',
-  },
-]
-
-function applyPreset(preset: ProviderPreset) {
-  form.baseUrl = preset.baseUrl
-  form.model = preset.model
-  form.embeddingModel = preset.embeddingModel
-  ElMessage.info(`已应用 ${preset.name} 预设`)
-}
-
-function applyEmbeddingPreset(preset: EmbeddingModelPreset) {
-  form.embeddingModel = preset.model
-  if (useCustomEmbeddingEndpoint.value && !form.embeddingBaseUrl?.trim() && preset.recommendedBaseUrl) {
-    form.embeddingBaseUrl = preset.recommendedBaseUrl
-  }
-  ElMessage.info(`已选用 Embedding 模型: ${preset.model}`)
-}
-
 onMounted(async () => {
   await loadConfig()
 })
@@ -412,29 +298,6 @@ async function handleTestEmbedding() {
         </article>
       </section>
 
-      <!-- Provider Quick Presets -->
-      <section class="admin-card">
-        <div class="admin-card-head">
-          <div>
-            <h2 class="admin-card-title">快速供应商预设 (Quick Presets)</h2>
-            <p class="admin-card-desc">选择主流 AI 服务商一键填入标准 Base URL 与推荐的对话/嵌入模型。</p>
-          </div>
-        </div>
-        <div class="presets-row">
-          <button
-            v-for="preset in presets"
-            :key="preset.name"
-            type="button"
-            class="preset-chip"
-            :title="preset.hint"
-            @click="applyPreset(preset)"
-          >
-            <strong>{{ preset.name }}</strong>
-            <small>{{ preset.model }}</small>
-          </button>
-        </div>
-      </section>
-
       <!-- Section 1: Chat LLM Configuration -->
       <section class="admin-card">
         <div class="admin-card-head">
@@ -556,31 +419,14 @@ async function handleTestEmbedding() {
             <label>
               <span>Embedding 嵌入模型名称<em class="admin-required">*</em></span>
             </label>
-            <div class="embedding-presets-row">
-              <span class="embedding-preset-label">快捷选择推荐模型:</span>
-              <div class="embedding-preset-chips">
-                <button
-                  v-for="ep in embeddingPresets"
-                  :key="ep.model"
-                  type="button"
-                  class="embedding-preset-chip"
-                  :class="{ 'is-active': form.embeddingModel === ep.model }"
-                  @click="applyEmbeddingPreset(ep)"
-                  :title="`${ep.provider} · ${ep.dimension}`"
-                >
-                  <span class="ep-name">{{ ep.name }}</span>
-                  <span class="ep-meta">{{ ep.dimension }}</span>
-                </button>
-              </div>
-            </div>
             <input
               v-model="form.embeddingModel"
               type="text"
               class="admin-input"
-              placeholder="可直接输入任意自定义模型，例如: text-embedding-3-small, BAAI/bge-m3, text-embedding-v3"
+              placeholder="例如: text-embedding-3-small 或 BAAI/bge-m3"
             />
             <span class="admin-hint">
-              提供 <code>/embeddings</code> 端点的模型名称，文本切片将调用该端点生成高维向量并存入 Redis。可直接手动输入任意模型名称。
+              提供 <code>/embeddings</code> 端点的标准模型名称，系统将调用该模型生成向量并存入 Redis。
             </span>
           </div>
 
@@ -756,94 +602,6 @@ async function handleTestEmbedding() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.presets-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.preset-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 14px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-surface-subtle);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  text-align: left;
-}
-
-.preset-chip:hover {
-  background: var(--lb-surface-hover);
-  border-color: var(--lb-accent);
-}
-
-.preset-chip strong {
-  font-size: 13px;
-  color: var(--lb-text-strong);
-}
-
-.preset-chip small {
-  font-size: 11.5px;
-  color: var(--lb-text-muted);
-}
-
-.embedding-presets-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.embedding-preset-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--lb-text-secondary, #475467);
-}
-
-.embedding-preset-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.embedding-preset-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--lb-radius-sm, 6px);
-  border: 1px solid var(--lb-border, #eaecf0);
-  background: var(--lb-surface-subtle, #f8f9fa);
-  color: var(--lb-text-primary, #1d2939);
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.embedding-preset-chip:hover {
-  border-color: var(--lb-primary, #0f766e);
-  background: var(--lb-surface-hover, #f0fdfa);
-}
-
-.embedding-preset-chip.is-active {
-  border-color: var(--lb-primary, #0f766e);
-  background: var(--lb-primary-soft, #e6fffa);
-  color: var(--lb-primary-dark, #0d5f58);
-  font-weight: 600;
-}
-
-.embedding-preset-chip .ep-meta {
-  font-size: 10.5px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--lb-text-muted, #667085);
 }
 
 .admin-checkbox-card--nested {
