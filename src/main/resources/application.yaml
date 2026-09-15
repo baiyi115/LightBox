@@ -1,5 +1,15 @@
 server:
   port: 8088
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml
+    min-response-size: 1024
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:25}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:4}
+    accept-count: 50
+    max-connections: 1000
 
 rocketmq:
   # defaultMQProducer is gated on @ConditionalOnProperty(["name-server",
@@ -15,6 +25,14 @@ spring:
     default: local
   application:
     name: lightbox
+  web:
+    resources:
+      chain:
+        cache: true
+      cache:
+        cachecontrol:
+          max-age: 30d
+          cache-public: true
   servlet:
     multipart:
       max-file-size: 5MB

@@ -1,5 +1,15 @@
 server:
   forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml
+    min-response-size: 1024
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:25}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:4}
+    accept-count: 50
+    max-connections: 1000
 
 springdoc:
   api-docs:
@@ -8,13 +18,21 @@ springdoc:
     enabled: false
 
 spring:
+  web:
+    resources:
+      chain:
+        cache: true
+      cache:
+        cachecontrol:
+          max-age: 30d
+          cache-public: true
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${MYSQL_USERNAME:lightbox}
     password: ${MYSQL_PASSWORD}
     hikari:
-      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:10}
-      minimum-idle: 5
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:8}
+      minimum-idle: ${HIKARI_MIN_IDLE:2}
       connection-timeout: 5000
       max-lifetime: 1500000
       leak-detection-threshold: 60000

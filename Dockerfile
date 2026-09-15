@@ -26,6 +26,6 @@ COPY --from=backend-build /workspace/target/lightbox-0.0.1-SNAPSHOT.jar /app/lig
 USER lightbox
 EXPOSE 8088
 
-ENV JAVA_OPTS="-Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC"
+ENV JAVA_OPTS="-Xms96m -Xmx256m -Xss512k -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/lightbox.jar"]
