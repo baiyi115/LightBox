@@ -270,7 +270,7 @@ function updateSlashStateFromValue() {
 
 function bindEditorEvents() {
   if (!editorEl.value || editorEventsBound) return
-  editorEventTarget = editorEl.value
+  editorEventTarget = editorEl.value.parentElement || editorEl.value
   editorEventTarget.addEventListener('keydown', onEditorKeydown)
   editorEventTarget.addEventListener('keyup', onEditorKeyup)
   editorEventTarget.addEventListener('input', scheduleSlashSelectionUpdate)
@@ -639,7 +639,6 @@ function onEditorShellPointerMove(event: PointerEvent) {
   const target = event.target as Element | null
 
   if (selectedBlockMeta.value) {
-    syncSelectedBlockFromDom()
     clearParagraphHover()
     return
   }
@@ -657,15 +656,17 @@ function onEditorShellPointerMove(event: PointerEvent) {
   }
   if (block) {
     cancelHoverClear()
-    hoveredBlock.value = block
-    markBlockHovered(block)
-    positionBlockHandle(block)
-    if (getSelectableBlockType(block) === 'paragraph') {
-      hoveredParagraph.value = block
-      positionBlockPlus(block)
-      blockPlusVisible.value = true
-    } else {
-      clearParagraphHover()
+    if (hoveredBlock.value !== block) {
+      hoveredBlock.value = block
+      markBlockHovered(block)
+      positionBlockHandle(block)
+      if (getSelectableBlockType(block) === 'paragraph') {
+        hoveredParagraph.value = block
+        positionBlockPlus(block)
+        blockPlusVisible.value = true
+      } else {
+        clearParagraphHover()
+      }
     }
     return
   }
@@ -673,17 +674,20 @@ function onEditorShellPointerMove(event: PointerEvent) {
   const paragraph = findParagraphBlock(target)
   if (paragraph) {
     cancelHoverClear()
-    // Non-special blocks get both the 6-dot handle and the insert-plus affordance.
-    hoveredBlock.value = paragraph
-    markBlockHovered(paragraph)
-    positionBlockHandle(paragraph)
-    hoveredParagraph.value = paragraph
-    positionBlockPlus(paragraph)
-    blockPlusVisible.value = true
+    if (hoveredBlock.value !== paragraph) {
+      hoveredBlock.value = paragraph
+      markBlockHovered(paragraph)
+      positionBlockHandle(paragraph)
+      hoveredParagraph.value = paragraph
+      positionBlockPlus(paragraph)
+      blockPlusVisible.value = true
+    }
     return
   }
 
-  markBlockHovered(null)
+  if (hoveredBlock.value != null) {
+    markBlockHovered(null)
+  }
   scheduleHoverClear()
 }
 
@@ -2382,8 +2386,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
         <div
           class="editor-shell"
-          @pointermove="onEditorShellPointerMove"
-          @pointerleave="onEditorShellPointerLeave"
         >
           <div ref="editorEl" class="vditor-host"></div>
 

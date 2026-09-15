@@ -245,6 +245,9 @@ public class NoteService {
 
     private PageResponse<NoteSummaryResponse> listActiveNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getFolderId,
+                NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
+                NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
             .eq(NoteEntity::getUserId, userId)
             .isNull(NoteEntity::getDeletedAt)
             .orderByDesc(NoteEntity::getPinned, NoteEntity::getUpdatedAt, NoteEntity::getId);
@@ -280,6 +283,9 @@ public class NoteService {
 
     private PageResponse<NoteSummaryResponse> listDeletedNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getFolderId,
+                NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
+                NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
             .eq(NoteEntity::getUserId, userId)
             .isNotNull(NoteEntity::getDeletedAt)
             .orderByDesc(NoteEntity::getDeletedAt, NoteEntity::getId);
@@ -296,6 +302,8 @@ public class NoteService {
     public List<NoteTreeNodeResponse> getNoteTree() {
         Long userId = SecurityUtils.getCurrentUserId();
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getParentId,
+                NoteEntity::getFolderId, NoteEntity::getSortOrder)
             .eq(NoteEntity::getUserId, userId)
             .isNull(NoteEntity::getDeletedAt)
             .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));

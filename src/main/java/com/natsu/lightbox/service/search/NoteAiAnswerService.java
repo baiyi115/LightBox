@@ -149,8 +149,10 @@ public class NoteAiAnswerService {
         }
         CompletableFuture<List<AiSearchReference>> directRecallFuture = safeSupplyAsync("direct recall",
             () -> recallReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT, isolatedWorkspace), List.of());
-        CompletableFuture<List<AiSearchReference>> vectorRecallFuture = safeSupplyAsync("vector recall",
-            () -> recallVectorReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
+        CompletableFuture<List<AiSearchReference>> vectorRecallFuture =
+            (vectorSearchService == null || !vectorSearchService.isAvailable() || !StringUtils.hasText(request.getQuestion()))
+                ? CompletableFuture.completedFuture(List.of())
+                : safeSupplyAsync("vector recall", () -> recallVectorReferences(userId, request.getQuestion(), AI_REFERENCE_LIMIT), List.of());
         CompletableFuture<List<String>> expandedKeywordsFuture = safeSupplyAsync("keyword expansion",
             () -> aiClient.expandSearchKeywords(request.getQuestion()), List.of());
         CompletableFuture<List<String>> topicKeywordsFuture = safeSupplyAsync("topic extraction",

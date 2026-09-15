@@ -26,7 +26,7 @@ watch(
     if (!ancestors.length) return
     expandedIds.value = new Set([...expandedIds.value, ...ancestors])
   },
-  { immediate: true, deep: true },
+  { immediate: true },
 )
 
 watch(expandedIds, (value) => {
