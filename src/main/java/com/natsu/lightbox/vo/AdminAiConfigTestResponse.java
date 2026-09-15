@@ -13,4 +13,6 @@ public class AdminAiConfigTestResponse {
     private Boolean success;
     private String message;
     private Long latencyMs;
+    private String model;
+    private Integer dimension;
 }

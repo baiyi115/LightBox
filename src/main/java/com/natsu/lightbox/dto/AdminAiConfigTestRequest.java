@@ -20,4 +20,9 @@ public class AdminAiConfigTestRequest {
 
     @Size(max = 64, message = "模型名称长度不能超过64个字符")
     private String model;
+
+    @Size(max = 64, message = "Embedding模型名称长度不能超过64个字符")
+    private String embeddingModel;
+
+    private String testType;
 }

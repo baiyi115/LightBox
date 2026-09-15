@@ -28,6 +28,12 @@ public class AiConfigEntity {
     @TableField("model")
     private String model;
 
+    @TableField("embedding_model")
+    private String embeddingModel;
+
+    @TableField("vector_search_enabled")
+    private Boolean vectorSearchEnabled;
+
     @TableField("enabled")
     private Boolean enabled;
 

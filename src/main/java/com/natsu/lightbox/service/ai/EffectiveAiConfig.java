@@ -13,6 +13,8 @@ public class EffectiveAiConfig {
     private String baseUrl;
     private String apiKey;
     private String model;
+    private String embeddingModel;
+    private boolean vectorSearchEnabled;
     private boolean enabled;
     private int dailyFreeQuota;
 
@@ -20,5 +22,11 @@ public class EffectiveAiConfig {
         return baseUrl != null && !baseUrl.isBlank()
             && apiKey != null && !apiKey.isBlank()
             && model != null && !model.isBlank();
+    }
+
+    public boolean isEmbeddingConfigured() {
+        return baseUrl != null && !baseUrl.isBlank()
+            && apiKey != null && !apiKey.isBlank()
+            && embeddingModel != null && !embeddingModel.isBlank();
     }
 }

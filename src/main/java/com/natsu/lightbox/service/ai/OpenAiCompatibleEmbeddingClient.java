@@ -33,11 +33,11 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
 
     @Override
     public boolean isAvailable() {
-        if (!aiProperties.isVectorSearchEnabled()) {
+        EffectiveAiConfig config = resolveConfig();
+        if (config == null || !config.isVectorSearchEnabled()) {
             return false;
         }
-        EffectiveAiConfig config = resolveConfig();
-        return config != null && StringUtils.hasText(config.getBaseUrl()) && StringUtils.hasText(config.getApiKey());
+        return StringUtils.hasText(config.getBaseUrl()) && StringUtils.hasText(config.getApiKey());
     }
 
     @Override
@@ -56,9 +56,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         }
 
         EffectiveAiConfig config = resolveConfig();
-        String embeddingModel = StringUtils.hasText(aiProperties.getEmbeddingModel())
-            ? aiProperties.getEmbeddingModel()
-            : "text-embedding-3-small";
+        String embeddingModel = (config != null && StringUtils.hasText(config.getEmbeddingModel()))
+            ? config.getEmbeddingModel()
+            : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel() : "text-embedding-3-small");
 
         String endpoint = resolveEmbeddingEndpoint(config.getBaseUrl());
         Map<String, Object> body = new HashMap<>();
@@ -131,6 +131,8 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             .baseUrl(aiProperties.getBaseUrl())
             .apiKey(aiProperties.getApiKey())
             .model(aiProperties.getModel())
+            .embeddingModel(aiProperties.getEmbeddingModel())
+            .vectorSearchEnabled(aiProperties.isVectorSearchEnabled())
             .enabled(aiProperties.isEnabled())
             .build();
     }

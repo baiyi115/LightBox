@@ -5,6 +5,7 @@ interface Source {
   noteId: number
   title: string
   excerpt?: string
+  index?: number
 }
 
 interface Token {
@@ -108,17 +109,22 @@ function parseInline(value: string): Token[] {
     if (match.index > cursor) tokens.push({ type: 'text', text: value.slice(cursor, match.index) })
     const raw = match[0]
     if (/^\[\d+]$/.test(raw)) {
-      const noteId = Number(raw.slice(1, -1))
-      const source = props.sources.find((item) => item.noteId === noteId)
-      tokens.push(source ? {
-        type: 'reference',
-        text: raw,
-        noteId,
-        preview: props.unavailableNoteIds.includes(noteId)
-          ? '该引用已删除或无权访问'
-          : source.excerpt ? `${source.title}\n${source.excerpt}` : source.title,
-        unavailable: props.unavailableNoteIds.includes(noteId),
-      } : { type: 'text', text: raw })
+      const idOrIndex = Number(raw.slice(1, -1))
+      const source = props.sources.find((item) => item.noteId === idOrIndex || item.index === idOrIndex)
+      if (source) {
+        const noteId = source.noteId
+        tokens.push({
+          type: 'reference',
+          text: raw,
+          noteId,
+          preview: props.unavailableNoteIds.includes(noteId)
+            ? '该引用已删除或无权访问'
+            : source.excerpt ? `${source.title}\n${source.excerpt}` : source.title,
+          unavailable: props.unavailableNoteIds.includes(noteId),
+        })
+      } else {
+        tokens.push({ type: 'text', text: raw })
+      }
     } else if (raw.startsWith('**')) {
       tokens.push({ type: 'strong', text: raw.slice(2, -2) })
     } else {
