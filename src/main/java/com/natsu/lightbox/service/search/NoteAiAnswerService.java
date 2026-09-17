@@ -165,11 +165,12 @@ public class NoteAiAnswerService {
 
         List<AiSearchReference> references;
         try {
-            CompletableFuture<List<AiSearchReference>> hybridRecallFuture = directRecallFuture
-                .thenCombine(vectorRecallFuture, (direct, vector) -> mergeWithRrf(direct, vector, AI_REFERENCE_LIMIT));
-
-            references = hybridRecallFuture
-                .thenCombine(expandedRecallFuture, this::mergeReferences)
+            // 词法、向量、改写三路一起做 RRF。此前是先融合词法+向量、再把改写路拼在
+            // 后面,而拼接在已有 5 条时直接返回,改写路的召回结果等于整段丢弃。
+            references = directRecallFuture
+                .thenCombine(vectorRecallFuture, RecallSet::new)
+                .thenCombine(expandedRecallFuture, (recalls, expanded) -> fuseByRrf(
+                    AI_REFERENCE_LIMIT, List.of(recalls.lexical(), recalls.vector(), expanded)))
                 .join();
         } catch (CompletionException ex) {
             throw unwrapCompletionException(ex);
@@ -284,51 +285,50 @@ public class NoteAiAnswerService {
         }
     }
 
-    private List<AiSearchReference> mergeWithRrf(List<AiSearchReference> lexicalReferences,
-                                                 List<AiSearchReference> vectorReferences,
-                                                 int limit) {
-        if (vectorReferences == null || vectorReferences.isEmpty()) {
-            return lexicalReferences != null ? lexicalReferences : List.of();
-        }
-        if (lexicalReferences == null || lexicalReferences.isEmpty()) {
-            return vectorReferences;
-        }
-
+    /**
+     * 倒数排序融合:每一路按名次贡献 1 / (k + rank + 1)(rank 从 0 起,与 RRF 原始
+     * 定义一致),因此在多路都靠前的文档会排到只在单路靠前的文档之前。传入一路时
+     * 结果等价于该路原序,调用方不必再为"某一路返回空"单独分支。
+     */
+    private List<AiSearchReference> fuseByRrf(int limit, List<List<AiSearchReference>> rankedLists) {
         final int k = 60;
         Map<Long, Double> rrfScores = new LinkedHashMap<>();
         Map<Long, AiSearchReference> refMap = new LinkedHashMap<>();
 
-        for (int rank = 0; rank < lexicalReferences.size(); rank++) {
-            AiSearchReference ref = lexicalReferences.get(rank);
-            rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
-            refMap.putIfAbsent(ref.noteId(), ref);
-        }
-
-        for (int rank = 0; rank < vectorReferences.size(); rank++) {
-            AiSearchReference ref = vectorReferences.get(rank);
-            rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
-            refMap.putIfAbsent(ref.noteId(), ref);
+        for (List<AiSearchReference> ranked : rankedLists) {
+            if (ranked == null) {
+                continue;
+            }
+            for (int rank = 0; rank < ranked.size(); rank++) {
+                AiSearchReference ref = ranked.get(rank);
+                rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
+                refMap.putIfAbsent(ref.noteId(), ref);
+            }
         }
 
         List<Map.Entry<Long, Double>> sorted = new ArrayList<>(rrfScores.entrySet());
         sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
 
-        List<AiSearchReference> merged = new ArrayList<>();
+        List<AiSearchReference> fused = new ArrayList<>();
         for (Map.Entry<Long, Double> entry : sorted) {
-            merged.add(refMap.get(entry.getKey()));
-            if (merged.size() >= limit) {
+            if (fused.size() >= limit) {
                 break;
             }
+            fused.add(refMap.get(entry.getKey()));
         }
-        return merged;
+        return fused;
     }
 
-    private List<AiSearchReference> mergeReferences(List<AiSearchReference> directReferences,
-                                                    List<AiSearchReference> expandedReferences) {
-        Map<Long, AiSearchReference> merged = new LinkedHashMap<>();
-        addReferences(merged, directReferences);
-        addReferences(merged, expandedReferences);
-        return new ArrayList<>(merged.values());
+    private List<AiSearchReference> mergeWithRrf(List<AiSearchReference> lexicalReferences,
+                                                 List<AiSearchReference> vectorReferences,
+                                                 int limit) {
+        return fuseByRrf(limit, List.of(
+            lexicalReferences == null ? List.<AiSearchReference>of() : lexicalReferences,
+            vectorReferences == null ? List.<AiSearchReference>of() : vectorReferences));
+    }
+
+    /** 一次问答已经拿到的两路核心召回,用于与改写路一起做三路融合。 */
+    private record RecallSet(List<AiSearchReference> lexical, List<AiSearchReference> vector) {
     }
 
     private void addReferences(Map<Long, AiSearchReference> target, List<AiSearchReference> references) {
