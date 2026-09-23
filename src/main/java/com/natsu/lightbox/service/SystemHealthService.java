@@ -3,11 +3,16 @@ package com.natsu.lightbox.service;
 import com.natsu.lightbox.service.ai.AiConfigService;
 import com.natsu.lightbox.service.ai.EffectiveAiConfig;
 import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.storage.LocalStorageProperties;
 import com.natsu.lightbox.service.storage.MinioProperties;
+import com.natsu.lightbox.service.storage.StorageProperties;
 import com.natsu.lightbox.vo.SystemHealthResponse;
 import com.natsu.lightbox.vo.SystemHealthResponse.DependencyHealth;
 import io.minio.BucketExistsArgs;
 import io.minio.MinioClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,6 +36,8 @@ public class SystemHealthService {
     private final StringRedisTemplate redisTemplate;
     private final MinioClient minioClient;
     private final MinioProperties minioProperties;
+    private final LocalStorageProperties localStorageProperties;
+    private final StorageProperties storageProperties;
     private final AiProperties aiProperties;
     private final AiConfigService aiConfigService;
 
@@ -39,20 +46,24 @@ public class SystemHealthService {
                                MinioClient minioClient,
                                MinioProperties minioProperties,
                                AiProperties aiProperties) {
-        this(dataSource, redisTemplate, minioClient, minioProperties, aiProperties, null);
+        this(dataSource, redisTemplate, minioClient, minioProperties, null, null, aiProperties, null);
     }
 
     @Autowired
     public SystemHealthService(DataSource dataSource,
                                StringRedisTemplate redisTemplate,
-                               MinioClient minioClient,
-                               MinioProperties minioProperties,
+                               @Autowired(required = false) MinioClient minioClient,
+                               @Autowired(required = false) MinioProperties minioProperties,
+                               @Autowired(required = false) LocalStorageProperties localStorageProperties,
+                               @Autowired(required = false) StorageProperties storageProperties,
                                AiProperties aiProperties,
-                               AiConfigService aiConfigService) {
+                               @Autowired(required = false) AiConfigService aiConfigService) {
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
         this.minioClient = minioClient;
         this.minioProperties = minioProperties;
+        this.localStorageProperties = localStorageProperties;
+        this.storageProperties = storageProperties;
         this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
     }
@@ -61,7 +72,7 @@ public class SystemHealthService {
         List<DependencyHealth> dependencies = new ArrayList<>();
         dependencies.add(checkDatabase());
         dependencies.add(checkRedis());
-        dependencies.add(checkMinio());
+        dependencies.add(checkStorage());
         dependencies.add(checkAi());
 
         boolean allAvailable = dependencies.stream()
@@ -115,8 +126,33 @@ public class SystemHealthService {
         return dependency("ai", UP, aiProperties.getModel());
     }
 
+    private DependencyHealth checkStorage() {
+        if (minioClient != null && (storageProperties == null || storageProperties.isMinio())) {
+            return checkMinio();
+        }
+        return checkLocalStorage();
+    }
+
+    private DependencyHealth checkLocalStorage() {
+        String name = minioClient != null ? "minio" : "storage";
+        try {
+            String uploadDir = localStorageProperties != null ? localStorageProperties.uploadDir() : "./uploads";
+            Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
+            if (!Files.exists(root)) {
+                Files.createDirectories(root);
+            }
+            boolean writable = Files.isWritable(root);
+            long usableSpaceMb = Files.getFileStore(root).getUsableSpace() / 1024 / 1024;
+            return dependency(name, writable ? UP : DOWN,
+                writable ? "local: " + usableSpaceMb + "MB available" : "upload directory is not writable");
+        } catch (Exception ex) {
+            return dependency(name, DOWN, ex.getMessage());
+        }
+    }
+
     private DependencyHealth checkMinio() {
-        if (isBlank(minioProperties.endpoint()) || isBlank(minioProperties.accessKey())
+        if (minioProperties == null
+            || isBlank(minioProperties.endpoint()) || isBlank(minioProperties.accessKey())
             || isBlank(minioProperties.secretKey()) || isBlank(minioProperties.bucket())) {
             return dependency("minio", NOT_CONFIGURED, "endpoint, credentials or bucket is blank");
         }

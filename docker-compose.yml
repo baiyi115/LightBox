@@ -16,13 +16,13 @@ services:
       AI_APIKEY: ${AI_APIKEY:-}
       AI_MODEL: ${AI_MODEL:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_URL: /api/public/files
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
-      MINIO_BUCKET: ${MINIO_BUCKET:-lightbox}
+      # Storage: local disk by default (set LIGHTBOX_STORAGE_TYPE=minio to use
+      # MinIO instead; the MinIO_* settings stay supported for that mode).
+      LIGHTBOX_STORAGE_TYPE: ${LIGHTBOX_STORAGE_TYPE:-local}
+      LIGHTBOX_STORAGE_UPLOAD_DIR: /app/uploads
+      LIGHTBOX_STORAGE_PUBLIC_URL: /api/public/files
       JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC}
-      # Cache kill switch for A/B load testing; default keeps caching on.
+      # Cache kill switch used for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
       # Async-task MQ bridge (T3): notification-driven outbox consumption.
       # Both default on for this stack since the RocketMQ services ship with it.
@@ -36,12 +36,12 @@ services:
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:${APP_PORT:-8088}:8088"
+    volumes:
+      - ./uploads:/app/uploads
     depends_on:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      minio:
         condition: service_healthy
       rocketmq-namesrv:
         condition: service_started
@@ -99,24 +99,6 @@ services:
       start_period: 10s
     mem_limit: 96m
 
-  minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
-    container_name: lightbox-minio
-    restart: unless-stopped
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
-    command: server /data
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
-      interval: 15s
-      timeout: 5s
-      retries: 12
-      start_period: 15s
-    mem_limit: 160m
-
   rocketmq-namesrv:
     image: apache/rocketmq:5.3.1
     container_name: lightbox-rocketmq-namesrv
@@ -125,8 +107,8 @@ services:
     # a custom command must use ./ because WORKDIR (the bin dir) is not on PATH.
     command: ./mqnamesrv
     environment:
-      JAVA_OPT_EXT: "-Xms128m -Xmx128m"
-    mem_limit: 256m
+      JAVA_OPT_EXT: "-Xms64m -Xmx64m -XX:MaxMetaspaceSize=64m"
+    mem_limit: 128m
 
   rocketmq-broker:
     image: apache/rocketmq:5.3.1
@@ -134,14 +116,13 @@ services:
     restart: unless-stopped
     command: ./mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
     environment:
-      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+      JAVA_OPT_EXT: "-Xms128m -Xmx128m -XX:MaxMetaspaceSize=96m"
     volumes:
       - ./docker/rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
     depends_on:
       - rocketmq-namesrv
-    mem_limit: 448m
+    mem_limit: 256m
 
 volumes:
   mysql_data:
   redis_data:
-  minio_data:
