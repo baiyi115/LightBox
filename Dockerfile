@@ -21,6 +21,7 @@ FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 RUN addgroup -S lightbox && adduser -S lightbox -G lightbox
+RUN mkdir -p /app/uploads && chown -R lightbox:lightbox /app/uploads
 COPY --from=backend-build /workspace/target/lightbox-0.0.1-SNAPSHOT.jar /app/lightbox.jar
 
 USER lightbox
