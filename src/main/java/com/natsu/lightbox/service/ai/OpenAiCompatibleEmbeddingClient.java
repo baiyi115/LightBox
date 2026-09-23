@@ -37,7 +37,11 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             return false;
         }
         EffectiveAiConfig config = resolveConfig();
-        return config != null && StringUtils.hasText(config.getBaseUrl()) && StringUtils.hasText(config.getApiKey());
+        if (config == null) {
+            return false;
+        }
+        return StringUtils.hasText(config.getEffectiveEmbeddingBaseUrl())
+            && StringUtils.hasText(config.getEffectiveEmbeddingApiKey());
     }
 
     @Override
@@ -60,7 +64,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             ? aiProperties.getEmbeddingModel()
             : "text-embedding-3-small";
 
-        String endpoint = resolveEmbeddingEndpoint(config.getBaseUrl());
+        String baseUrl = config != null ? config.getEffectiveEmbeddingBaseUrl() : aiProperties.getBaseUrl();
+        String apiKey = config != null ? config.getEffectiveEmbeddingApiKey() : aiProperties.getApiKey();
+        String endpoint = resolveEmbeddingEndpoint(baseUrl);
         Map<String, Object> body = new HashMap<>();
         body.put("model", embeddingModel);
         body.put("input", texts.size() == 1 ? texts.get(0) : texts);
@@ -68,7 +74,7 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         try {
             JsonNode response = restClient.post()
                 .uri(endpoint)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()
@@ -120,18 +126,33 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     }
 
     private EffectiveAiConfig resolveConfig() {
+        EffectiveAiConfig config = null;
         if (aiConfigService != null) {
             try {
-                return aiConfigService.getEffectiveConfig();
+                config = aiConfigService.getEffectiveConfig();
             } catch (Exception ex) {
                 log.debug("Falling back to application properties for AI config", ex);
             }
         }
-        return EffectiveAiConfig.builder()
-            .baseUrl(aiProperties.getBaseUrl())
-            .apiKey(aiProperties.getApiKey())
-            .model(aiProperties.getModel())
-            .enabled(aiProperties.isEnabled())
-            .build();
+        if (config == null) {
+            config = EffectiveAiConfig.builder()
+                .baseUrl(aiProperties.getBaseUrl())
+                .apiKey(aiProperties.getApiKey())
+                .model(aiProperties.getModel())
+                .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
+                .embeddingApiKey(aiProperties.getEmbeddingApiKey())
+                .enabled(aiProperties.isEnabled())
+                .build();
+        }
+        // Embedding settings supplied through the environment outrank the
+        // chat config: they commonly point at a different provider, and the
+        // admin-configured row only carries chat credentials.
+        if (StringUtils.hasText(aiProperties.getEmbeddingBaseUrl())) {
+            config = config.toBuilder().embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl()).build();
+        }
+        if (StringUtils.hasText(aiProperties.getEmbeddingApiKey())) {
+            config = config.toBuilder().embeddingApiKey(aiProperties.getEmbeddingApiKey()).build();
+        }
+        return config;
     }
 }
