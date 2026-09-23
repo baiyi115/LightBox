@@ -15,6 +15,10 @@ jobs:
   backend:
     name: Backend (Java 17)
     runs-on: ubuntu-latest
+    # Unit tests plus the container-backed *IT suite (RocketMQ bridge, migration
+    # smoke) via failsafe; the integration tests need a Docker daemon, which the
+    # ubuntu runners provide.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +32,7 @@ jobs:
       - name: Run tests
         run: |
           chmod +x ./mvnw
-          ./mvnw -B --no-transfer-progress test
+          ./mvnw -B --no-transfer-progress verify
 
   frontend:
     name: Frontend (Node 22)

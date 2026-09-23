@@ -18,6 +18,9 @@ public class AiProperties {
     private String apiKey;
     private String model;
     private String embeddingModel = "text-embedding-3-small";
+    /** Optional dedicated embeddings endpoint/credentials; blank reuses the chat ones. */
+    private String embeddingBaseUrl;
+    private String embeddingApiKey;
     private boolean vectorSearchEnabled = true;
 
     private Context context = new Context();

@@ -165,6 +165,28 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- Container-backed integration tests are named *IT.java and live in
+                 the it package. Surefire's default includes skip them, so adding
+                 failsafe is what actually gets the RocketMQ bridge test to run:
+                 `mvn verify` executes them, plain `mvn test` stays fast. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <!-- Without this, failsafe runs against the repackaged Spring
+                         Boot executable JAR (whose manifest Class-Path holds
+                         absolute paths) and JUnit fails during discovery. -->
+                    <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>

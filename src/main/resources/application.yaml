@@ -93,6 +93,13 @@ lightbox:
     base-url: ${AI_BASEURL:}
     api-key: ${AI_APIKEY:}
     model: ${AI_MODEL:gpt-4o-mini}
+    # Vector search (RAG) needs an embeddings endpoint. It is configured
+    # separately from chat because most chat providers expose no embeddings
+    # API at all; leaving these blank falls back to base-url/api-key above.
+    vector-search-enabled: ${LIGHTBOX_AI_VECTOR_SEARCH_ENABLED:true}
+    embedding-model: ${LIGHTBOX_AI_EMBEDDING_MODEL:text-embedding-3-small}
+    embedding-base-url: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:}
+    embedding-api-key: ${LIGHTBOX_AI_EMBEDDING_API_KEY:}
     context:
       max-history-messages: ${AI_MAX_HISTORY_MESSAGES:20}
       max-history-tokens: ${AI_MAX_HISTORY_TOKENS:6000}

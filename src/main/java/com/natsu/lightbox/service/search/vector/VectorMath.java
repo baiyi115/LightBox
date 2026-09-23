@@ -1,13 +1,9 @@
 package com.natsu.lightbox.service.search.vector;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Utility operations for float embeddings: cosine similarity and binary serialization
- * compatible with RediSearch VECTOR type (FLOAT32 little-endian).
+ * Similarity operations for float embeddings.
  */
 public final class VectorMath {
 
@@ -35,29 +31,5 @@ public final class VectorMath {
             return 0.0;
         }
         return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-    }
-
-    public static byte[] toByteArray(List<Float> vector) {
-        if (vector == null || vector.isEmpty()) {
-            return new byte[0];
-        }
-        ByteBuffer buffer = ByteBuffer.allocate(vector.size() * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (Float f : vector) {
-            buffer.putFloat(f != null ? f : 0.0f);
-        }
-        return buffer.array();
-    }
-
-    public static List<Float> fromByteArray(byte[] bytes) {
-        if (bytes == null || bytes.length == 0 || bytes.length % 4 != 0) {
-            return List.of();
-        }
-        ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        int count = bytes.length / 4;
-        List<Float> vector = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            vector.add(buffer.getFloat());
-        }
-        return vector;
     }
 }
