@@ -25,13 +25,14 @@ services:
       # Cache kill switch used for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
       # Async-task MQ bridge (T3): notification-driven outbox consumption.
-      # Both default on for this stack since the RocketMQ services ship with it.
+      # Off by default, matching the "mq" profile: enable both together or the
+      # app fails to start against a name server that was never launched.
       # producer.group must come from the env (NOT application.yaml): the
       # starter's autoconfig matches on property presence, so a yaml default
       # would force producer creation even where no name-server is set.
       ROCKETMQ_NAME_SERVER: ${ROCKETMQ_NAME_SERVER:-rocketmq-namesrv:9876}
       ROCKETMQ_PRODUCER_GROUP: ${ROCKETMQ_PRODUCER_GROUP:-lightbox-producer}
-      LIGHTBOX_MQ_ENABLED: ${LIGHTBOX_MQ_ENABLED:-true}
+      LIGHTBOX_MQ_ENABLED: ${LIGHTBOX_MQ_ENABLED:-false}
       LIGHTBOX_MQ_DISABLE_WORKER: ${LIGHTBOX_MQ_DISABLE_WORKER:-false}
       TZ: Asia/Shanghai
     ports:
@@ -43,10 +44,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      # required:false because the RocketMQ services live behind the "mq"
+      # profile: without it this dependency would force them to start (or fail
+      # the deploy) on hosts that intentionally run without MQ.
       rocketmq-namesrv:
         condition: service_started
+        required: false
       rocketmq-broker:
         condition: service_started
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8088/api/system/ping >/dev/null 2>&1"]
       interval: 15s
@@ -99,7 +105,13 @@ services:
       start_period: 10s
     mem_limit: 96m
 
+  # RocketMQ is an opt-in accelerator, not part of the default footprint: it is
+  # two extra JVMs, which a small VPS cannot spare (the polling worker already
+  # covers task pickup). Start it with `docker compose --profile mq up -d` AND
+  # set LIGHTBOX_MQ_ENABLED=true — the pair must match, because the app fails to
+  # start when the bridge is enabled but no name server answers.
   rocketmq-namesrv:
+    profiles: ["mq"]
     image: apache/rocketmq:5.3.1
     container_name: lightbox-rocketmq-namesrv
     restart: unless-stopped
@@ -111,6 +123,7 @@ services:
     mem_limit: 128m
 
   rocketmq-broker:
+    profiles: ["mq"]
     image: apache/rocketmq:5.3.1
     container_name: lightbox-rocketmq-broker
     restart: unless-stopped
