@@ -146,9 +146,16 @@ export interface SiteConfig {
 export interface AdminAiConfig {
   id?: number | null
   baseUrl: string
-  apiKeyMasked: string
-  hasApiKey: boolean
+  apiKey?: string
+  apiKeyMasked?: string
+  hasApiKey?: boolean
+  configured?: boolean
   model: string
+  embeddingModel?: string
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
+  hasEmbeddingApiKey?: boolean
+  vectorSearchEnabled?: boolean
   enabled: boolean
   dailyFreeQuota: number
   updatedBy?: number | null
@@ -159,6 +166,10 @@ export interface AdminAiConfigUpdate {
   baseUrl: string
   apiKey?: string | null
   model: string
+  embeddingModel?: string | null
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
+  vectorSearchEnabled?: boolean
   enabled: boolean
   dailyFreeQuota: number
 }
@@ -167,11 +178,16 @@ export interface AdminAiConfigTestRequest {
   baseUrl?: string | null
   apiKey?: string | null
   model?: string | null
+  embeddingModel?: string | null
+  embeddingBaseUrl?: string | null
+  embeddingApiKey?: string | null
+  testType?: 'chat' | 'embedding' | null
 }
 
 export interface AdminAiConfigTestResponse {
   success: boolean
   model: string | null
+  dimension?: number | null
   message: string
   latencyMs: number
 }

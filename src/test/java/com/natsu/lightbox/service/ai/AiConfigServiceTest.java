@@ -105,13 +105,22 @@ class AiConfigServiceTest {
             .build();
         when(aiConfigMapper.selectById(1L)).thenReturn(existing);
 
-        AdminAiConfigUpdateRequest updateRequest = new AdminAiConfigUpdateRequest(
-            "https://new-url.com/v1", "sk-****key", "new-model", false, 0);
+        AdminAiConfigUpdateRequest updateRequest = AdminAiConfigUpdateRequest.builder()
+            .baseUrl("https://new-url.com/v1")
+            .apiKey("sk-****key")
+            .model("new-model")
+            .embeddingModel("text-embedding-3-large")
+            .vectorSearchEnabled(false)
+            .enabled(false)
+            .dailyFreeQuota(0)
+            .build();
 
         aiConfigService.updateConfig(1L, updateRequest);
 
         assertThat(existing.getBaseUrl()).isEqualTo("https://new-url.com/v1");
         assertThat(existing.getModel()).isEqualTo("new-model");
+        assertThat(existing.getEmbeddingModel()).isEqualTo("text-embedding-3-large");
+        assertThat(existing.getVectorSearchEnabled()).isFalse();
         assertThat(existing.getApiKey()).isEqualTo("sk-original-secret-key");
         assertThat(existing.getEnabled()).isFalse();
         assertThat(existing.getDailyFreeQuota()).isEqualTo(0);
@@ -123,11 +132,64 @@ class AiConfigServiceTest {
         when(aiConfigMapper.selectById(1L)).thenReturn(null);
         aiProperties.setApiKey("");
 
-        AdminAiConfigTestRequest request = new AdminAiConfigTestRequest("", "", "");
+        AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
+            .baseUrl("")
+            .apiKey("")
+            .model("")
+            .build();
         AdminAiConfigTestResponse response = aiConfigService.testConnection(request);
 
         assertThat(response.getSuccess()).isFalse();
         assertThat(response.getMessage()).contains("未配置完整");
+    }
+
+    @Test
+    void testEmbeddingConnectionShouldFailFastWhenEmbeddingModelMissing() {
+        when(aiConfigMapper.selectById(1L)).thenReturn(null);
+        aiProperties.setEmbeddingModel("");
+
+        AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
+            .baseUrl("https://api.openai.com/v1")
+            .apiKey("sk-123456")
+            .testType("embedding")
+            .embeddingModel("")
+            .build();
+        AdminAiConfigTestResponse response = aiConfigService.testConnection(request);
+
+        assertThat(response.getSuccess()).isFalse();
+        assertThat(response.getMessage()).contains("模型名称未配置完整");
+    }
+
+    @Test
+    void updateConfigShouldSaveCustomEmbeddingEndpointAndApiKey() {
+        AiConfigEntity existing = AiConfigEntity.builder()
+            .id(1L)
+            .baseUrl("https://api.deepseek.com/v1")
+            .apiKey("sk-deepseek-key")
+            .model("deepseek-chat")
+            .enabled(true)
+            .dailyFreeQuota(50)
+            .build();
+        when(aiConfigMapper.selectById(1L)).thenReturn(existing);
+
+        AdminAiConfigUpdateRequest updateRequest = AdminAiConfigUpdateRequest.builder()
+            .baseUrl("https://api.deepseek.com/v1")
+            .apiKey("sk-****key")
+            .model("deepseek-chat")
+            .embeddingModel("BAAI/bge-m3")
+            .embeddingBaseUrl("https://api.siliconflow.cn/v1")
+            .embeddingApiKey("sk-siliconflow-key")
+            .vectorSearchEnabled(true)
+            .enabled(true)
+            .dailyFreeQuota(50)
+            .build();
+
+        aiConfigService.updateConfig(1L, updateRequest);
+
+        assertThat(existing.getEmbeddingModel()).isEqualTo("BAAI/bge-m3");
+        assertThat(existing.getEmbeddingBaseUrl()).isEqualTo("https://api.siliconflow.cn/v1");
+        assertThat(existing.getEmbeddingApiKey()).isEqualTo("sk-siliconflow-key");
+        verify(aiConfigMapper).updateById(existing);
     }
 
     @Test

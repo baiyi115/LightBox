@@ -1,5 +1,15 @@
 server:
   port: 8088
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml
+    min-response-size: 1024
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:25}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:4}
+    accept-count: 50
+    max-connections: 1000
 
 rocketmq:
   # defaultMQProducer is gated on @ConditionalOnProperty(["name-server",
@@ -15,6 +25,14 @@ spring:
     default: local
   application:
     name: lightbox
+  web:
+    resources:
+      chain:
+        cache: true
+      cache:
+        cachecontrol:
+          max-age: 30d
+          cache-public: true
   servlet:
     multipart:
       max-file-size: 5MB
@@ -96,6 +114,7 @@ lightbox:
     # Vector search (RAG) needs an embeddings endpoint. It is configured
     # separately from chat because most chat providers expose no embeddings
     # API at all; leaving these blank falls back to base-url/api-key above.
+    # The admin UI can also set these (they live in ai_config); env wins.
     vector-search-enabled: ${LIGHTBOX_AI_VECTOR_SEARCH_ENABLED:true}
     embedding-model: ${LIGHTBOX_AI_EMBEDDING_MODEL:text-embedding-3-small}
     embedding-base-url: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:}

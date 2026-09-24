@@ -55,8 +55,8 @@ public class AiConfig {
     public Executor aiTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setThreadNamePrefix("lightbox-ai-");
-        executor.setCorePoolSize(4);
-        executor.setMaxPoolSize(8);
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
         // Keep the queue small so maxPoolSize is actually reachable: with a large
         // queue the pool never grows past corePoolSize, and overflow must reject
         // (never CallerRuns — that would run a multi-minute agent turn on the

@@ -117,6 +117,9 @@ public class NoteRevisionService {
         Page<NoteRevisionEntity> page = noteRevisionMapper.selectPage(
             new Page<>(pageNum, pageSize),
             new LambdaQueryWrapper<NoteRevisionEntity>()
+                .select(NoteRevisionEntity::getId, NoteRevisionEntity::getVersionNo,
+                    NoteRevisionEntity::getTitle, NoteRevisionEntity::getContentPlain,
+                    NoteRevisionEntity::getCreatedAt)
                 .eq(NoteRevisionEntity::getNoteId, noteId)
                 .eq(NoteRevisionEntity::getUserId, userId)
                 .orderByDesc(NoteRevisionEntity::getVersionNo, NoteRevisionEntity::getId));
@@ -170,6 +173,7 @@ public class NoteRevisionService {
 
     public List<String> findRevisionContents(Long noteId) {
         return noteRevisionMapper.selectList(new LambdaQueryWrapper<NoteRevisionEntity>()
+                .select(NoteRevisionEntity::getContentMd)
                 .eq(NoteRevisionEntity::getNoteId, noteId))
             .stream()
             .map(NoteRevisionEntity::getContentMd)
@@ -197,6 +201,7 @@ public class NoteRevisionService {
 
     private void trimOldRevisions(Long noteId) {
         List<NoteRevisionEntity> revisions = noteRevisionMapper.selectList(new LambdaQueryWrapper<NoteRevisionEntity>()
+            .select(NoteRevisionEntity::getId, NoteRevisionEntity::getVersionNo)
             .eq(NoteRevisionEntity::getNoteId, noteId)
             .orderByDesc(NoteRevisionEntity::getVersionNo, NoteRevisionEntity::getId));
         if (revisions.size() <= MAX_REVISIONS_PER_NOTE) {

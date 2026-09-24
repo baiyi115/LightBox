@@ -1,0 +1,421 @@
+/* LightBox Admin Common Design System & Layout Tokens */
+
+.admin-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+.admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.admin-header__content h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--lb-text-strong);
+  letter-spacing: -0.01em;
+}
+
+.admin-header__content p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lb-text-muted);
+  line-height: 1.5;
+}
+
+.admin-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Overview Stat Cards Grid */
+.admin-grid-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 960px) {
+  .admin-grid-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-grid-overview {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.admin-stat-card:hover {
+  border-color: var(--lb-border-hover, #d0d5dd);
+}
+
+.admin-stat-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-stat-card__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lb-text-muted);
+}
+
+.admin-stat-card__icon {
+  font-size: 16px;
+  color: var(--lb-text-muted);
+  opacity: 0.8;
+}
+
+.admin-stat-card__value {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--lb-text-strong);
+  word-break: break-all;
+  line-height: 1.25;
+}
+
+.admin-stat-card__desc {
+  font-size: 12px;
+  color: var(--lb-text-muted);
+}
+
+/* Card Sections */
+.admin-card {
+  padding: 24px;
+  margin-bottom: 20px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.admin-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.admin-card-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--lb-text-strong);
+}
+
+.admin-card-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--lb-text-muted);
+  line-height: 1.45;
+}
+
+.admin-divider {
+  height: 1px;
+  background: var(--lb-border);
+  margin: 20px 0;
+}
+
+/* Form Styles */
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-form-group > label,
+.admin-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lb-text-strong);
+}
+
+.admin-required {
+  color: var(--lb-danger, #ef4444);
+  margin-left: 2px;
+  font-style: normal;
+}
+
+.admin-input,
+.admin-textarea,
+.admin-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface-subtle);
+  color: var(--lb-text);
+  font-size: 14px;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.admin-input {
+  height: 38px;
+}
+
+.admin-textarea {
+  min-height: 80px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.admin-input:focus,
+.admin-textarea:focus,
+.admin-select:focus {
+  outline: none;
+  border-color: var(--lb-accent);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+}
+
+.admin-hint {
+  font-size: 12px;
+  color: var(--lb-text-muted);
+  line-height: 1.45;
+}
+
+.admin-hint code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--lb-surface-hover);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+/* Checkbox and Toggle Cards */
+.admin-checkbox-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface-subtle);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.admin-checkbox-card:hover {
+  border-color: var(--lb-border-hover, #d0d5dd);
+  background: var(--lb-surface-hover);
+}
+
+.admin-checkbox-card.is-active {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.04);
+}
+
+.admin-checkbox-card input[type="checkbox"] {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--lb-accent);
+  cursor: pointer;
+}
+
+.admin-checkbox-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-checkbox-card__body strong {
+  font-size: 14px;
+  color: var(--lb-text-strong);
+}
+
+.admin-checkbox-card__body small {
+  font-size: 12px;
+  color: var(--lb-text-muted);
+}
+
+/* Buttons */
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface);
+  color: var(--lb-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.admin-btn:hover:not(:disabled) {
+  background: var(--lb-surface-hover);
+  border-color: var(--lb-border-hover, #d0d5dd);
+}
+
+.admin-btn--primary {
+  border-color: transparent;
+  background: var(--lb-accent);
+  color: #ffffff;
+}
+
+.admin-btn--primary:hover:not(:disabled) {
+  background: var(--lb-accent-strong);
+  border-color: transparent;
+}
+
+.admin-btn--secondary {
+  background: var(--lb-surface-subtle);
+}
+
+.admin-btn--danger {
+  border-color: rgba(239, 68, 68, 0.3);
+  color: var(--lb-danger, #ef4444);
+  background: var(--lb-surface);
+}
+
+.admin-btn--danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: var(--lb-danger, #ef4444);
+}
+
+.admin-btn--sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.admin-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Status Badges & Pills */
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--lb-radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-badge--success {
+  background: rgba(46, 125, 79, 0.12);
+  color: #2e7d4f;
+}
+
+.admin-badge--warning {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+
+.admin-badge--danger {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.admin-badge--neutral {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-muted);
+}
+
+/* Tables */
+.admin-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.admin-table th {
+  padding: 10px 14px;
+  background: var(--lb-surface-subtle);
+  color: var(--lb-text-muted);
+  font-weight: 500;
+  border-bottom: 1px solid var(--lb-border);
+}
+
+.admin-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lb-border);
+  color: var(--lb-text);
+}
+
+.admin-table tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-table tr:hover td {
+  background: var(--lb-surface-hover);
+}
+
+/* Progress bar */
+.admin-progress {
+  width: 100%;
+  height: 8px;
+  background: var(--lb-surface-hover);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.admin-progress__bar {
+  height: 100%;
+  background: var(--lb-accent);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.admin-progress__bar--warning {
+  background: #f59e0b;
+}
+
+.admin-progress__bar--danger {
+  background: #ef4444;
+}

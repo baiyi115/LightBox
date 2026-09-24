@@ -79,16 +79,35 @@ class OpenAiCompatibleEmbeddingClientTest {
         EffectiveAiConfig dbRow = EffectiveAiConfig.builder()
             .baseUrl("https://api.deepseek.com/v1")
             .apiKey("sk-chat-key")
+            .embeddingModel("BAAI/bge-m3")
+            .embeddingBaseUrl("https://api.siliconflow.cn/v1")
+            .embeddingApiKey("sk-embed-key")
+            .vectorSearchEnabled(true)
             .build();
         AiConfigService aiConfigService = mock(AiConfigService.class);
         when(aiConfigService.getEffectiveConfig()).thenReturn(dbRow);
 
-        aiProperties.setEmbeddingBaseUrl("https://api.siliconflow.cn/v1");
-        aiProperties.setEmbeddingApiKey("sk-embed-key");
+        // The admin-configured row wins project-wide; properties only fill gaps.
+        aiProperties.setEmbeddingBaseUrl("https://ignored.example.com/v1");
 
         OpenAiCompatibleEmbeddingClient client = client(aiConfigService);
 
         assertThat(client.isAvailable()).isTrue();
+    }
+
+    @Test
+    void isAvailableShouldBeFalseWhenTheAdminRowDisablesVectorSearch() {
+        EffectiveAiConfig dbRow = EffectiveAiConfig.builder()
+            .baseUrl("https://api.example.com/v1")
+            .apiKey("sk-key")
+            .embeddingBaseUrl("https://api.example.com/v1")
+            .embeddingApiKey("sk-key")
+            .vectorSearchEnabled(false)
+            .build();
+        AiConfigService aiConfigService = mock(AiConfigService.class);
+        when(aiConfigService.getEffectiveConfig()).thenReturn(dbRow);
+
+        assertThat(client(aiConfigService).isAvailable()).isFalse();
     }
 
     @Test

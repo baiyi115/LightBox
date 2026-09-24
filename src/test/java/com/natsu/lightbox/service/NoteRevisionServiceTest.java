@@ -7,20 +7,24 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
-import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
+import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +36,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 @ExtendWith(MockitoExtension.class)
 class NoteRevisionServiceTest {
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteRevisionEntity.class);
+    }
 
     @Mock
     private NoteRevisionMapper noteRevisionMapper;

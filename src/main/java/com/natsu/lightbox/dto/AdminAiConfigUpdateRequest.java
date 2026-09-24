@@ -23,6 +23,17 @@ public class AdminAiConfigUpdateRequest {
     @Size(max = 64, message = "模型名称长度不能超过64个字符")
     private String model;
 
+    @Size(max = 64, message = "Embedding模型名称长度不能超过64个字符")
+    private String embeddingModel;
+
+    @Size(max = 255, message = "Embedding Base URL长度不能超过255个字符")
+    private String embeddingBaseUrl;
+
+    @Size(max = 255, message = "Embedding API Key长度不能超过255个字符")
+    private String embeddingApiKey;
+
+    private Boolean vectorSearchEnabled;
+
     private Boolean enabled;
 
     @Min(value = 0, message = "每日免费额度不能小于0")

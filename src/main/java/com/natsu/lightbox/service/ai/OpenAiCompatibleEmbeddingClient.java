@@ -33,11 +33,8 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
 
     @Override
     public boolean isAvailable() {
-        if (!aiProperties.isVectorSearchEnabled()) {
-            return false;
-        }
         EffectiveAiConfig config = resolveConfig();
-        if (config == null) {
+        if (config == null || !config.isVectorSearchEnabled()) {
             return false;
         }
         return StringUtils.hasText(config.getEffectiveEmbeddingBaseUrl())
@@ -60,9 +57,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         }
 
         EffectiveAiConfig config = resolveConfig();
-        String embeddingModel = StringUtils.hasText(aiProperties.getEmbeddingModel())
-            ? aiProperties.getEmbeddingModel()
-            : "text-embedding-3-small";
+        String embeddingModel = (config != null && StringUtils.hasText(config.getEmbeddingModel()))
+            ? config.getEmbeddingModel()
+            : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel() : "text-embedding-3-small");
 
         String baseUrl = config != null ? config.getEffectiveEmbeddingBaseUrl() : aiProperties.getBaseUrl();
         String apiKey = config != null ? config.getEffectiveEmbeddingApiKey() : aiProperties.getApiKey();
@@ -125,34 +122,30 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         return trimmed + "/embeddings";
     }
 
+    /**
+     * AiConfigService already applies the project-wide precedence — the
+     * admin-configured ai_config row wins, application properties are the
+     * fallback — for the chat and the embedding settings alike, so there is
+     * nothing to overlay here. The builder below only covers the case where no
+     * AiConfigService is available at all.
+     */
     private EffectiveAiConfig resolveConfig() {
-        EffectiveAiConfig config = null;
         if (aiConfigService != null) {
             try {
-                config = aiConfigService.getEffectiveConfig();
+                return aiConfigService.getEffectiveConfig();
             } catch (Exception ex) {
                 log.debug("Falling back to application properties for AI config", ex);
             }
         }
-        if (config == null) {
-            config = EffectiveAiConfig.builder()
-                .baseUrl(aiProperties.getBaseUrl())
-                .apiKey(aiProperties.getApiKey())
-                .model(aiProperties.getModel())
-                .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
-                .embeddingApiKey(aiProperties.getEmbeddingApiKey())
-                .enabled(aiProperties.isEnabled())
-                .build();
-        }
-        // Embedding settings supplied through the environment outrank the
-        // chat config: they commonly point at a different provider, and the
-        // admin-configured row only carries chat credentials.
-        if (StringUtils.hasText(aiProperties.getEmbeddingBaseUrl())) {
-            config = config.toBuilder().embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl()).build();
-        }
-        if (StringUtils.hasText(aiProperties.getEmbeddingApiKey())) {
-            config = config.toBuilder().embeddingApiKey(aiProperties.getEmbeddingApiKey()).build();
-        }
-        return config;
+        return EffectiveAiConfig.builder()
+            .baseUrl(aiProperties.getBaseUrl())
+            .apiKey(aiProperties.getApiKey())
+            .model(aiProperties.getModel())
+            .embeddingModel(aiProperties.getEmbeddingModel())
+            .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
+            .embeddingApiKey(aiProperties.getEmbeddingApiKey())
+            .vectorSearchEnabled(aiProperties.isVectorSearchEnabled())
+            .enabled(aiProperties.isEnabled())
+            .build();
     }
 }

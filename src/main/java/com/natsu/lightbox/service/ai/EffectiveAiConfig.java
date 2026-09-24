@@ -13,10 +13,12 @@ public class EffectiveAiConfig {
     private String baseUrl;
     private String apiKey;
     private String model;
-    private boolean enabled;
-    private int dailyFreeQuota;
+    private String embeddingModel;
     private String embeddingBaseUrl;
     private String embeddingApiKey;
+    private boolean vectorSearchEnabled;
+    private boolean enabled;
+    private int dailyFreeQuota;
 
     public boolean isConfigured() {
         return baseUrl != null && !baseUrl.isBlank()
@@ -30,10 +32,18 @@ public class EffectiveAiConfig {
      * base URL wins when set; otherwise the chat endpoint is reused.
      */
     public String getEffectiveEmbeddingBaseUrl() {
-        return embeddingBaseUrl != null && !embeddingBaseUrl.isBlank() ? embeddingBaseUrl : baseUrl;
+        return (embeddingBaseUrl != null && !embeddingBaseUrl.isBlank()) ? embeddingBaseUrl.trim() : baseUrl;
     }
 
     public String getEffectiveEmbeddingApiKey() {
-        return embeddingApiKey != null && !embeddingApiKey.isBlank() ? embeddingApiKey : apiKey;
+        return (embeddingApiKey != null && !embeddingApiKey.isBlank()) ? embeddingApiKey.trim() : apiKey;
+    }
+
+    public boolean isEmbeddingConfigured() {
+        String effBase = getEffectiveEmbeddingBaseUrl();
+        String effKey = getEffectiveEmbeddingApiKey();
+        return effBase != null && !effBase.isBlank()
+            && effKey != null && !effKey.isBlank()
+            && embeddingModel != null && !embeddingModel.isBlank();
     }
 }

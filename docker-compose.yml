@@ -21,7 +21,14 @@ services:
       LIGHTBOX_STORAGE_TYPE: ${LIGHTBOX_STORAGE_TYPE:-local}
       LIGHTBOX_STORAGE_UPLOAD_DIR: /app/uploads
       LIGHTBOX_STORAGE_PUBLIC_URL: /api/public/files
-      JAVA_OPTS: ${JAVA_OPTS:--Xms96m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC}
+      # Vector search. Prefer configuring the model in Web Admin (it is stored
+      # in ai_config); these env vars are the fallback and outrank that row.
+      LIGHTBOX_AI_VECTOR_SEARCH_ENABLED: ${LIGHTBOX_AI_VECTOR_SEARCH_ENABLED:-true}
+      LIGHTBOX_AI_EMBEDDING_MODEL: ${LIGHTBOX_AI_EMBEDDING_MODEL:-}
+      LIGHTBOX_AI_EMBEDDING_BASE_URL: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:-}
+      LIGHTBOX_AI_EMBEDDING_API_KEY: ${LIGHTBOX_AI_EMBEDDING_API_KEY:-}
+      # Sized to fit mem_limit below: heap + metaspace + code cache + direct.
+      JAVA_OPTS: ${JAVA_OPTS:--Xms64m -Xmx200m -Xss384k -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:CICompilerCount=2 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}
       # Cache kill switch used for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
       # Async-task MQ bridge (T3): notification-driven outbox consumption.
@@ -59,7 +66,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 45s
-    mem_limit: 384m
+    mem_limit: 320m
 
   mysql:
     image: mysql:8.0.39
@@ -72,8 +79,12 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       TZ: Asia/Shanghai
     command:
-      - --innodb-buffer-pool-size=128M
-      - --max-connections=30
+      - --innodb-buffer-pool-size=96M
+      - --innodb-log-buffer-size=8M
+      - --innodb-flush-log-at-trx-commit=2
+      - --max-connections=20
+      - --table-open-cache=200
+      - --table-definition-cache=200
       - --performance-schema=OFF
     volumes:
       - mysql_data:/var/lib/mysql
@@ -84,7 +95,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
-    mem_limit: 320m
+    mem_limit: 256m
 
   redis:
     image: redis:7.2.5-alpine
@@ -93,8 +104,8 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     command: >-
-      /bin/sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
-      --maxmemory 64mb --maxmemory-policy allkeys-lru'
+      /bin/sh -c 'exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$REDIS_PASSWORD"
+      --maxmemory 48mb --maxmemory-policy allkeys-lru'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -103,7 +114,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
-    mem_limit: 96m
+    mem_limit: 80m
 
   # RocketMQ is an opt-in accelerator, not part of the default footprint: it is
   # two extra JVMs, which a small VPS cannot spare (the polling worker already

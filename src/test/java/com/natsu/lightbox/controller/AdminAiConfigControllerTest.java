@@ -52,8 +52,15 @@ class AdminAiConfigControllerTest {
     @Test
     void updateConfigShouldPassActorUserIdAndRequest() {
         AdminAiConfigController controller = new AdminAiConfigController(aiConfigService);
-        AdminAiConfigUpdateRequest request = new AdminAiConfigUpdateRequest(
-            "https://api.openai.com/v1", "sk-new-key", "gpt-4o-mini", true, 100);
+        AdminAiConfigUpdateRequest request = AdminAiConfigUpdateRequest.builder()
+            .baseUrl("https://api.openai.com/v1")
+            .apiKey("sk-new-key")
+            .model("gpt-4o-mini")
+            .embeddingModel("text-embedding-3-small")
+            .vectorSearchEnabled(true)
+            .enabled(true)
+            .dailyFreeQuota(100)
+            .build();
         AdminAiConfigResponse response = AdminAiConfigResponse.builder().build();
         when(aiConfigService.updateConfig(99L, request)).thenReturn(response);
 
@@ -68,7 +75,11 @@ class AdminAiConfigControllerTest {
     @Test
     void testConnectionShouldPassRequestToService() {
         AdminAiConfigController controller = new AdminAiConfigController(aiConfigService);
-        AdminAiConfigTestRequest request = new AdminAiConfigTestRequest("https://api.openai.com/v1", "sk-test", "gpt-4o-mini");
+        AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
+            .baseUrl("https://api.openai.com/v1")
+            .apiKey("sk-test")
+            .model("gpt-4o-mini")
+            .build();
         AdminAiConfigTestResponse response = AdminAiConfigTestResponse.builder()
             .success(true)
             .message("Connected successfully")

@@ -1,5 +1,16 @@
 server:
   forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json,application/xml
+    min-response-size: 1024
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:20}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:2}
+    accept-count: 30
+    max-connections: 500
+    mbean-registry-enabled: false
 
 springdoc:
   api-docs:
@@ -8,13 +19,25 @@ springdoc:
     enabled: false
 
 spring:
+  jmx:
+    enabled: false
+  main:
+    lazy-initialization: true
+  web:
+    resources:
+      chain:
+        cache: true
+      cache:
+        cachecontrol:
+          max-age: 30d
+          cache-public: true
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${MYSQL_USERNAME:lightbox}
     password: ${MYSQL_PASSWORD}
     hikari:
-      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:10}
-      minimum-idle: 5
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:6}
+      minimum-idle: ${HIKARI_MIN_IDLE:2}
       connection-timeout: 5000
       max-lifetime: 1500000
       leak-detection-threshold: 60000
@@ -23,14 +46,28 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:redis}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
+
+# The second-level query cache buys little here and costs heap on a small box.
+mybatis-plus:
+  configuration:
+    cache-enabled: false
+
 management:
   endpoints:
     web:
       exposure:
-        # Keeps the base exposure (health,info,metrics,prometheus) so prometheus
-        # scraping works in production; narrow it to "health,info" via the env
-        # var when the actuator port is reachable from the internet.
+        # Keeps prometheus scrapable in production (the base exposure includes
+        # it); narrow to "health,info" via the env var when the actuator port is
+        # reachable from the internet, or disable the registry itself with
+        # management.prometheus.metrics.export.enabled=false to save memory.
         include: ${LIGHTBOX_ACTUATOR_EXPOSURE:health,info,metrics,prometheus}
+
+logging:
+  level:
+    root: warn
+    com.natsu.lightbox: info
+    org.springframework.web: warn
+    org.apache.rocketmq: warn
 
 lightbox:
   async-task:

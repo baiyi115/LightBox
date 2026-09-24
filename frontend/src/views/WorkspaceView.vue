@@ -8,7 +8,6 @@ import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
-import ConfirmHost from '@/components/ConfirmHost.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import NoteEditor from '@/components/NoteEditor.vue'
 import NoteSwitcher from '@/components/NoteSwitcher.vue'
@@ -641,7 +640,6 @@ function handleWindowPointerDown(event: PointerEvent) {
       @open-trash="openTrashPanelSafely"
     />
     <TagManager v-model="tagManagerVisible" />
-    <ConfirmHost />
     <UndoToastHost />
     <ContextMenuHost />
   </div>
