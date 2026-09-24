@@ -211,24 +211,27 @@ public class AiConfigService {
                 ? request.getEmbeddingModel().trim()
                 : (effective != null ? effective.getEmbeddingModel() : "");
 
+            // Embedding tests fall back to the stored embedding settings before
+            // the chat ones: reaching for the chat endpoint/credentials turned a
+            // "test embeddings" click into a confusing 401 or a non-JSON reply
+            // from the chat provider. Chat values stay as the last resort so a
+            // single-provider setup still works.
             String targetEmbeddingBaseUrl = "";
             if (request != null && StringUtils.hasText(request.getEmbeddingBaseUrl())) {
                 targetEmbeddingBaseUrl = request.getEmbeddingBaseUrl().trim();
-            } else if (StringUtils.hasText(targetBaseUrl)) {
-                targetEmbeddingBaseUrl = targetBaseUrl;
             } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingBaseUrl())) {
                 targetEmbeddingBaseUrl = effective.getEffectiveEmbeddingBaseUrl();
+            } else if (StringUtils.hasText(targetBaseUrl)) {
+                targetEmbeddingBaseUrl = targetBaseUrl;
             }
 
             String targetEmbeddingApiKey = "";
             if (request != null && StringUtils.hasText(request.getEmbeddingApiKey()) && !isMasked(request.getEmbeddingApiKey())) {
                 targetEmbeddingApiKey = request.getEmbeddingApiKey().trim();
-            } else if (request != null && isMasked(request.getEmbeddingApiKey()) && effective != null) {
+            } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingApiKey())) {
                 targetEmbeddingApiKey = effective.getEffectiveEmbeddingApiKey();
             } else if (StringUtils.hasText(targetApiKey)) {
                 targetEmbeddingApiKey = targetApiKey;
-            } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingApiKey())) {
-                targetEmbeddingApiKey = effective.getEffectiveEmbeddingApiKey();
             }
 
             if (!StringUtils.hasText(targetEmbeddingBaseUrl) || !StringUtils.hasText(targetEmbeddingApiKey) || !StringUtils.hasText(targetEmbeddingModel)) {

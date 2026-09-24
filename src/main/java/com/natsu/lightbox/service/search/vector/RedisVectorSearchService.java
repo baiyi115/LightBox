@@ -42,7 +42,12 @@ public class RedisVectorSearchService implements VectorSearchService {
 
     @Override
     public boolean isAvailable() {
-        return aiProperties.isVectorSearchEnabled() && embeddingClient.isAvailable();
+        // Delegate the switch entirely to the embedding client, which resolves
+        // it from the effective config (admin row wins, properties fall back).
+        // Checking AiProperties here as well made an environment variable
+        // silently disable indexing even when the UI had it enabled — and the
+        // indexer no-ops, so the pipeline still reported success.
+        return embeddingClient.isAvailable();
     }
 
     @Override

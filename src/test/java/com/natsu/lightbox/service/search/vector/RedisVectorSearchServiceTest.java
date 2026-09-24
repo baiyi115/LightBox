@@ -50,12 +50,20 @@ class RedisVectorSearchServiceTest {
     }
 
     @Test
-    void isAvailableShouldReflectPropertiesAndClient() {
+    void isAvailableShouldDelegateToTheEmbeddingClient() {
         when(embeddingClient.isAvailable()).thenReturn(true);
         assertThat(vectorSearchService.isAvailable()).isTrue();
 
-        aiProperties.setVectorSearchEnabled(false);
+        when(embeddingClient.isAvailable()).thenReturn(false);
         assertThat(vectorSearchService.isAvailable()).isFalse();
+
+        // The switch belongs to the embedding client's effective config (admin
+        // row first, properties as fallback). Reading AiProperties here as well
+        // let a stale env var disable indexing while the UI showed it enabled —
+        // and the indexer no-ops, so the pipeline still reported success.
+        aiProperties.setVectorSearchEnabled(false);
+        when(embeddingClient.isAvailable()).thenReturn(true);
+        assertThat(vectorSearchService.isAvailable()).isTrue();
     }
 
     @Test
