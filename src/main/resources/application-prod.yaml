@@ -27,7 +27,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # Keeps the base exposure (health,info,metrics,prometheus) so prometheus
+        # scraping works in production; narrow it to "health,info" via the env
+        # var when the actuator port is reachable from the internet.
+        include: ${LIGHTBOX_ACTUATOR_EXPOSURE:health,info,metrics,prometheus}
 
 lightbox:
   async-task:
