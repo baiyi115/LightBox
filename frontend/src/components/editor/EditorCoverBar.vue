@@ -99,6 +99,12 @@ const emit = defineEmits<{
   opacity: 1;
 }
 
+@media (hover: none) {
+  .page-cover__actions {
+    opacity: 1;
+  }
+}
+
 .page-cover__btn {
   border: 0;
   border-radius: var(--lb-radius-sm);

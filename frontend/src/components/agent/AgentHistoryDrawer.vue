@@ -209,6 +209,12 @@ const emit = defineEmits<{
   color: var(--lb-text-muted);
 }
 
+@media (hover: none) {
+  .history-item__delete {
+    color: var(--lb-text-muted);
+  }
+}
+
 .history-item__delete:hover {
   background: var(--lb-danger-soft);
   color: var(--lb-danger);

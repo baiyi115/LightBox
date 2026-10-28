@@ -496,6 +496,12 @@ function summarizeCodeBlock(code: string) {
   opacity: 1;
 }
 
+@media (hover: none) {
+  .revision-actions {
+    opacity: 1;
+  }
+}
+
 .history-pager {
   display: flex;
   align-items: center;

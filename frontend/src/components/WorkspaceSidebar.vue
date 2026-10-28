@@ -775,6 +775,13 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
+/* Touch devices have no hover: keep the row actions reachable. */
+@media (hover: none) {
+  .folder-row__actions {
+    opacity: 1;
+  }
+}
+
 .folder-row__actions button,
 .folder-editor button {
   width: 26px;
