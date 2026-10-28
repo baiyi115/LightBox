@@ -3272,11 +3272,11 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 @keyframes slash-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.985);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -3417,7 +3417,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset table.lb-block-hover),
 :deep(.vditor-ir__node[data-type="code-block"].lb-block-hover),
 :deep(.vditor-ir__node.lb-block-hover) {
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background:
     linear-gradient(
       color-mix(in srgb, var(--lb-text) 4%, transparent),
@@ -3452,7 +3452,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-ir__node[data-type="code-block"].lb-block-selected),
 :deep(.vditor-ir__node.lb-block-selected) {
   position: relative;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   outline: none;
   background:
     linear-gradient(
@@ -3498,7 +3498,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 /* Lists/quotes: keep inner markers readable while selection wash shows on host. */
 :deep(.vditor-reset > .lb-block-selected > li),
 :deep(.vditor-reset > .lb-block-selected > p) {
-  border-radius: 2px;
+  border-radius: var(--lb-radius-sm);
 }
 
 :deep(.vditor-ir__node[data-type="code-block"]) {

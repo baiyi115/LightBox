@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 8px 8px 0;
   border: 1px solid var(--lb-border-strong);
-  border-radius: var(--lb-radius-xl);
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: context-in var(--lb-motion-fast);
@@ -162,11 +162,11 @@ onBeforeUnmount(() => {
 @keyframes context-in {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.98);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 </style>

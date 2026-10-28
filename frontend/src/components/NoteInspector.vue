@@ -503,7 +503,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 }
 
 .property-section--share {
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   transition:
     background-color 0.18s ease,
     box-shadow 0.18s ease;
@@ -523,7 +523,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   gap: 12px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   text-align: left;
 }
@@ -648,7 +648,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .tag-picker-actions button {
   min-height: 28px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-text-muted);
   padding: 0 8px;
@@ -781,7 +781,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   gap: 6px;
   padding: 0 9px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   cursor: pointer;
@@ -814,7 +814,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
 .share-danger .danger {
   min-height: 28px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: transparent;
   color: var(--lb-danger);
   padding: 0 9px;

@@ -242,7 +242,7 @@ function loadMore() {
   gap: 5px;
   padding: 0 9px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   cursor: pointer;

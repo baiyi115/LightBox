@@ -293,19 +293,6 @@ function copyShareLink() {
   height: 6px;
   border-radius: 50%;
   background: var(--lb-accent);
-  animation: edited-time-pulse 1s ease-in-out infinite;
-}
-
-@keyframes edited-time-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 .share-status {
@@ -418,7 +405,7 @@ function copyShareLink() {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   padding: 0 9px;
   color: var(--lb-text);

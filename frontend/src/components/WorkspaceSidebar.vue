@@ -750,7 +750,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   height: 25px;
   border: 1px solid var(--lb-accent);
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   outline: 0;
   background: var(--lb-surface);
   padding: 0 5px;
@@ -789,7 +789,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;

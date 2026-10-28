@@ -389,7 +389,7 @@ async function copyChecksum(hash: string) {
   color: var(--lb-text-muted);
   background: var(--lb-surface-hover);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
 }
 
 .icon-btn {

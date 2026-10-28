@@ -574,7 +574,7 @@ function summarizeCodeBlock(code: string) {
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-danger-soft);
   color: var(--lb-danger);
   padding: 0 9px;

@@ -119,7 +119,7 @@ async function startPreview(code: string) {
   width: min(480px, 100%);
   padding: 32px;
   border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-xl);
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-soft);
 }

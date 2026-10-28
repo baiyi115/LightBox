@@ -865,7 +865,7 @@ function handleWindowPointerDown(event: PointerEvent) {
   min-height: 30px;
   flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--lb-danger) 28%, transparent);
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: var(--lb-surface);
   padding: 0 10px;
   color: var(--lb-danger);

@@ -109,17 +109,13 @@ defineExpose({ focus, resizeComposer })
 
 .composer-surface {
   border: 1px solid var(--lb-border-medium);
-  border-radius: 12px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition:
-    border-color var(--lb-motion-fast),
-    box-shadow var(--lb-motion-fast);
+  transition: border-color var(--lb-motion-fast);
 }
 
 .composer-surface:focus-within {
   border-color: color-mix(in srgb, var(--lb-accent) 42%, var(--lb-border));
-  box-shadow: 0 0 0 3px var(--lb-accent-ring);
 }
 
 .context-chip {
@@ -152,7 +148,7 @@ defineExpose({ focus, resizeComposer })
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   padding: 0;
   color: var(--lb-text-muted);

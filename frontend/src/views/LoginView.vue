@@ -138,7 +138,7 @@ async function submit() {
   padding: 40px 32px;
   border: 1px solid var(--lb-border);
   background: var(--lb-surface);
-  border-radius: var(--lb-radius-xl);
+  border-radius: var(--lb-radius-lg);
   box-shadow: var(--lb-shadow-soft);
 }
 
@@ -152,7 +152,7 @@ async function submit() {
   width: 48px;
   height: 48px;
   margin: 0 auto 12px;
-  border-radius: 12px;
+  border-radius: var(--lb-radius-lg);
   box-shadow: 0 6px 16px rgba(47, 111, 237, 0.18);
 }
 

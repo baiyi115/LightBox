@@ -52,7 +52,7 @@ useFocusTrap(panelRef, () => confirmState.open)
   width: min(420px, 100%);
   padding: var(--lb-space-4);
   border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-xl);
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: confirm-in var(--lb-motion-pop);
@@ -124,7 +124,7 @@ useFocusTrap(panelRef, () => confirmState.open)
   min-height: 32px;
   padding: 0 11px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--lb-radius-lg);
   cursor: pointer;
   font-size: 13px;
   line-height: 1;
@@ -163,11 +163,11 @@ useFocusTrap(panelRef, () => confirmState.open)
 @keyframes confirm-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 </style>

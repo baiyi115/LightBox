@@ -678,7 +678,7 @@ async function handleTestEmbedding() {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   background: rgba(0, 0, 0, 0.06);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
 }
 
 .test-msg {

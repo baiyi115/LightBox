@@ -1425,7 +1425,7 @@ function regenerate(messageIndex: number) {
 
 .user-message {
   max-width: min(92%, 34rem);
-  border-radius: 14px 14px 4px 14px;
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface-hover);
   border: 1px solid var(--lb-border-soft);
   padding: 10px 13px;
@@ -1495,7 +1495,7 @@ function regenerate(messageIndex: number) {
 .message-failure button {
   min-height: 32px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: var(--lb-surface);
   padding: 0 10px;
   color: var(--lb-danger);
@@ -1573,8 +1573,6 @@ function regenerate(messageIndex: number) {
 
 .tool-trace__pulse.is-active {
   background: var(--lb-accent);
-  box-shadow: 0 0 0 3px var(--lb-accent-ring);
-  animation: agent-pulse 0.9s ease-in-out infinite alternate;
 }
 
 .tool-trace__header strong {
@@ -1624,8 +1622,6 @@ function regenerate(messageIndex: number) {
 
 .tool-step--running .tool-step__dot {
   background: var(--lb-accent);
-  box-shadow: 0 0 0 3px var(--lb-accent-ring);
-  animation: agent-pulse 0.8s ease-in-out infinite alternate;
 }
 
 .tool-step--failed .tool-step__dot {
@@ -1787,7 +1783,7 @@ function regenerate(messageIndex: number) {
   display: grid;
   place-items: center;
   border: 1px solid var(--lb-border);
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   color: var(--lb-accent-strong);
   font-size: 11px;
   font-weight: 700;
@@ -1945,7 +1941,7 @@ function regenerate(messageIndex: number) {
   align-items: center;
   gap: 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   padding: 0 7px;
   color: var(--lb-text-muted);
@@ -1980,11 +1976,6 @@ function regenerate(messageIndex: number) {
 }
 
 
-
-@keyframes agent-pulse {
-  from { opacity: 0.28; transform: translateY(1px); }
-  to { opacity: 1; transform: translateY(-1px); }
-}
 
 @keyframes caret-blink {
   50% { opacity: 0; }

@@ -198,7 +198,7 @@ const emit = defineEmits<{
   flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   color: transparent;
   cursor: pointer;

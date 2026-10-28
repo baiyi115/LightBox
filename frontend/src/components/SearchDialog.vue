@@ -466,7 +466,7 @@ function escapeHtml(value: string) {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--lb-border-strong);
-  border-radius: var(--lb-radius-xl);
+  border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: 0 18px 48px rgba(25, 26, 28, 0.18);
 }
@@ -751,7 +751,7 @@ kbd {
 .ai-trigger-kbd {
   font-size: 11px;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: var(--lb-surface);
   border: 1px solid var(--lb-border);
   color: var(--lb-text-muted);
