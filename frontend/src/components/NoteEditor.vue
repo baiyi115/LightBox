@@ -1533,6 +1533,9 @@ function onEditorKeydown(event: KeyboardEvent) {
   if (!slashVisible.value) return
   if (event.key === 'Escape') {
     event.preventDefault()
+    // Keep Escape scoped to the menu: the workspace-level handler would otherwise
+    // close the AI panel on the same keypress.
+    event.stopPropagation()
     closeSlashMenu()
     return
   }
