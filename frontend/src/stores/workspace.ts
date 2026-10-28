@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type {
   FolderTreeNode,
   NoteDetail,
@@ -45,20 +45,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   const notes = ref<NoteSummary[]>([])
   const noteTotal = ref(0)
+  /** Pages currently loaded, not the page being viewed: the list is one window. */
   const pageNum = ref(1)
   const pageSize = ref(50)
   const notesLoading = ref(false)
+  const notesHasMore = computed(() => notes.value.length < noteTotal.value)
 
   const trashNotes = ref<NoteSummary[]>([])
   const trashTotal = ref(0)
   const trashPageNum = ref(1)
   const trashPageSize = ref(30)
   const trashLoading = ref(false)
+  const trashHasMore = computed(() => trashNotes.value.length < trashTotal.value)
 
   const activeSurface = ref<WorkspaceSurface>('notes')
   const activeFolderId = ref<number | null>(null)
   const activeTagId = ref<number | null>(null)
-  const onlyPinned = ref<boolean | null>(null)
 
   const activeNoteId = ref<number | null>(null)
   const activeNote = ref<NoteDetail | null>(null)
@@ -70,6 +72,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let noteRequestSeq = 0
   let shareRequestSeq = 0
   let notesListSeq = 0
+  let trashListSeq = 0
 
   async function loadFolders() {
     try {
@@ -114,12 +117,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const seq = ++notesListSeq
     notesLoading.value = true
     try {
+      // One request returns the whole window the user has paged through. Asking
+      // for "page N" alone would truncate an already appended list on every
+      // refresh (pin toggle, rename...), which looked like notes disappearing.
       const page: PageResponse<NoteSummary> = await listNotes({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
+        pageNum: 1,
+        pageSize: pageSize.value * pageNum.value,
         folderId: activeFolderId.value ?? undefined,
         tagId: activeTagId.value ?? undefined,
-        pinned: onlyPinned.value ?? undefined,
       })
       if (seq === notesListSeq) {
         notes.value = page.records
@@ -139,6 +144,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  async function loadMoreNotes() {
+    if (notesLoading.value || notes.value.length >= noteTotal.value) return
+    pageNum.value += 1
+    await loadNotes(false, { activate: false })
+  }
+
   async function loadTrash(reset = true, options: LoadOptions = {}) {
     if (reset) {
       trashPageNum.value = 1
@@ -148,22 +159,35 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       // note the user is editing, or the editor (and the URL) lose their context.
       activeSurface.value = 'trash'
     }
+    const seq = ++trashListSeq
     trashLoading.value = true
     try {
       const page = await listTrash({
-        pageNum: trashPageNum.value,
-        pageSize: trashPageSize.value,
+        pageNum: 1,
+        pageSize: trashPageSize.value * trashPageNum.value,
       })
-      trashNotes.value = page.records
-      trashTotal.value = page.total
-      clearLoadError()
+      if (seq === trashListSeq) {
+        trashNotes.value = page.records
+        trashTotal.value = page.total
+        clearLoadError()
+      }
     } catch (error) {
-      rememberLoadError(error, '回收站加载失败')
-      trashNotes.value = []
-      trashTotal.value = 0
+      if (seq === trashListSeq) {
+        rememberLoadError(error, '回收站加载失败')
+        trashNotes.value = []
+        trashTotal.value = 0
+      }
     } finally {
-      trashLoading.value = false
+      if (seq === trashListSeq) {
+        trashLoading.value = false
+      }
     }
+  }
+
+  async function loadMoreTrash() {
+    if (trashLoading.value || trashNotes.value.length >= trashTotal.value) return
+    trashPageNum.value += 1
+    await loadTrash(false, { activate: false })
   }
 
   async function init() {
@@ -430,7 +454,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function showAllNotes() {
     activeFolderId.value = null
     activeTagId.value = null
-    onlyPinned.value = null
     return loadNotes(true)
   }
 
@@ -464,15 +487,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     pageNum,
     pageSize,
     notesLoading,
+    notesHasMore,
     trashNotes,
     trashTotal,
     trashPageNum,
     trashPageSize,
     trashLoading,
+    trashHasMore,
     activeSurface,
     activeFolderId,
     activeTagId,
-    onlyPinned,
     activeNoteId,
     activeNote,
     activeShare,
@@ -485,6 +509,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     loadNoteTree,
     loadNotes,
     loadTrash,
+    loadMoreNotes,
+    loadMoreTrash,
     init,
     refreshAll,
     openNote,

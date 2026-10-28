@@ -9,7 +9,7 @@ import { formatDate } from '@/utils/formatTime'
 import type { NoteSummary } from '@/types/api'
 
 const workspace = useWorkspaceStore()
-const { trashNotes, trashLoading, trashTotal } = storeToRefs(workspace)
+const { trashNotes, trashLoading, trashTotal, trashHasMore } = storeToRefs(workspace)
 const emit = defineEmits<{ close: []; restored: [] }>()
 
 function restore(note: NoteSummary) {
@@ -33,6 +33,10 @@ function purge(note: NoteSummary) {
     await workspace.purgeFromTrash(note.id)
     ElMessage.success('已彻底删除')
   }, '彻底删除失败')
+}
+
+function loadMore() {
+  runAsyncAction(() => workspace.loadMoreTrash(), '加载更多回收站笔记失败')
 }
 
 </script>
@@ -70,6 +74,16 @@ function purge(note: NoteSummary) {
           </button>
         </div>
       </article>
+
+      <button
+        v-if="trashHasMore"
+        type="button"
+        class="trash-more"
+        :disabled="trashLoading"
+        @click="loadMore"
+      >
+        加载更多<span>（已显示 {{ trashNotes.length }} / {{ trashTotal }}）</span>
+      </button>
     </div>
   </section>
 </template>
@@ -190,6 +204,35 @@ function purge(note: NoteSummary) {
   .trash-card__actions {
     opacity: 1;
   }
+}
+
+.trash-more {
+  width: 100%;
+  min-height: 34px;
+  margin-top: 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
+}
+
+.trash-more span {
+  color: var(--lb-text-faint);
+}
+
+.trash-more:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.trash-more:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .plain-action {

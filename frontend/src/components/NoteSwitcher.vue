@@ -14,7 +14,7 @@ import { displayNoteTitle } from '@/utils/noteTitle'
 const emit = defineEmits<{ close: [] }>()
 
 const workspace = useWorkspaceStore()
-const { notes, notesLoading, activeNoteId, noteTotal } = storeToRefs(workspace)
+const { notes, notesLoading, activeNoteId, noteTotal, notesHasMore } = storeToRefs(workspace)
 
 const title = computed(() => {
   if (workspace.activeTagId) {
@@ -62,6 +62,9 @@ function moveToTrash(note: NoteSummary, event?: Event) {
   }, '移入回收站失败')
 }
 
+function loadMore() {
+  runAsyncAction(() => workspace.loadMoreNotes(), '加载更多笔记失败')
+}
 </script>
 
 <template>
@@ -109,6 +112,16 @@ function moveToTrash(note: NoteSummary, event?: Event) {
           <el-icon><Delete /></el-icon>
         </button>
       </article>
+
+      <button
+        v-if="notesHasMore"
+        type="button"
+        class="switcher-more"
+        :disabled="notesLoading"
+        @click="loadMore"
+      >
+        加载更多<span>（已显示 {{ notes.length }} / {{ noteTotal }}）</span>
+      </button>
     </div>
   </section>
 </template>
@@ -180,6 +193,35 @@ function moveToTrash(note: NoteSummary, event?: Event) {
   color: var(--lb-text-faint);
   font-size: 13px;
   text-align: center;
+}
+
+.switcher-more {
+  width: calc(100% - 12px);
+  min-height: 32px;
+  margin: 6px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  color: var(--lb-text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
+}
+
+.switcher-more span {
+  color: var(--lb-text-faint);
+}
+
+.switcher-more:hover {
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
+}
+
+.switcher-more:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .switcher-row {
