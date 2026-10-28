@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -61,6 +62,8 @@ public class AgentPendingActionService {
             ? LocalDateTime.ofInstant(Instant.ofEpochMilli(action.getExpiresAt()), ZoneId.systemDefault())
             : now.plus(ACTION_TTL);
 
+        // Persist and cache the same deadline, including actions without an explicit TTL.
+        action.setExpiresAt(expiresAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
         AgentPendingActionEntity entity = new AgentPendingActionEntity();
         entity.setActionId(action.getActionId());
         entity.setUserId(action.getUserId());
@@ -101,55 +104,74 @@ public class AgentPendingActionService {
         }
 
         if (StringUtils.hasText(json)) {
-            try {
-                AgentPendingAction action = objectMapper.readValue(json, AgentPendingAction.class);
-                pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
-                    .eq(AgentPendingActionEntity::getActionId, actionId)
-                    .eq(AgentPendingActionEntity::getUserId, userId)
-                    .eq(AgentPendingActionEntity::getStatus, STATUS_PENDING)
-                    .set(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
-                    .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
-                return action;
-            } catch (Exception ex) {
-                log.warn("Failed to deserialize claimed action from Redis {}", actionId, ex);
+            AgentPendingAction action = parseAction(json, userId, actionId);
+            if (action != null) {
+                // GET-and-delete only arbitrates Redis readers. Database fallback
+                // readers must compete for the same unexpired PENDING row.
+                return markClaimed(userId, actionId) ? action : null;
             }
         }
 
-        // Fallback to database if Redis has expired or was not available
         AgentPendingActionEntity entity = pendingActionMapper.selectOne(
             new LambdaQueryWrapper<AgentPendingActionEntity>()
                 .eq(AgentPendingActionEntity::getActionId, actionId)
                 .eq(AgentPendingActionEntity::getUserId, userId)
                 .eq(AgentPendingActionEntity::getStatus, STATUS_PENDING)
                 .gt(AgentPendingActionEntity::getExpiresAt, LocalDateTime.now()));
-        if (entity != null) {
-            int updated = pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
-                .eq(AgentPendingActionEntity::getId, entity.getId())
-                .eq(AgentPendingActionEntity::getStatus, STATUS_PENDING)
-                .set(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
-                .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
-            if (updated > 0) {
-                try {
-                    return objectMapper.readValue(entity.getPayloadJson(), AgentPendingAction.class);
-                } catch (Exception ex) {
-                    log.error("Failed to parse pending action payload from DB {}", actionId, ex);
-                }
+        if (entity == null) {
+            return null;
+        }
+        // Parse before claiming, so a corrupt payload does not strand a CLAIMED row.
+        AgentPendingAction action = parseAction(entity.getPayloadJson(), userId, actionId);
+        return action != null && markClaimed(userId, actionId) ? action : null;
+    }
+
+    private AgentPendingAction parseAction(String json, Long userId, String actionId) {
+        try {
+            AgentPendingAction action = objectMapper.readValue(json, AgentPendingAction.class);
+            if (action != null && Objects.equals(userId, action.getUserId())
+                && Objects.equals(actionId, action.getActionId())) {
+                return action;
             }
+            log.warn("Pending action payload identity mismatch for action {}", actionId);
+        } catch (Exception ex) {
+            log.warn("Failed to deserialize pending action {}", actionId, ex);
         }
         return null;
     }
 
+    private boolean markClaimed(Long userId, String actionId) {
+        LocalDateTime now = LocalDateTime.now();
+        return pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
+            .eq(AgentPendingActionEntity::getActionId, actionId)
+            .eq(AgentPendingActionEntity::getUserId, userId)
+            .eq(AgentPendingActionEntity::getStatus, STATUS_PENDING)
+            .gt(AgentPendingActionEntity::getExpiresAt, now)
+            .set(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
+            .set(AgentPendingActionEntity::getUpdatedAt, now)) == 1;
+    }
+
     public void restore(AgentPendingAction action) {
         try {
-            pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
+            LocalDateTime now = LocalDateTime.now();
+            int updated = pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
                 .eq(AgentPendingActionEntity::getActionId, action.getActionId())
+                .eq(AgentPendingActionEntity::getUserId, action.getUserId())
+                .eq(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
+                .gt(AgentPendingActionEntity::getExpiresAt, now)
                 .set(AgentPendingActionEntity::getStatus, STATUS_PENDING)
-                .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
-            if (redisTemplate != null) {
+                .set(AgentPendingActionEntity::getUpdatedAt, now));
+            if (updated != 1) {
+                return;
+            }
+            Duration remaining = action.getExpiresAt() != null
+                ? Duration.between(Instant.now(), Instant.ofEpochMilli(action.getExpiresAt()))
+                : ACTION_TTL;
+            if (redisTemplate != null && !remaining.isNegative() && !remaining.isZero()) {
                 redisTemplate.opsForValue().set(
                     actionKey(action.getUserId(), action.getActionId()),
                     objectMapper.writeValueAsString(action),
-                    ACTION_TTL);
+                    remaining.compareTo(ACTION_TTL) < 0 ? remaining : ACTION_TTL);
             }
         } catch (Exception restoreError) {
             log.error("Failed to restore agent action {} after execution failure", action.getActionId(), restoreError);
@@ -158,11 +180,15 @@ public class AgentPendingActionService {
 
     public void resolvePersisted(Long userId, AgentPendingAction action, String status) {
         String dbStatus = "approved".equalsIgnoreCase(status) ? STATUS_APPROVED : STATUS_REJECTED;
-        pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
+        int updated = pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
             .eq(AgentPendingActionEntity::getActionId, action.getActionId())
             .eq(AgentPendingActionEntity::getUserId, userId)
+            .eq(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
             .set(AgentPendingActionEntity::getStatus, dbStatus)
             .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
+        if (updated != 1) {
+            return;
+        }
 
         if (action.getConversationId() != null && action.getAssistantMessageId() != null) {
             try {
