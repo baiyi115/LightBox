@@ -684,6 +684,14 @@ function resetAgentRuntime() {
   abortController?.abort()
   abortController = null
   generating.value = false
+  discardAnswerDelta()
+  // Closing the panel aborts the transport, but the in-memory bubble kept its
+  // "generating" status: reopening showed a blinking "正在生成" forever.
+  for (const message of messages.value) {
+    if (message.status !== 'generating') continue
+    message.status = 'cancelled'
+    message.content ||= '已停止生成。'
+  }
 }
 
 async function approveAction(action: AgentActionRequest) {
