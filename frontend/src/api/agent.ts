@@ -51,30 +51,6 @@ export interface AgentConversation {
   archivedAt?: string | null
 }
 
-export interface AgentRun {
-  id: number
-  conversationId: number
-  userId: number
-  status: 'CREATED' | 'RUNNING' | 'WAITING_APPROVAL' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
-  triggerType: string
-  inputQuery?: string | null
-  currentNoteId?: number | null
-  errorMessage?: string | null
-  startedAt?: string | null
-  finishedAt?: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface AgentRunEvent {
-  id: number
-  runId: number
-  seq: number
-  eventType: string
-  payloadJson: string
-  createdAt: string
-}
-
 export interface AgentMessageRecord {
   id: number
   conversationId: number
@@ -251,19 +227,4 @@ export function approveAgentAction(actionId: string) {
 
 export function rejectAgentAction(actionId: string) {
   return request<void>({ url: `/agent/actions/${actionId}`, method: 'delete' })
-}
-
-export function getAgentRun(runId: number) {
-  return request<AgentRun>({
-    url: `/agent/runs/${runId}`,
-    method: 'get',
-  })
-}
-
-export function getAgentRunEvents(runId: number, afterSeq?: number) {
-  return request<AgentRunEvent[]>({
-    url: `/agent/runs/${runId}/events`,
-    method: 'get',
-    params: afterSeq !== undefined ? { afterSeq } : undefined,
-  })
 }

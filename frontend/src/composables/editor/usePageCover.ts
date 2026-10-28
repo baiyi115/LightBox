@@ -18,7 +18,6 @@ export type CoverPreset = (typeof COVER_PRESETS)[number]
 export function usePageCover() {
   const pageCover = ref<string | null>(null)
   const coverPickerOpen = ref(false)
-  const coverPickerEl = ref<HTMLElement>()
   const coverPresets = COVER_PRESETS
 
   function coverKey(noteId: number) {
@@ -56,7 +55,6 @@ export function usePageCover() {
   return {
     pageCover,
     coverPickerOpen,
-    coverPickerEl,
     coverPresets,
     loadPageCover,
     setPageCover,

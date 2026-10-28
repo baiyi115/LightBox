@@ -23,10 +23,6 @@ export function exchangePreviewCode(code: string) {
   })
 }
 
-export function getDemoSessionStatus() {
-  return request<DemoSessionStatus>({ url: '/demo/session', method: 'get' })
-}
-
 export function heartbeatDemoSession() {
   return request<DemoSessionStatus>({ url: '/demo/session/heartbeat', method: 'post' })
 }
@@ -41,15 +37,4 @@ export function closeDemoSession() {
 
 export function getDemoQuota() {
   return request<DemoQuota>({ url: '/demo/session/quota', method: 'get' })
-}
-
-export const demoApi = {
-  getPublicDemoStatus,
-  createPublicDemoSession,
-  exchangePreviewCode,
-  getDemoSessionStatus,
-  heartbeatDemoSession,
-  resetDemoSession,
-  closeDemoSession,
-  getDemoQuota,
 }

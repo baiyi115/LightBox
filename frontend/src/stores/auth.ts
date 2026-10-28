@@ -45,10 +45,6 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
-  async function register(username: string, password: string, email: string) {
-    return authApi.register({ username, password, email })
-  }
-
   async function fetchProfile() {
     setTokenScope('user')
     user.value = await authApi.getCurrentUser()
@@ -86,7 +82,6 @@ export const useAuthStore = defineStore('auth', () => {
     clear,
     logout,
     login,
-    register,
     fetchProfile,
     isAuthenticated,
     hydrateFromStorage,

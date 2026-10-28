@@ -72,20 +72,3 @@ export function updateAiConfig(data: AdminAiConfigUpdate) {
 export function testAiConfig(data?: AdminAiConfigTestRequest) {
   return request<AdminAiConfigTestResponse>({ url: '/admin/ai/test', method: 'post', data })
 }
-
-export const adminApi = {
-  getDemoConfig,
-  updateDemoConfig,
-  createTemplateSession,
-  createPreviewCode,
-  publishDemoRelease,
-  listDemoReleases,
-  rollbackDemoRelease,
-  revokeAllDemoSessions,
-  getDemoMetrics,
-  getSiteConfig,
-  updateSiteConfig,
-  getAiConfig,
-  updateAiConfig,
-  testAiConfig,
-}

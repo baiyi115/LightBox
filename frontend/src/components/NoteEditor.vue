@@ -78,7 +78,6 @@ function applyPageCover(value: string | null) {
   const noteId = detail.value?.id ?? activeNote.value?.id
   setPageCover(value, noteId)
 }
-const saving = ref(false)
 const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
 const slashQuery = ref('')
@@ -92,7 +91,6 @@ const selectionToolbarPosition = ref({ left: 0, top: 0 })
 const selectionToolbarMeasuredWidth = ref(SELECTION_TOOLBAR_WIDTH)
 const selectedTextForToolbar = ref('')
 const linkEditorVisible = ref(false)
-const linkEditorEl = ref<HTMLElement>()
 const linkEditorInputEl = ref<HTMLInputElement>()
 const linkEditorPosition = ref({ left: 0, top: 0 })
 const linkEditorUrl = ref('https://')
@@ -1802,7 +1800,6 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
     expectedVersion: detail.value.version ?? undefined,
   }
 
-  saving.value = true
   saveStatus.value = 'saving'
   const payloadFingerprint = buildFingerprint(payload.title, payload.contentMd, detail.value.tags || [])
   inFlightSave = (async () => {
@@ -1845,7 +1842,6 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
       persistCurrentDraft()
       return false
     } finally {
-      saving.value = false
       inFlightSave = null
       if (queuedSave) {
         queuedSave = false
@@ -2548,7 +2544,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 
             <div
               v-if="linkEditorVisible"
-              ref="linkEditorEl"
               class="link-editor"
               :style="linkEditorStyle"
               @mousedown.prevent

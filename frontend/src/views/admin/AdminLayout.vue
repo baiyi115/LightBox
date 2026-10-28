@@ -26,7 +26,6 @@ interface NavGroup {
     name: string
     label: string
     icon: any
-    description: string
   }[]
 }
 
@@ -38,7 +37,6 @@ const navGroups: NavGroup[] = [
         name: 'admin-ai-config',
         label: 'AI 模型与检索配置',
         icon: Cpu,
-        description: '大模型连接、Embedding 与向量混合检索',
       },
     ],
   },
@@ -49,19 +47,16 @@ const navGroups: NavGroup[] = [
         name: 'admin-demo-metrics',
         label: '运行概览与指标',
         icon: DataAnalysis,
-        description: '访客会话监控与全站 AI 配额分析',
       },
       {
         name: 'admin-demo',
         label: '基础设置与能力',
         icon: Operation,
-        description: '演示沙箱开关、功能授权与引导词',
       },
       {
         name: 'admin-demo-content',
         label: '内容版本与发布',
         icon: DocumentCopy,
-        description: '演示模板编辑、版本快照与回滚',
       },
     ],
   },

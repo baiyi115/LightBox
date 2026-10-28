@@ -13,10 +13,6 @@ export function updateTag(id: number, data: UpdateTagRequest) {
   return request<void>({ url: `/tags/${id}`, method: 'put', data })
 }
 
-export function deleteTag(id: number) {
-  return request<void>({ url: `/tags/${id}`, method: 'delete' })
-}
-
 export function deleteTags(data: BatchDeleteTagsRequest) {
   return request<number>({ url: '/tags/batch-delete', method: 'post', data })
 }
@@ -27,8 +23,4 @@ export function deleteUnusedTags() {
 
 export function bindNoteTags(noteId: number, tagIds: number[]) {
   return request<void>({ url: `/notes/${noteId}/tags`, method: 'post', data: { tagIds } })
-}
-
-export function unbindNoteTag(noteId: number, tagId: number) {
-  return request<void>({ url: `/notes/${noteId}/tags/${tagId}`, method: 'delete' })
 }
