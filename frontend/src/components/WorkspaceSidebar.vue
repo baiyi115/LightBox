@@ -441,7 +441,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   border-radius: var(--lb-radius-sm);
-  background: linear-gradient(145deg, #e7e1d7, #d7e3dc);
+  background: var(--lb-surface-active);
   color: var(--lb-text-strong);
   font-size: 13px;
   font-weight: 700;
@@ -696,20 +696,9 @@ onBeforeUnmount(() => {
 }
 
 .nav-row--active {
-  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
+  background: var(--lb-surface-active);
   color: var(--lb-text-strong);
-  font-weight: 600;
-}
-
-.nav-row--active::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 7px;
-  bottom: 7px;
-  width: 2px;
-  border-radius: 999px;
-  background: var(--lb-accent);
+  font-weight: 550;
 }
 
 .nav-row span {

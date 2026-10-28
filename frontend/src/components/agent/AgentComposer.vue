@@ -215,15 +215,16 @@ defineExpose({ focus, resizeComposer })
   flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: 999px;
-  background: var(--lb-text-strong);
+  border-radius: var(--lb-radius-md);
+  /* The only always-on accent surface: it marks "there is something to send". */
+  background: var(--lb-accent);
   color: #fff;
   cursor: pointer;
   transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast), transform var(--lb-motion-fast);
 }
 
 .send-button:hover:not(:disabled) {
-  background: #1f2427;
+  background: var(--lb-accent-strong);
 }
 
 .send-button:active:not(:disabled) {

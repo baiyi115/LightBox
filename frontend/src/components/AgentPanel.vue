@@ -1208,7 +1208,7 @@ function regenerate(messageIndex: number) {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  color: var(--lb-accent-strong);
+  color: var(--lb-text-muted);
   font-size: 18px;
 }
 
@@ -1360,7 +1360,7 @@ function regenerate(messageIndex: number) {
   width: 22px;
   height: 22px;
   margin-bottom: 14px;
-  color: var(--lb-accent-strong);
+  color: var(--lb-text-muted);
   font-size: 22px;
 }
 
@@ -1446,7 +1446,7 @@ function regenerate(messageIndex: number) {
 }
 
 .assistant-heading > .el-icon {
-  color: var(--lb-accent-strong);
+  color: var(--lb-text-muted);
   font-size: 14px;
 }
 
@@ -1819,9 +1819,8 @@ function regenerate(messageIndex: number) {
 .action-card {
   border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 18%, var(--lb-border));
   border-radius: var(--lb-radius-lg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--lb-yellow-bg) 88%, #fff), var(--lb-yellow-bg));
+  background: var(--lb-yellow-bg);
   padding: 11px 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .action-card--embedded {

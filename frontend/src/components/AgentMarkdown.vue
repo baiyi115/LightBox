@@ -221,18 +221,21 @@ function parseInline(value: string): Token[] {
   overflow-x: auto;
   border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-lg);
-  background: #f6f6f3;
+  background: var(--lb-app-bg);
   padding: 10px 12px;
   font-size: 11px;
   line-height: 1.6;
 }
 
+/* Code reads as code — monospace, neutral chip — rather than as a highlighted
+   phrase. Red inline code is the loudest "chat app" tell in the panel. */
 .agent-markdown :not(pre) > code {
-  border-radius: 4px;
-  background: var(--lb-surface-hover);
-  padding: 1px 4px;
-  color: var(--lb-danger);
-  font-size: 0.92em;
+  border-radius: var(--lb-radius-sm);
+  background: var(--lb-chip-bg);
+  padding: 1.5px 5px;
+  color: var(--lb-text);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.85em;
 }
 
 .reference {
@@ -240,7 +243,7 @@ function parseInline(value: string): Token[] {
   display: inline;
   margin: 0 1px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--lb-radius-sm);
   background: var(--lb-accent-soft);
   padding: 1px 4px;
   color: var(--lb-accent-strong);

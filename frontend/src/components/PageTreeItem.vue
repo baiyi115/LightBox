@@ -156,21 +156,12 @@ function onRowKeydown(event: KeyboardEvent) {
   background: var(--lb-surface-hover);
 }
 
+/* Selection is a paper highlight, not a state color: the row darkens one step
+   and the label firms up. Accent stays reserved for actions. */
 .page-row--active {
-  background: color-mix(in srgb, var(--lb-accent) 8%, var(--lb-surface-active));
+  background: var(--lb-surface-active);
   color: var(--lb-text-strong);
-  font-weight: 600;
-}
-
-.page-row--active::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 999px;
-  background: var(--lb-accent);
+  font-weight: 550;
 }
 
 .page-row__toggle,
