@@ -18,8 +18,9 @@ import {
   Promotion,
   Scissor,
 } from '@element-plus/icons-vue'
-import Vditor from 'vditor'
-import 'vditor/dist/index.css'
+// Vditor is ~294 kB (72 kB gzip). Import it lazily in initEditor so entering the
+// workspace without opening a note never downloads the editor bundle.
+import type Vditor from 'vditor'
 import { updateNote, getNoteDetail, createNote } from '@/api/note'
 import { uploadImage } from '@/api/file'
 import { isHttpStatus } from '@/api/http'
@@ -117,9 +118,17 @@ const blockHandlePosition = ref({ left: 0, top: 0 })
 let hoverClearTimer: ReturnType<typeof setTimeout> | null = null
 let handlePositionFrame: number | null = null
 let selectionToolbarRange: Range | null = null
+let pointerMoveFrame: number | null = null
+let pendingPointerMove: { x: number; y: number; target: Element | null } | null = null
+let lastPointerKey = ''
+let selectionChangeFrame: number | null = null
+let viewportFrame: number | null = null
 
 let vditor: Vditor | null = null
 let editorReady = false
+let editorLoading = false
+/** Cached Vditor IR content root; reset whenever the editor is torn down. */
+let contentRoot: HTMLElement | null = null
 let syncingEditor = false
 let syncingState = false
 let pendingContent = ''
@@ -204,47 +213,61 @@ watch(filteredSlashCommands, () => {
   selectedSlashIndex.value = 0
 })
 
-function initEditor() {
-  if (!editorEl.value || vditor) {
+async function initEditor() {
+  if (!editorEl.value || vditor || editorLoading) {
     return
   }
-  vditor = new Vditor(editorEl.value, {
-    mode: 'ir',
-    placeholder: '按 / 插入区块',
-    cache: { enable: false },
-    height: '100%',
-    tab: '    ',
-    toolbarConfig: { pin: true },
-    counter: { enable: false },
-    preview: { hljs: { style: 'github' } },
-    upload: {
-      handler: async (files: File[]) => {
-        try {
-          const res = await uploadImage(files[0])
-          vditor?.insertValue(res.markdown || `![](${res.url})`)
-        } catch {
-          ElMessage.error('图片上传失败')
-        }
-        return null
+  editorLoading = true
+  try {
+    const [{ default: VditorCtor }] = await Promise.all([
+      import('vditor'),
+      import('vditor/dist/index.css'),
+    ])
+    const host = editorEl.value
+    // The note (and so the host element) may be gone by the time the chunk lands.
+    if (!host || vditor) return
+    vditor = new VditorCtor(host, {
+      mode: 'ir',
+      placeholder: '按 / 插入区块',
+      cache: { enable: false },
+      height: '100%',
+      tab: '    ',
+      toolbarConfig: { pin: true },
+      counter: { enable: false },
+      preview: { hljs: { style: 'github' } },
+      upload: {
+        handler: async (files: File[]) => {
+          try {
+            const res = await uploadImage(files[0])
+            vditor?.insertValue(res.markdown || `![](${res.url})`)
+          } catch {
+            ElMessage.error('图片上传失败')
+          }
+          return null
+        },
       },
-    },
-    input: (value: string) => {
-      if (syncingEditor) {
-        return
-      }
-      pendingContent = value
-      updateSlashStateFromValue()
-      scheduleSave()
-      window.requestAnimationFrame(() => refreshSelectedBlockHandle())
-    },
-    after: () => {
-      editorReady = true
-      bindEditorEvents()
-      if (detail.value) {
-        setEditorValue(detail.value.contentMd || '')
-      }
-    },
-  })
+      input: (value: string) => {
+        if (syncingEditor) {
+          return
+        }
+        pendingContent = value
+        updateSlashStateFromValue()
+        scheduleSave()
+        window.requestAnimationFrame(() => refreshSelectedBlockHandle())
+      },
+      after: () => {
+        editorReady = true
+        // Vditor finishes building its IR DOM here; drop any pre-init cache entry.
+        contentRoot = null
+        bindEditorEvents()
+        if (detail.value) {
+          setEditorValue(detail.value.contentMd || '')
+        }
+      },
+    })
+  } finally {
+    editorLoading = false
+  }
 }
 
 function setEditorValue(value: string) {
@@ -297,6 +320,7 @@ function unbindEditorEvents() {
   document.removeEventListener('selectionchange', onSelectionChange)
   window.removeEventListener('keydown', onBlockSelectionKeydown, true)
   cancelSlashSelectionUpdate()
+  cancelSelectionChangeFrame()
   editorEventsBound = false
   editorEventTarget = null
 }
@@ -309,10 +333,12 @@ function destroyEditor() {
   clearBlockSelection()
   cancelHoverClear()
   cancelHandlePositionFrame()
+  cancelPointerMoveFrame()
   hoveredBlock.value = null
   markBlockHovered(null)
   vditor?.destroy()
   vditor = null
+  contentRoot = null
   editorReady = false
   editorSyncSeq += 1
   syncingEditor = false
@@ -326,6 +352,11 @@ const SELECTABLE_BLOCK_SELECTOR = `table, ${CODE_BLOCK_SELECTOR}`
 
 /** Vditor IR content root; top-level children are the real selectable blocks. */
 function getEditorContentRoot(): HTMLElement | null {
+  // Called on every pointer frame and scroll tick, so keep the node instead of
+  // running five querySelectors each time. A re-rendered root drops out of the
+  // DOM, and `isConnected` invalidates the cache then.
+  if (contentRoot?.isConnected) return contentRoot
+  contentRoot = null
   if (!editorEl.value) return null
   const candidates = [
     editorEl.value.querySelector('.vditor-ir pre.vditor-reset'),
@@ -335,7 +366,10 @@ function getEditorContentRoot(): HTMLElement | null {
     editorEl.value.querySelector('[contenteditable="true"]'),
   ]
   for (const node of candidates) {
-    if (node instanceof HTMLElement) return node
+    if (node instanceof HTMLElement) {
+      contentRoot = node
+      return node
+    }
   }
   return null
 }
@@ -538,13 +572,36 @@ function cancelHandlePositionFrame() {
   }
 }
 
+function cancelPointerMoveFrame() {
+  if (pointerMoveFrame != null) {
+    window.cancelAnimationFrame(pointerMoveFrame)
+    pointerMoveFrame = null
+  }
+  pendingPointerMove = null
+}
+
+function cancelSelectionChangeFrame() {
+  if (selectionChangeFrame != null) {
+    window.cancelAnimationFrame(selectionChangeFrame)
+    selectionChangeFrame = null
+  }
+}
+
+/** Write a floating position only when it actually moved, so Teleport does not re-render. */
+function setFloatingPosition(target: typeof blockHandlePosition, left: number, top: number) {
+  const current = target.value
+  if (current.left === left && current.top === top) return
+  target.value = { left, top }
+}
+
 function positionBlockHandle(block: HTMLElement) {
   const blockRect = block.getBoundingClientRect()
   const lineHeight = Math.min(Math.max(blockRect.height, 24), 32)
-  blockHandlePosition.value = {
-    left: Math.max(8, blockRect.left - 30),
-    top: Math.max(8, blockRect.top + Math.max(0, (lineHeight - 30) / 2)),
-  }
+  setFloatingPosition(
+    blockHandlePosition,
+    Math.max(8, blockRect.left - 30),
+    Math.max(8, blockRect.top + Math.max(0, (lineHeight - 30) / 2)),
+  )
 }
 
 function positionTableToolbarForBlock(table: HTMLElement) {
@@ -634,7 +691,23 @@ function syncSelectedBlockFromDom() {
 }
 
 function onEditorShellPointerMove(event: PointerEvent) {
-  const target = event.target as Element | null
+  pendingPointerMove = {
+    x: event.clientX,
+    y: event.clientY,
+    target: event.target instanceof Element ? event.target : null,
+  }
+  // Pointer events fire several times per frame; resolve the hovered block once.
+  if (pointerMoveFrame != null) return
+  pointerMoveFrame = window.requestAnimationFrame(() => {
+    pointerMoveFrame = null
+    const pending = pendingPointerMove
+    pendingPointerMove = null
+    if (pending) processPointerMove(pending)
+  })
+}
+
+function processPointerMove(pending: { x: number; y: number; target: Element | null }) {
+  const target = pending.target
 
   if (selectedBlockMeta.value) {
     clearParagraphHover()
@@ -646,10 +719,15 @@ function onEditorShellPointerMove(event: PointerEvent) {
     return
   }
 
+  // Identical coordinates cannot change which block is hovered; skip the hit test.
+  const pointerKey = `${pending.x}:${pending.y}`
+  if (pointerKey === lastPointerKey && hoveredBlock.value) return
+  lastPointerKey = pointerKey
+
   let block = findSelectableBlock(target)
-  if (!block && typeof event.clientX === 'number') {
+  if (!block) {
     // When hovering padding/gap pixels, resolve via hit-test under the pointer.
-    const hit = document.elementFromPoint(event.clientX, event.clientY)
+    const hit = document.elementFromPoint(pending.x, pending.y)
     if (hit instanceof Element) block = findSelectableBlock(hit)
   }
   if (block) {
@@ -690,6 +768,7 @@ function onEditorShellPointerMove(event: PointerEvent) {
 }
 
 function onEditorShellPointerLeave(event: PointerEvent) {
+  lastPointerKey = ''
   const next = event.relatedTarget
   if (next instanceof Element && next.closest('.block-handle, .block-plus')) {
     cancelHoverClear()
@@ -933,6 +1012,16 @@ function isSelectionFormatDisabled(command: SelectionFormatCommand) {
 }
 
 function onSelectionChange() {
+  // Dragging a selection fires selectionchange several times per frame, and the
+  // handler lays out the document (getRangeRect). Resolve once per frame.
+  if (selectionChangeFrame != null) return
+  selectionChangeFrame = window.requestAnimationFrame(() => {
+    selectionChangeFrame = null
+    processSelectionChange()
+  })
+}
+
+function processSelectionChange() {
   if (!editorEl.value) return
   const selection = window.getSelection()
   const range = selection?.rangeCount ? selection.getRangeAt(0) : null
@@ -2070,10 +2159,11 @@ function positionBlockPlus(block: HTMLElement) {
   const rect = block.getBoundingClientRect()
   lastPlusParagraph = block
   // Sit to the left of the 6-dot handle (handle uses left-30).
-  blockPlusPosition.value = {
-    left: Math.max(8, rect.left - 54),
-    top: Math.max(8, rect.top + Math.max(0, (Math.min(rect.height, 28) - 24) / 2)),
-  }
+  setFloatingPosition(
+    blockPlusPosition,
+    Math.max(8, rect.left - 54),
+    Math.max(8, rect.top + Math.max(0, (Math.min(rect.height, 28) - 24) / 2)),
+  )
 }
 
 function clearParagraphHover() {
@@ -2266,6 +2356,25 @@ function onEditorViewportChange() {
   refreshSelectionToolbarPosition()
 }
 
+function scheduleViewportChange() {
+  if (viewportFrame != null) return
+  viewportFrame = window.requestAnimationFrame(() => {
+    viewportFrame = null
+    onEditorViewportChange()
+  })
+}
+
+function onWindowScroll(event: Event) {
+  // The capture-phase listener sees every scroll container on the page (AI panel,
+  // sidebar, search list). Only an ancestor of the editor can move its floating
+  // handle and toolbars, so ignore the rest before scheduling any layout.
+  const target = event.target
+  const host = editorEl.value
+  if (!host) return
+  if (target instanceof Node && target !== document && !target.contains(host)) return
+  scheduleViewportChange()
+}
+
 function onBlockHandlePointerEnter() {
   cancelHoverClear()
   if (selectedBlockMeta.value) {
@@ -2287,15 +2396,19 @@ function onBlockHandlePointerLeave(event: PointerEvent) {
 onMounted(() => {
   window.addEventListener('pointerdown', onDocumentPointerDown)
   window.addEventListener('beforeunload', handleBeforeUnload)
-  window.addEventListener('resize', onEditorViewportChange)
-  window.addEventListener('scroll', onEditorViewportChange, true)
+  window.addEventListener('resize', scheduleViewportChange)
+  window.addEventListener('scroll', onWindowScroll, { capture: true, passive: true })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDocumentPointerDown)
   window.removeEventListener('beforeunload', handleBeforeUnload)
-  window.removeEventListener('resize', onEditorViewportChange)
-  window.removeEventListener('scroll', onEditorViewportChange, true)
+  window.removeEventListener('resize', scheduleViewportChange)
+  window.removeEventListener('scroll', onWindowScroll, true)
+  if (viewportFrame != null) {
+    window.cancelAnimationFrame(viewportFrame)
+    viewportFrame = null
+  }
   cancelHoverClear()
   cancelHandlePositionFrame()
   clearDraftTimers()
