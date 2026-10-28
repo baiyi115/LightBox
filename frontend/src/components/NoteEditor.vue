@@ -26,6 +26,7 @@ import { uploadImage } from '@/api/file'
 import { isHttpStatus } from '@/api/http'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
+import { formatShortTime } from '@/utils/formatTime'
 import { operateAiText } from '@/api/agent'
 import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
@@ -2257,11 +2258,6 @@ function onBlockPlusClick() {
   openSlashAtParagraph(block)
 }
 
-function formatMetaTime(value?: string | null) {
-  if (!value) return ''
-  return value.replace('T', ' ').slice(5, 16)
-}
-
 function onDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Element | null
   if (coverPickerOpen.value && !target?.closest('.page-cover, .cover-picker')) {
@@ -2449,7 +2445,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
             />
           </div>
           <div class="editor-meta" aria-label="页面信息">
-            <span v-if="detail.updatedAt" class="editor-meta__time">更新于 {{ formatMetaTime(detail.updatedAt) }}</span>
+            <span v-if="detail.updatedAt" class="editor-meta__time">更新于 {{ formatShortTime(detail.updatedAt) }}</span>
             <span
               v-for="tag in (detail.tags || []).slice(0, 4)"
               :key="tag.id"

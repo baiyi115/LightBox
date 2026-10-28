@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
+import { formatTime } from '@/utils/formatTime'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import NoteEditor from '@/components/NoteEditor.vue'
@@ -422,15 +423,6 @@ function handleRequestFailure(error: unknown) {
   }
 }
 
-function formatExpires(value: string | null) {
-  if (!value) return ''
-  try {
-    return new Date(value).toLocaleString()
-  } catch {
-    return value
-  }
-}
-
 function getHttpStatus(error: unknown) {
   if (!error || typeof error !== 'object') {
     return undefined
@@ -513,7 +505,7 @@ function handleWindowPointerDown(event: PointerEvent) {
     <div v-if="bannerText" class="runtime-banner">
       <div class="runtime-banner__text">
         <strong>{{ bannerText }}</strong>
-        <span v-if="expiresAt">到期 {{ formatExpires(expiresAt) }}</span>
+        <span v-if="expiresAt">到期 {{ formatTime(expiresAt) }}</span>
         <span v-if="quota">AI 配额 会话 {{ quota.sessionRemaining }}/{{ quota.sessionLimit }} · 日 {{ quota.dailyRemaining }}/{{ quota.dailyLimit }}</span>
       </div>
       <div class="runtime-banner__actions">

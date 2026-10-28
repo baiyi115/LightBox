@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Close, Delete } from '@element-plus/icons-vue'
 import type { AgentConversation } from '@/api/agent'
+import { formatShortTime } from '@/utils/formatTime'
 
 defineProps<{
   open: boolean
@@ -48,7 +49,7 @@ const emit = defineEmits<{
           <button type="button" class="history-item__select" @click="emit('select', conversation)">
             <span class="history-item__main">
               <strong>{{ conversation.title }}</strong>
-              <small>{{ conversation.updatedAt?.replace('T', ' ').slice(5, 16) }}</small>
+              <small>{{ formatShortTime(conversation.updatedAt) }}</small>
             </span>
           </button>
           <button

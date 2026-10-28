@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
 import { findFolderName } from '@/utils/folderTree'
+import { formatTime } from '@/utils/formatTime'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 const emit = defineEmits<{ close: [] }>()
@@ -61,9 +62,6 @@ function moveToTrash(note: NoteSummary, event?: Event) {
   }, '移入回收站失败')
 }
 
-function formatDate(value: string) {
-  return value ? value.replace('T', ' ').slice(0, 16) : ''
-}
 </script>
 
 <template>
@@ -94,7 +92,7 @@ function formatDate(value: string) {
         <el-icon class="switcher-row__icon"><Document /></el-icon>
         <div class="switcher-row__main">
           <h3 class="note-title">{{ noteDisplayTitle(note.title) }}</h3>
-          <p>{{ formatDate(note.updatedAt) }}<span v-if="note.parentId"> · 子页面</span></p>
+          <p>{{ formatTime(note.updatedAt) }}<span v-if="note.parentId"> · 子页面</span></p>
         </div>
         <button
           type="button"

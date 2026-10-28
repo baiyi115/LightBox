@@ -18,6 +18,7 @@ import { askAi, searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { AiSearchAnswer, FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
+import { formatShortTime } from '@/utils/formatTime'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
 
 const props = withDefaults(defineProps<{
@@ -436,7 +437,7 @@ function escapeHtml(value: string) {
                   <el-icon v-else><Clock /></el-icon>
                 </span>
                 <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
-                <small>{{ note.updatedAt?.replace('T', ' ').slice(5, 16) }}</small>
+                <small>{{ formatShortTime(note.updatedAt) }}</small>
               </button>
             </section>
           </div>
