@@ -5,21 +5,28 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,6 +34,7 @@ class AsyncTaskWorkerTest {
 
     @Mock private AsyncTaskMapper asyncTaskMapper;
     @Mock private AsyncTaskHandler aiPipelineHandler;
+    @Mock private LightboxMetrics metrics;
 
     private AsyncTaskProperties properties;
     private AsyncTaskWorker worker;
@@ -39,7 +47,7 @@ class AsyncTaskWorkerTest {
         properties.setLeaseDuration(Duration.ofSeconds(10));
 
         when(aiPipelineHandler.type()).thenReturn(AsyncTaskType.AI_PIPELINE);
-        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(aiPipelineHandler));
+        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(aiPipelineHandler), metrics, null);
     }
 
     @Test
@@ -58,11 +66,13 @@ class AsyncTaskWorkerTest {
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
         when(asyncTaskMapper.acquireLease(eq(1L), anyString(), any(), any())).thenReturn(1);
 
+        when(asyncTaskMapper.markSucceeded(eq(1L), anyString(), any())).thenReturn(1);
         int processed = worker.processBatch();
 
         assertThat(processed).isEqualTo(1);
         verify(aiPipelineHandler).handle(task);
         verify(asyncTaskMapper).markSucceeded(eq(1L), anyString(), any());
+        verify(metrics).recordAsyncTaskSucceeded(AsyncTaskType.AI_PIPELINE.name());
     }
 
     @Test
@@ -138,4 +148,86 @@ class AsyncTaskWorkerTest {
 
         verify(asyncTaskMapper).markDead(eq(4L), anyString(), eq(1), eq("Unknown task type: UNKNOWN_CUSTOM_TYPE"), any());
     }
+
+    @Test
+    void batchMustStartEachLeaseWhenThatTaskIsActuallyAcquired() throws Exception {
+        AsyncTaskEntity first = task(10L, 0);
+        AsyncTaskEntity second = task(11L, 0);
+        LocalDateTime batchStart = LocalDateTime.of(2026, 10, 27, 12, 0);
+        LocalDateTime afterSlowTask = batchStart.plusSeconds(30);
+        AtomicReference<LocalDateTime> clock = new AtomicReference<>(batchStart);
+        when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(first, second));
+        when(asyncTaskMapper.acquireLease(any(), anyString(), any(), any())).thenReturn(1);
+        doAnswer(invocation -> {
+            clock.set(afterSlowTask);
+            return null;
+        }).when(aiPipelineHandler).handle(first);
+
+        try (MockedStatic<LocalDateTime> time = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
+            time.when(LocalDateTime::now).thenAnswer(invocation -> clock.get());
+            assertThat(worker.processBatch()).isEqualTo(2);
+        }
+
+        ArgumentCaptor<LocalDateTime> deadlines = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> acquiredAt = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(asyncTaskMapper, times(2)).acquireLease(any(), anyString(), deadlines.capture(), acquiredAt.capture());
+        assertThat(acquiredAt.getAllValues()).containsExactly(batchStart, afterSlowTask);
+        assertThat(deadlines.getAllValues()).containsExactly(
+            batchStart.plus(properties.getLeaseDuration()), afterSlowTask.plus(properties.getLeaseDuration()));
+    }
+
+    @Test
+    void lostLeaseMustNotIncrementPersistedSuccessCounter() throws Exception {
+        AsyncTaskEntity task = task(12L, 0);
+        when(asyncTaskMapper.acquireLease(eq(12L), anyString(), any(), any())).thenReturn(1);
+        when(asyncTaskMapper.markSucceeded(eq(12L), anyString(), any())).thenReturn(0);
+
+        worker.processTask(task, LocalDateTime.now());
+
+        verify(aiPipelineHandler).handle(task);
+        verify(metrics, never()).recordAsyncTaskSucceeded(anyString());
+    }
+
+    @Test
+    void lostLeaseMustNotIncrementDeadCounterAfterHandlerFailure() throws Exception {
+        AsyncTaskEntity task = task(13L, 2);
+        when(asyncTaskMapper.acquireLease(eq(13L), anyString(), any(), any())).thenReturn(1);
+        doThrow(new RuntimeException("Failed after lease was replaced")).when(aiPipelineHandler).handle(task);
+        when(asyncTaskMapper.markDead(eq(13L), anyString(), eq(3), anyString(), any())).thenReturn(0);
+
+        worker.processTask(task, LocalDateTime.now());
+
+        verify(metrics).recordAsyncTaskFailed(AsyncTaskType.AI_PIPELINE.name());
+        verify(metrics, never()).recordAsyncTaskDead(anyString());
+    }
+
+    @Test
+    void successfulDeadTransitionMustIncrementDeadCounter() throws Exception {
+        AsyncTaskEntity task = task(14L, 2);
+        when(asyncTaskMapper.acquireLease(eq(14L), anyString(), any(), any())).thenReturn(1);
+        doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
+        when(asyncTaskMapper.markDead(eq(14L), anyString(), eq(3), anyString(), any())).thenReturn(1);
+
+        worker.processTask(task, LocalDateTime.now());
+
+        verify(metrics).recordAsyncTaskDead(AsyncTaskType.AI_PIPELINE.name());
+    }
+
+    @Test
+    void unknownTaskWithLostLeaseMustNotIncrementDeadCounter() {
+        AsyncTaskEntity task = task(15L, 0);
+        task.setTaskType("UNKNOWN");
+        when(asyncTaskMapper.acquireLease(eq(15L), anyString(), any(), any())).thenReturn(1);
+
+        worker.processTask(task, LocalDateTime.now());
+
+        verify(metrics).recordAsyncTaskFailed("UNKNOWN");
+        verify(metrics, never()).recordAsyncTaskDead(anyString());
+    }
+
+    private AsyncTaskEntity task(Long id, int attempts) {
+        return AsyncTaskEntity.builder().id(id).taskType(AsyncTaskType.AI_PIPELINE.name())
+            .status(AsyncTaskStatus.PENDING.name()).attempts(attempts).maxAttempts(3).build();
+    }
+
 }

@@ -31,7 +31,7 @@ Spring Boot 3（静态资源 + /api）
 ```
 
 - **部署**：多阶段 Docker 构建将前端产物打包集成至后端 JAR，单镜像对外提供 SPA 与 REST/SSE API；`docker-compose.yml` 完整编排 App、MySQL、Redis、RocketMQ。
-- **异步可靠性**：笔记创建/内容更新触发的 AI 管线任务在业务事务内同步写入 `async_task` Outbox 表，后台 Worker 以带租约机制安全拉取、批量执行，应用崩溃或重启任务不丢不重。
+- **异步可靠性**：笔记创建/内容更新触发的 AI 管线任务在业务事务内同步写入 `async_task` Outbox 表，后台 Worker 以带租约机制安全拉取、批量执行，应用崩溃或重启后可重新领取未完成任务；执行可能重试，外部副作用仍需幂等保护。
 - **Agent 状态机**：Agent 执行全生命周期建模（`CREATED` → `RUNNING` → `WAITING_APPROVAL` → `SUCCEEDED`/`FAILED`），事件单调递增编号存储，前端断线可按 `afterSeq` 补发缺失事件。
 - **搜索与 AI 引用召回**：基于 MySQL 的关键词检索，为 AI 问答提供用户可见范围内的引用材料。
 - **可观测性**：暴露 `/actuator/prometheus` 端点，采集异步任务积压量、Agent 运行耗时与首 Token 延迟、搜索耗时、缓存命中率等度量。

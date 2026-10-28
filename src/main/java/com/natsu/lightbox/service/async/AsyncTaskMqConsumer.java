@@ -16,10 +16,11 @@ import org.springframework.stereotype.Component;
  * Idempotency is NOT a consumer-side dedup table: it is the database lease.
  * acquireLease only succeeds when the row is PENDING/RETRY_WAIT with a due
  * next_run_at (or a RUNNING row whose lease expired), so a duplicate
- * delivery, a Worker race, or a consumer restart all converge on "one
- * executor at a time"; a redelivery after success simply fails to acquire
- * the lease and is dropped. Delivery semantics: at-least-once (broker
- * redelivers on ack loss), execute-at-most-once-per-attempt (lease).
+ * delivery or a Worker race can acquire only one valid lease. A redelivery
+ * after success fails to acquire the lease and is dropped. A handler that
+ * outlives its lease can still overlap with a new owner: there is no heartbeat
+ * or cancellation fence for external side effects. Delivery is at-least-once;
+ * handlers must make their side effects idempotent across retries.
  */
 @Slf4j
 @Component
