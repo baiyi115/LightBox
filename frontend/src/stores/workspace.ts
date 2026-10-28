@@ -144,8 +144,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       trashPageNum.value = 1
     }
     if (options.activate ?? true) {
+      // Trash is an overlay on the workspace: switching surface must not close the
+      // note the user is editing, or the editor (and the URL) lose their context.
       activeSurface.value = 'trash'
-      closeNote()
     }
     trashLoading.value = true
     try {
@@ -433,6 +434,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return loadNotes(true)
   }
 
+  function setSurface(surface: WorkspaceSurface) {
+    activeSurface.value = surface
+  }
+
   function clearLoadError() {
     loadError.value = null
   }
@@ -500,6 +505,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     selectFolder,
     selectTag,
     showAllNotes,
+    setSurface,
     clearLoadError,
   }
 })

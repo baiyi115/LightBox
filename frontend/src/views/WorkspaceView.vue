@@ -431,6 +431,7 @@ function getHttpStatus(error: unknown) {
 }
 
 function closeActivePanel() {
+  if (activePanel.value === 'trash') workspace.setSurface('notes')
   activePanel.value = null
 }
 
