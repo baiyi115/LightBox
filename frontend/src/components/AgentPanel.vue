@@ -80,6 +80,8 @@ interface ChatMessage {
 }
 
 const CURRENT_CONVERSATION_KEY = 'lightbox_agent_conversation_id'
+/** Local id prefix for messages that came from the server and so have a row. */
+const SERVER_MESSAGE_PREFIX = 'server-'
 const conversations = ref<AgentConversation[]>([])
 const conversationPage = ref(1)
 const conversationTotal = ref(0)
@@ -310,7 +312,7 @@ function toChatMessage(record: AgentMessageRecord): ChatMessage {
   const metadata = parseMetadata(record.metadataJson)
   const interrupted = record.status === 'generating'
   return reactive({
-    id: `server-${record.id}`,
+    id: `${SERVER_MESSAGE_PREFIX}${record.id}`,
     role: record.role as 'user' | 'assistant',
     content: interrupted && !record.content ? '上次生成未正常完成。' : record.content,
     status: interrupted ? 'failed' : record.status,
@@ -409,8 +411,12 @@ async function removeConversation(conversation: AgentConversation) {
   }
 }
 
-async function sendMessage(raw?: string) {
+async function sendMessage(
+  raw?: string,
+  options: { retry?: boolean; retryMessageId?: number | null } = {},
+) {
   const query = (raw ?? composer.value).trim()
+  const retry = Boolean(options.retry)
   if (!query) return
   if (generating.value) {
     // Never silently ignore input: stuck locks previously looked like "create failed" with no Network traffic.
@@ -433,15 +439,20 @@ async function sendMessage(raw?: string) {
       createdConversation = true
     }
 
-    const userMessage = reactive<ChatMessage>({
-      id: createId(),
-      role: 'user',
-      content: query,
-      status: 'completed',
-      tools: [],
-      sources: [],
-      actions: [],
-    })
+    // A retry replaces the previous answer: the question is already in the thread
+    // (and in the conversation history), so only a fresh answer bubble is added.
+    if (!retry) {
+      const userMessage = reactive<ChatMessage>({
+        id: createId(),
+        role: 'user',
+        content: query,
+        status: 'completed',
+        tools: [],
+        sources: [],
+        actions: [],
+      })
+      messages.value.push(userMessage)
+    }
     assistantMessage = reactive<ChatMessage>({
       id: createId(),
       role: 'assistant',
@@ -451,8 +462,8 @@ async function sendMessage(raw?: string) {
       sources: [],
       actions: [],
     })
-    messages.value.push(userMessage, assistantMessage)
-    messageTotal.value += 2
+    messages.value.push(assistantMessage)
+    messageTotal.value += retry ? 1 : 2
     abortController = new AbortController()
     scrollToBottom(true)
     // Hold the reactive proxy so answer_delta / tool updates re-render during SSE.
@@ -464,6 +475,7 @@ async function sendMessage(raw?: string) {
       includeCurrentNote.value ? props.currentNoteId ?? null : null,
       (event) => handleAgentEvent(event, streamMessage),
       abortController.signal,
+      { retry, retryMessageId: options.retryMessageId ?? null },
     )
     if (resolvedId != null) currentConversationId.value = resolvedId
     if (assistantMessage.status === 'generating') {
@@ -739,9 +751,31 @@ async function copyAnswer(content: string) {
 }
 
 function regenerate(messageIndex: number) {
+  if (generating.value) return
+  const target = messages.value[messageIndex]
+  if (!target || target.role !== 'assistant') return
   const previousUser = [...messages.value.slice(0, messageIndex)].reverse()
     .find((message) => message.role === 'user')
-  if (previousUser) void sendMessage(previousUser.content)
+  if (!previousUser) return
+
+  // Only the trailing answer can be swapped in place. Regenerating an older one
+  // is a fresh turn on the same question and keeps its place at the end.
+  if (messageIndex !== messages.value.length - 1) {
+    void sendMessage(previousUser.content)
+    return
+  }
+
+  const serverId = target.id.startsWith(SERVER_MESSAGE_PREFIX)
+    ? Number(target.id.slice(SERVER_MESSAGE_PREFIX.length))
+    : Number.NaN
+  // Drop the failed/stale answer locally; the server deletes its row too, so the
+  // question is not stored twice and the new answer lands where the old one was.
+  messages.value.splice(messageIndex, 1)
+  messageTotal.value = Math.max(0, messageTotal.value - 1)
+  void sendMessage(previousUser.content, {
+    retry: true,
+    retryMessageId: Number.isFinite(serverId) ? serverId : null,
+  })
 }
 </script>
 

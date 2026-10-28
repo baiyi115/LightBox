@@ -119,7 +119,7 @@ public class AgentController {
                 try {
                     SecurityContextHolder.setContext(taskContext);
                     agentService.execute(userId, request.query, request.conversationId, request.sessionId,
-                        request.currentNoteId, clientDisconnected,
+                        request.currentNoteId, retryRequest(request), clientDisconnected,
                         event -> sendEvent(emitter, event.type(), event));
                     emitter.complete();
                 } catch (CancellationException ex) {
@@ -242,8 +242,14 @@ public class AgentController {
         }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
-    private void sendEvent(SseEmitter emitter, String eventName, Object payload) {
-        try {
+    private AgentService.RetryRequest retryRequest(AgentChatRequest request) {
+        if (!Boolean.TRUE.equals(request.retry())) {
+            return null;
+        }
+        return new AgentService.RetryRequest(request.retryMessageId());
+    }
+
+    private void sendEvent(SseEmitter emitter, String eventName, Object payload) {        try {
             SseEmitter.SseEventBuilder builder = SseEmitter.event()
                 .name(eventName)
                 .data(objectMapper.writeValueAsString(payload));
@@ -272,7 +278,10 @@ public class AgentController {
         @NotBlank @Size(max = 3000) String query,
         Long conversationId,
         String sessionId,
-        Long currentNoteId
+        Long currentNoteId,
+        /** Regenerate the stored question's answer instead of adding a new turn. */
+        Boolean retry,
+        Long retryMessageId
     ) {}
 
     public record AiOperateRequest(

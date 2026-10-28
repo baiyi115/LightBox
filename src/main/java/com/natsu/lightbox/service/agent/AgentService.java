@@ -87,6 +87,21 @@ public class AgentService {
                         Long currentNoteId,
                         AtomicBoolean cancelled,
                         Consumer<AgentEvent> eventConsumer) {
+        execute(userId, query, conversationId, legacySessionId, currentNoteId, null, cancelled, eventConsumer);
+    }
+
+    /**
+     * @param retry when non-null, regenerate an existing answer instead of adding a
+     *              turn: the stored reply is replaced and the question is reused.
+     */
+    public void execute(Long userId,
+                        String query,
+                        Long conversationId,
+                        String legacySessionId,
+                        Long currentNoteId,
+                        RetryRequest retry,
+                        AtomicBoolean cancelled,
+                        Consumer<AgentEvent> eventConsumer) {
         AgentConversationEntity conversation = conversationService.resolveConversation(
             userId, conversationId, legacySessionId, query);
         AgentRunEntity run = null;
@@ -111,9 +126,15 @@ public class AgentService {
         };
 
         try {
+            if (retry != null) {
+                // Regenerating: drop the previous reply before the history snapshot so
+                // the model is not fed its own stale answer.
+                conversationService.prepareRetry(userId, conversation.getId(), retry.assistantMessageId());
+            }
             List<AgentMessage> history = conversationService.loadModelContext(userId, conversation.getId());
-            AgentConversationService.AgentTurn turn = conversationService.beginTurn(
-                userId, conversation.getId(), query);
+            AgentConversationService.AgentTurn turn = retry == null
+                ? conversationService.beginTurn(userId, conversation.getId(), query)
+                : conversationService.beginTurn(userId, conversation.getId(), query, true);
             AgentRunMetadata runMetadata = new AgentRunMetadata();
 
             List<AgentMessage> turnMessages = new ArrayList<>();
@@ -318,5 +339,15 @@ public class AgentService {
             log.warn("Failed to serialize agent run metadata", ex);
             return null;
         }
+    }
+
+    /**
+     * Regenerate the answer to the last question.
+     *
+     * @param assistantMessageId stored reply to replace; {@code null} replaces the
+     *                           conversation's trailing answer (the client cannot
+     *                           know the id of a reply it just streamed).
+     */
+    public record RetryRequest(Long assistantMessageId) {
     }
 }

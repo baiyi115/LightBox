@@ -97,6 +97,22 @@ class AgentServiceTest {
     }
 
     @Test
+    void retryShouldReplaceStoredAnswerInsteadOfAddingTurn() {
+        when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "new answer"));
+        when(conversationService.beginTurn(any(), any(), any(), eq(true)))
+            .thenReturn(new AgentConversationService.AgentTurn(88L, null, 103L));
+
+        agentService.execute(1L, "repeat", 88L, null, null,
+            new AgentService.RetryRequest(null), null, event -> {});
+
+        verify(conversationService).prepareRetry(1L, 88L, null);
+        verify(conversationService).beginTurn(1L, 88L, "repeat", true);
+        verify(conversationService, never()).beginTurn(any(), any(), any());
+        verify(conversationService).completeAssistant(eq(103L), eq("new answer"), any(String.class));
+    }
+
+    @Test
     void getNoteContentShouldUseNoteDetailInsteadOfSearchIndex() throws Exception {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))

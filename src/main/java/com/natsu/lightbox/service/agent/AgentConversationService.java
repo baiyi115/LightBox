@@ -250,17 +250,34 @@ public class AgentConversationService {
 
     @Transactional(rollbackFor = Exception.class)
     public AgentTurn beginTurn(Long userId, Long conversationId, String query) {
+        return beginTurn(userId, conversationId, query, false);
+    }
+
+    /**
+     * Starts a turn.
+     *
+     * @param retry when true the answer is regenerated for a question that is already
+     *              stored: no user message is inserted, so a retry does not duplicate
+     *              the question in the transcript. The caller removes the old reply
+     *              via {@link #prepareRetry(Long, Long, Long)} beforehand.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AgentTurn beginTurn(Long userId, Long conversationId, String query, boolean retry) {
         AgentConversationEntity conversation = getOwnedConversation(userId, conversationId);
         LocalDateTime now = LocalDateTime.now();
 
-        AgentMessageEntity userMessage = new AgentMessageEntity();
-        userMessage.setConversationId(conversationId);
-        userMessage.setRole("user");
-        userMessage.setContent(query);
-        userMessage.setStatus(MESSAGE_COMPLETED);
-        userMessage.setCreatedAt(now);
-        userMessage.setUpdatedAt(now);
-        messageMapper.insert(userMessage);
+        Long userMessageId = null;
+        if (!retry) {
+            AgentMessageEntity userMessage = new AgentMessageEntity();
+            userMessage.setConversationId(conversationId);
+            userMessage.setRole("user");
+            userMessage.setContent(query);
+            userMessage.setStatus(MESSAGE_COMPLETED);
+            userMessage.setCreatedAt(now);
+            userMessage.setUpdatedAt(now);
+            messageMapper.insert(userMessage);
+            userMessageId = userMessage.getId();
+        }
 
         AgentMessageEntity assistantMessage = new AgentMessageEntity();
         assistantMessage.setConversationId(conversationId);
@@ -277,11 +294,34 @@ public class AgentConversationService {
             .set(AgentConversationEntity::getUpdatedAt, now)
             .set(AgentConversationEntity::getStatus, CONVERSATION_ACTIVE)
             .set(AgentConversationEntity::getArchivedAt, null);
-        if (DEFAULT_TITLE.equals(conversation.getTitle())) {
+        if (!retry && DEFAULT_TITLE.equals(conversation.getTitle())) {
             update.set(AgentConversationEntity::getTitle, generatedTitle(query));
         }
         conversationMapper.update(null, update);
-        return new AgentTurn(conversationId, userMessage.getId(), assistantMessage.getId());
+        return new AgentTurn(conversationId, userMessageId, assistantMessage.getId());
+    }
+
+    /**
+     * Deletes the reply a regeneration replaces.
+     *
+     * @param assistantMessageId explicit row, or {@code null} for the conversation's
+     *                           trailing answer
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void prepareRetry(Long userId, Long conversationId, Long assistantMessageId) {
+        getOwnedConversation(userId, conversationId);
+        LambdaQueryWrapper<AgentMessageEntity> query = new LambdaQueryWrapper<AgentMessageEntity>()
+            .eq(AgentMessageEntity::getConversationId, conversationId)
+            .eq(AgentMessageEntity::getRole, "assistant");
+        if (assistantMessageId != null) {
+            query.eq(AgentMessageEntity::getId, assistantMessageId);
+        } else {
+            query.orderByDesc(AgentMessageEntity::getId).last("LIMIT 1");
+        }
+        AgentMessageEntity previous = messageMapper.selectOne(query);
+        if (previous != null) {
+            messageMapper.deleteById(previous.getId());
+        }
     }
 
     public void completeAssistant(Long assistantMessageId, String content, String metadataJson) {

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -73,19 +74,31 @@ class AgentControllerTest {
         doAnswer(invocation -> {
             Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
             return null;
-        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any());
+        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
 
-        controller.chat(new AgentController.AgentChatRequest("summarize notes", 9L, "session-1", 100L));
+        controller.chat(new AgentController.AgentChatRequest("summarize notes", 9L, "session-1", 100L, null, null));
 
-        verify(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any());
+        verify(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
         Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
+    }
+
+    @Test
+    void chatShouldMapRetryFlagToRetryRequest() {
+        doAnswer(invocation -> null)
+            .when(agentService).execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), any(), any(), any());
+
+        controller.chat(new AgentController.AgentChatRequest("again", 9L, "session-1", null, true, 42L));
+
+        ArgumentCaptor<AgentService.RetryRequest> retry = ArgumentCaptor.forClass(AgentService.RetryRequest.class);
+        verify(agentService).execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), retry.capture(), any(), any());
+        Assertions.assertThat(retry.getValue().assistantMessageId()).isEqualTo(42L);
     }
 
     @Test
     void chatShouldCompleteSseNormallyWithErrorEventWhenAgentFails() throws Exception {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         doThrow(new IllegalStateException("upstream unavailable"))
-            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any(), any());
+            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any(), any(), any());
         var mockMvc = MockMvcBuilders.standaloneSetup(controller)
             // Mirror Boot's production converters: the plain standalone default writes
             // SSE strings as ISO-8859-1, which turns Chinese into literal '?' bytes.

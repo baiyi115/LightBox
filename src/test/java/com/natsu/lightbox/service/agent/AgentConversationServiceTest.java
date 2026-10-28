@@ -129,6 +129,45 @@ class AgentConversationServiceTest {
     }
 
     @Test
+    void beginTurnInRetryModeShouldOnlyInsertAssistantMessage() {
+        when(conversationMapper.selectOne(any())).thenReturn(conversation(10L, 7L));
+        doAnswer(invocation -> {
+            AgentMessageEntity entity = invocation.getArgument(0);
+            entity.setId(120L);
+            return 1;
+        }).when(messageMapper).insert(any(AgentMessageEntity.class));
+
+        AgentConversationService.AgentTurn turn = service.beginTurn(7L, 10L, "Summarize my notes", true);
+
+        // Regenerating must not store the same question twice.
+        assertThat(turn.userMessageId()).isNull();
+        assertThat(turn.assistantMessageId()).isEqualTo(120L);
+        verify(messageMapper, times(1)).insert(any(AgentMessageEntity.class));
+        verify(conversationMapper).update(any(), any());
+    }
+
+    @Test
+    void prepareRetryShouldDeleteTrailingAssistantMessage() {
+        when(conversationMapper.selectOne(any())).thenReturn(conversation(10L, 7L));
+        when(messageMapper.selectOne(any())).thenReturn(message(9L, "assistant", "old answer"));
+
+        service.prepareRetry(7L, 10L, null);
+
+        verify(messageMapper).deleteById(9L);
+    }
+
+    @Test
+    void prepareRetryShouldRefuseConversationOfAnotherUser() {
+        when(conversationMapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> service.prepareRetry(7L, 10L, 9L))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("Agent conversation not found");
+
+        verify(messageMapper, times(0)).deleteById(any(Long.class));
+    }
+
+    @Test
     void completeAssistantShouldUseSingleUpdate() {
         service.completeAssistant(102L, "done", "{\"references\":[]}");
 

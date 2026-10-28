@@ -177,14 +177,31 @@ async function readSse<T>(response: Response, onData: (data: T) => void): Promis
   }
 }
 
+export interface AgentChatOptions {
+  /**
+   * Replace an existing answer instead of appending a new turn. The server drops
+   * the stored assistant reply (by id when known, else the trailing one) and
+   * reuses the user question that precedes it.
+   */
+  retry?: boolean
+  retryMessageId?: number | null
+}
+
 export async function streamAgentChat(
   query: string,
   conversationId: number | null,
   currentNoteId: number | null,
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
+  options: AgentChatOptions = {},
 ): Promise<number | null> {
-  const response = await postSse('/agent/chat', { query, conversationId, currentNoteId }, 'Agent chat', signal)
+  const response = await postSse('/agent/chat', {
+    query,
+    conversationId,
+    currentNoteId,
+    retry: Boolean(options.retry),
+    retryMessageId: options.retryMessageId ?? null,
+  }, 'Agent chat', signal)
   let finalConversationId = conversationId
 
   await readSse<AgentEvent>(response, (event) => {
