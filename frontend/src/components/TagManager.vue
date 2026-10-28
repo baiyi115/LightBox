@@ -333,8 +333,8 @@ async function cleanUnusedTags() {
   gap: 5px;
   border: 0;
   border-radius: var(--lb-radius-sm);
-  background: var(--lb-text-strong);
-  color: #fff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
   padding: 0 12px;
   cursor: pointer;
 }

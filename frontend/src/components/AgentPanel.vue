@@ -1909,12 +1909,12 @@ function regenerate(messageIndex: number) {
 }
 
 .action-primary {
-  background: var(--lb-text-strong);
-  color: #fff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
 }
 
 .action-primary:hover:not(:disabled) {
-  background: #1f2427;
+  background: color-mix(in srgb, var(--lb-inverse-bg) 86%, var(--lb-inverse-text));
 }
 
 .action-card footer button:disabled {

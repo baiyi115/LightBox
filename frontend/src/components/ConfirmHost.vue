@@ -144,8 +144,8 @@ useFocusTrap(panelRef, () => confirmState.open)
 }
 
 .confirm-actions .primary {
-  background: var(--lb-text-strong);
-  color: #fff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
 }
 
 .confirm-actions .danger {

@@ -11,8 +11,11 @@ import 'element-plus/theme-chalk/el-message.css'
 import '@/styles/global.css'
 import '@/styles/admin.css'
 import { getTokenScope, setAuthExpiredRedirect } from '@/api/http'
+import { initTheme } from '@/composables/useTheme'
 import App from './App.vue'
 import router from './router'
+
+initTheme()
 
 setAuthExpiredRedirect(() => {
   const scope = getTokenScope()

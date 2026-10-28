@@ -98,6 +98,79 @@
   --green-text: var(--lb-green-text);
 }
 
+/*
+ * Night mode. Same warm-neutral family, inverted: the canvas is a soft charcoal
+ * rather than pure black, surfaces step up in lightness as they come forward,
+ * and the accent brightens so it keeps its contrast on a dark ground.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --lb-app-bg: #191919;
+  --lb-sidebar-bg: #1c1c1b;
+  --lb-panel-bg: #202020;
+  --lb-editor-bg: #191919;
+  --lb-floating-bg: #262625;
+  --lb-surface: #262625;
+  --lb-surface-subtle: #202020;
+  --lb-surface-hover: #2f2f2d;
+  --lb-surface-active: #3a3a37;
+  --lb-surface-pressed: #454541;
+  --lb-chip-bg: #303030;
+  --lb-danger-soft: rgba(242, 112, 92, 0.16);
+
+  --lb-border: #32322f;
+  --lb-border-strong: #4a4a46;
+  --lb-border-soft: rgba(255, 255, 255, 0.06);
+  --lb-border-medium: rgba(255, 255, 255, 0.1);
+  --lb-border-focus: rgba(255, 255, 255, 0.2);
+  --lb-border-light: rgba(255, 255, 255, 0.08);
+  --lb-text-strong: #ececea;
+  --lb-text: #d2d0cb;
+  --lb-text-muted: #9d9b95;
+  /* 5.6:1 on #191919 — the same readable-but-quiet role it plays in light mode. */
+  --lb-text-faint: #8c8a84;
+  --lb-accent: #5b8def;
+  --lb-accent-strong: #8ab0f7;
+  --lb-accent-soft: rgba(91, 141, 239, 0.16);
+  --lb-accent-ring: rgba(91, 141, 239, 0.24);
+  --lb-danger: #f2705c;
+  --lb-warning: #d9a53b;
+  --lb-yellow-bg: rgba(217, 165, 59, 0.14);
+  --lb-yellow-text: #e0b25c;
+  --lb-green-bg: rgba(80, 190, 130, 0.16);
+  --lb-green-text: #6ecf9a;
+
+  /* Inverse surfaces are the dark tooltips/toasts in light mode, so they flip. */
+  --lb-inverse-bg: #f2f1ee;
+  --lb-inverse-text: #1f1f1d;
+  --lb-inverse-hover: rgba(0, 0, 0, 0.08);
+  --lb-inverse-border: rgba(0, 0, 0, 0.1);
+  --lb-inverse-divider: rgba(0, 0, 0, 0.12);
+  --lb-inverse-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+
+  --lb-shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.32);
+  --lb-shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.46);
+  --lb-shadow-popover: 0 12px 28px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.36);
+  --lb-shadow-handle: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lb-shadow-handle-hover: 0 2px 8px rgba(0, 0, 0, 0.5);
+  --lb-scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --lb-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --lb-scrollbar-thumb-active: rgba(255, 255, 255, 0.34);
+
+  --bg-hover: #2f2f2d;
+
+  /* Element Plus reads these for the few widgets we use (loading, messages). */
+  --el-bg-color: var(--lb-surface);
+  --el-bg-color-overlay: var(--lb-floating-bg);
+  --el-text-color-primary: var(--lb-text-strong);
+  --el-text-color-regular: var(--lb-text);
+  --el-text-color-secondary: var(--lb-text-muted);
+  --el-border-color: var(--lb-border);
+  --el-fill-color-blank: var(--lb-surface);
+  --el-mask-color: rgba(0, 0, 0, 0.72);
+}
+
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
@@ -323,7 +396,7 @@ a {
 }
 
 .el-loading-mask {
-  background: rgba(255, 255, 255, 0.74) !important;
+  background: color-mix(in srgb, var(--lb-editor-bg) 74%, transparent) !important;
 }
 
 .el-loading-spinner .path {
@@ -483,9 +556,9 @@ a {
   margin-top: 4px;
   border: 0;
   border-radius: var(--lb-radius-md);
-  background: var(--lb-text-strong);
+  background: var(--lb-inverse-bg);
   padding: 0 12px;
-  color: #fff;
+  color: var(--lb-inverse-text);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -606,4 +679,103 @@ a {
   * {
     scrollbar-color: auto;
   }
+}
+
+/* ---------------------------------------------------------------- night mode
+ * Third-party surfaces: Element Plus toasts and Vditor's own light-mode text
+ * and syntax colors, re-pointed at the tokens above.
+ */
+[data-theme='dark'] .el-message {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  background: rgba(60, 60, 57, 0.97) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5) !important;
+}
+
+[data-theme='dark'] .el-message .el-message__content,
+[data-theme='dark'] .el-message .el-message__icon {
+  color: #f4f3f0 !important;
+}
+
+[data-theme='dark'] .vditor-reset a {
+  color: var(--lb-accent);
+}
+
+/* Vditor's placeholder is a 36%-opacity slate grey: invisible on charcoal. */
+[data-theme='dark'] .vditor-reset[placeholder]::before {
+  color: color-mix(in srgb, var(--lb-text-faint) 78%, transparent);
+}
+
+[data-theme='dark'] .vditor-reset hr {
+  border-color: var(--lb-border);
+}
+
+[data-theme='dark'] .vditor-reset code:not(.hljs) {
+  background: var(--lb-chip-bg);
+  color: var(--lb-text-strong);
+}
+
+[data-theme='dark'] .vditor-reset mark {
+  background: rgba(217, 165, 59, 0.28);
+  color: var(--lb-text-strong);
+}
+
+/* GitHub-dark token colors: the bundled 'github' highlight theme renders
+   near-black text on our dark code-block surface. */
+[data-theme='dark'] .vditor-reset .hljs {
+  background: transparent;
+  color: #c9d1d9;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-comment,
+[data-theme='dark'] .vditor-reset .hljs-quote,
+[data-theme='dark'] .vditor-reset .hljs-meta {
+  color: #8b949e;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-keyword,
+[data-theme='dark'] .vditor-reset .hljs-selector-tag,
+[data-theme='dark'] .vditor-reset .hljs-literal,
+[data-theme='dark'] .vditor-reset .hljs-type,
+[data-theme='dark'] .vditor-reset .hljs-doctag {
+  color: #ff7b72;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-string,
+[data-theme='dark'] .vditor-reset .hljs-regexp,
+[data-theme='dark'] .vditor-reset .hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-number,
+[data-theme='dark'] .vditor-reset .hljs-variable,
+[data-theme='dark'] .vditor-reset .hljs-template-variable,
+[data-theme='dark'] .vditor-reset .hljs-attr,
+[data-theme='dark'] .vditor-reset .hljs-attribute {
+  color: #79c0ff;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-title,
+[data-theme='dark'] .vditor-reset .hljs-section,
+[data-theme='dark'] .vditor-reset .hljs-params {
+  color: #d2a8ff;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-tag,
+[data-theme='dark'] .vditor-reset .hljs-name,
+[data-theme='dark'] .vditor-reset .hljs-strong {
+  color: #7ee787;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-built_in,
+[data-theme='dark'] .vditor-reset .hljs-symbol,
+[data-theme='dark'] .vditor-reset .hljs-bullet {
+  color: #ffa657;
+}
+
+[data-theme='dark'] .vditor-reset .hljs-deletion {
+  background: rgba(248, 81, 73, 0.2);
+}
+
+[data-theme='dark'] .vditor-reset .hljs-addition {
+  background: rgba(46, 160, 67, 0.2);
 }

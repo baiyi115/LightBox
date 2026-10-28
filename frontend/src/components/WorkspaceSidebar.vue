@@ -12,11 +12,14 @@ import {
   Fold,
   Folder,
   MagicStick,
+  Moon,
   Plus,
   Search,
+  Sunny,
   SwitchButton,
 } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
+import { useTheme } from '@/composables/useTheme'
 import { createFolder, deleteFolder, updateFolder } from '@/api/folder'
 import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
@@ -38,6 +41,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const runtime = useRuntimeContextStore()
 const workspace = useWorkspaceStore()
+const { isDark, toggleTheme } = useTheme()
 const { folders, tags, activeFolderId, activeTagId, activeSurface } = storeToRefs(workspace)
 const { mode } = storeToRefs(runtime)
 const canUseAgent = computed(() => runtime.can('AGENT'))
@@ -370,6 +374,16 @@ onBeforeUnmount(() => {
       >
         <el-icon><Delete /></el-icon>
         <span>回收站</span>
+      </button>
+      <button
+        type="button"
+        class="sidebar-theme"
+        :aria-label="isDark ? '切换到浅色模式' : '切换到夜间模式'"
+        :aria-pressed="isDark"
+        :title="isDark ? '浅色模式' : '夜间模式'"
+        @click="toggleTheme"
+      >
+        <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
       </button>
     </div>
   </aside>
@@ -802,12 +816,40 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-bottom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 6px 8px 8px;
   border-top: 1px solid var(--lb-border-light);
 }
 
 .sidebar-trash {
+  min-width: 0;
+  flex: 1;
   color: var(--lb-text-muted);
+}
+
+.sidebar-theme {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--lb-radius-sm);
+  background: transparent;
+  color: var(--lb-text-faint);
+  cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
+}
+
+.sidebar-theme:hover,
+.sidebar-theme:focus-visible {
+  outline: 0;
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-strong);
 }
 
 @media (max-width: 768px) {

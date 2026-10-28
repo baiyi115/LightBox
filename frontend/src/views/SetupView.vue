@@ -222,8 +222,8 @@ async function submit() {
 .submit-btn {
   margin-top: 8px;
   padding: 10px;
-  background: var(--lb-text-strong);
-  color: #fff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
   border: none;
   border-radius: var(--lb-radius-sm);
   font-size: 14px;

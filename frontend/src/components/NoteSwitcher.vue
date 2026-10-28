@@ -177,8 +177,8 @@ function loadMore() {
   justify-content: center;
   border: 0;
   border-radius: var(--lb-radius-md);
-  background: var(--lb-text-strong);
-  color: #fff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
   cursor: pointer;
 }
 

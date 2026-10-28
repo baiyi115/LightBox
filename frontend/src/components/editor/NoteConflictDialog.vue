@@ -96,9 +96,9 @@ function formatTime(value?: string | null) {
   flex-direction: column;
   width: min(960px, 100%);
   max-height: min(720px, 90vh);
-  background: var(--panel-bg, #fff);
-  border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+  background: var(--lb-surface);
+  border-radius: var(--lb-radius-lg);
+  box-shadow: var(--lb-shadow-lg);
   overflow: hidden;
 }
 
@@ -113,7 +113,7 @@ function formatTime(value?: string | null) {
 
 .conflict-dialog__header p {
   margin: 0;
-  color: var(--text-secondary, #6b7280);
+  color: var(--lb-text-muted);
   font-size: 13px;
 }
 
@@ -130,13 +130,13 @@ function formatTime(value?: string | null) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--border-color, #e5e7eb);
-  border-radius: 8px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-lg);
   overflow: hidden;
 }
 
 .conflict-pane--cloud {
-  border-color: #c7d2fe;
+  border-color: color-mix(in srgb, var(--lb-accent) 42%, var(--lb-border));
 }
 
 .conflict-pane__head {
@@ -144,7 +144,7 @@ function formatTime(value?: string | null) {
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  background: var(--panel-header-bg, #f9fafb);
+  background: var(--lb-panel-bg);
   font-size: 12px;
 }
 
@@ -153,7 +153,7 @@ function formatTime(value?: string | null) {
 }
 
 .conflict-pane__meta {
-  color: var(--text-secondary, #6b7280);
+  color: var(--lb-text-muted);
 }
 
 .conflict-pane__note-title {
@@ -176,14 +176,14 @@ function formatTime(value?: string | null) {
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--panel-header-bg, #f9fafb);
-  border-radius: 6px;
+  background: var(--lb-panel-bg);
+  border-radius: var(--lb-radius-md);
 }
 
 .conflict-dialog__hint {
   margin: 0 22px 6px;
   font-size: 12px;
-  color: var(--text-secondary, #6b7280);
+  color: var(--lb-text-muted);
 }
 
 .conflict-dialog__actions {
@@ -195,9 +195,10 @@ function formatTime(value?: string | null) {
 
 .conflict-btn {
   padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: var(--lb-radius-lg);
+  border: 1px solid var(--lb-border-strong);
   background: transparent;
+  color: var(--lb-text);
   font-size: 13px;
   cursor: pointer;
 }
@@ -208,8 +209,8 @@ function formatTime(value?: string | null) {
 }
 
 .conflict-btn--primary {
-  background: var(--primary-color, #4f6ef2);
-  border-color: var(--primary-color, #4f6ef2);
+  background: var(--lb-accent);
+  border-color: var(--lb-accent);
   color: #fff;
 }
 

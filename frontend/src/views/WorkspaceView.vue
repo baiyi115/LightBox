@@ -663,7 +663,7 @@ function handleWindowPointerDown(event: PointerEvent) {
   padding: 8px 16px;
   background: var(--lb-yellow-bg);
   color: var(--lb-yellow-text);
-  border-bottom: 1px solid rgba(138, 90, 0, 0.12);
+  border-bottom: 1px solid color-mix(in srgb, var(--lb-yellow-text) 14%, transparent);
   font-size: 13px;
 }
 
@@ -683,9 +683,9 @@ function handleWindowPointerDown(event: PointerEvent) {
 .runtime-banner__actions button {
   height: 28px;
   padding: 0 10px;
-  border: 1px solid rgba(138, 90, 0, 0.22);
+  border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 24%, transparent);
   border-radius: var(--lb-radius-sm);
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--lb-surface) 55%, transparent);
   color: var(--lb-yellow-text);
   cursor: pointer;
 }

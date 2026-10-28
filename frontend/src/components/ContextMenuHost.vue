@@ -95,7 +95,11 @@ onBeforeUnmount(() => {
   display: block;
   margin: 0 -8px;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.96));
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--lb-surface) 0%, transparent),
+    color-mix(in srgb, var(--lb-surface) 96%, transparent)
+  );
 }
 
 .context-item {

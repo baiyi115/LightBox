@@ -43,10 +43,10 @@ function dismiss() {
   gap: 12px;
   transform: translateX(-50%);
   border-radius: var(--lb-radius-lg);
-  background: rgba(25, 25, 25, 0.96);
+  background: var(--lb-inverse-bg);
   padding: 8px 10px 8px 14px;
-  box-shadow: 0 14px 34px rgba(15, 15, 15, 0.24);
-  color: #f7f7f2;
+  box-shadow: var(--lb-inverse-shadow);
+  color: var(--lb-inverse-text);
   font-size: 13px;
 }
 
@@ -58,22 +58,22 @@ function dismiss() {
 .undo-toast button {
   min-height: 30px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--lb-radius-md);
   background: transparent;
   padding: 0 8px;
-  color: #fff;
+  color: inherit;
   font-weight: 650;
   cursor: pointer;
 }
 
 .undo-toast button:not(.dismiss) {
-  color: #9fc0ff;
+  color: color-mix(in srgb, var(--lb-accent) 55%, var(--lb-inverse-text));
 }
 
 .undo-toast button:hover,
 .undo-toast button:focus-visible {
   outline: 0;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--lb-inverse-hover);
 }
 
 .undo-toast button:disabled {
@@ -84,7 +84,7 @@ function dismiss() {
 .undo-toast .dismiss {
   width: 30px;
   padding: 0;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--lb-inverse-text) 72%, transparent);
 }
 
 .undo-toast-enter-active,
