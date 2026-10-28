@@ -111,6 +111,13 @@ const includeCurrentNote = ref(true)
 const renameValue = ref('')
 const composerComponentRef = ref<{ focus: () => void; resizeComposer: () => void } | null>(null)
 let abortController: AbortController | null = null
+// Streaming buffers: answer chunks arrive per token, so accumulate them and flush
+// once per frame. Re-parsing the whole answer on every token is O(n²) in the
+// answer length and each write re-renders the transcript.
+let pendingAnswerDelta = ''
+let answerDeltaTarget: ChatMessage | null = null
+let answerDeltaFrame: number | null = null
+let scrollFrame: number | null = null
 const {
   chatBodyRef,
   pinThreadToBottom,
@@ -202,6 +209,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   resetAgentRuntime()
+  if (scrollFrame != null) {
+    window.cancelAnimationFrame(scrollFrame)
+    scrollFrame = null
+  }
   cleanupChatScrollPin()
 })
 
@@ -464,7 +475,8 @@ async function sendMessage(
     })
     messages.value.push(assistantMessage)
     messageTotal.value += retry ? 1 : 2
-    abortController = new AbortController()
+    const controller = new AbortController()
+    abortController = controller
     scrollToBottom(true)
     // Hold the reactive proxy so answer_delta / tool updates re-render during SSE.
     const streamMessage = assistantMessage
@@ -473,11 +485,17 @@ async function sendMessage(
       query,
       currentConversationId.value,
       includeCurrentNote.value ? props.currentNoteId ?? null : null,
-      (event) => handleAgentEvent(event, streamMessage),
-      abortController.signal,
+      (event) => {
+        // A closed panel or a stop click aborts the transport; late frames must not
+        // resurrect the bubble into "generating".
+        if (controller.signal.aborted) return
+        handleAgentEvent(event, streamMessage)
+      },
+      controller.signal,
       { retry, retryMessageId: options.retryMessageId ?? null },
     )
     if (resolvedId != null) currentConversationId.value = resolvedId
+    flushAnswerDelta()
     if (assistantMessage.status === 'generating') {
       assistantMessage.status = 'completed'
     }
@@ -488,6 +506,7 @@ async function sendMessage(
       touchCurrentConversation(query)
     }
   } catch (error) {
+    flushAnswerDelta()
     if ((error as Error)?.name === 'AbortError') {
       if (assistantMessage) {
         assistantMessage.status = 'cancelled'
@@ -505,13 +524,62 @@ async function sendMessage(
       composerComponentRef.value?.resizeComposer()
     }
   } finally {
+    flushAnswerDelta()
     generating.value = false
     abortController = null
     scrollToBottom(false)
   }
 }
 
+/** Coalesce scroll writes: streaming used to lay out three times per token. */
+function scheduleStreamScroll() {
+  if (scrollFrame != null) return
+  scrollFrame = window.requestAnimationFrame(() => {
+    scrollFrame = null
+    scrollToBottom(false)
+  })
+}
+
+function queueAnswerDelta(message: ChatMessage, chunk: string) {
+  if (!chunk) return
+  if (answerDeltaTarget && answerDeltaTarget !== message) flushAnswerDelta()
+  answerDeltaTarget = message
+  pendingAnswerDelta += chunk
+  if (answerDeltaFrame != null) return
+  answerDeltaFrame = window.requestAnimationFrame(() => {
+    answerDeltaFrame = null
+    flushAnswerDelta()
+  })
+}
+
+function flushAnswerDelta() {
+  if (answerDeltaFrame != null) {
+    window.cancelAnimationFrame(answerDeltaFrame)
+    answerDeltaFrame = null
+  }
+  const message = answerDeltaTarget
+  const chunk = pendingAnswerDelta
+  pendingAnswerDelta = ''
+  answerDeltaTarget = null
+  if (!message || !chunk) return
+  message.content = `${message.content || ''}${chunk}`
+  scheduleStreamScroll()
+}
+
+/** Drop un-flushed text when a run is being torn down. */
+function discardAnswerDelta() {
+  if (answerDeltaFrame != null) {
+    window.cancelAnimationFrame(answerDeltaFrame)
+    answerDeltaFrame = null
+  }
+  pendingAnswerDelta = ''
+  answerDeltaTarget = null
+}
+
 function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
+  // Order matters: a tool round clears speculative prose, and `answer` replaces
+  // the streamed text, so buffered deltas must land before either happens.
+  if (event.type !== 'answer_delta') flushAnswerDelta()
   switch (event.type) {
     case 'conversation_id':
     case 'session_id': {
@@ -573,8 +641,8 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
     }
     case 'answer_delta':
       completeThinkingSteps(message)
-      message.content = `${message.content || ''}${event.data || ''}`
       message.status = 'generating'
+      queueAnswerDelta(message, event.data || '')
       break
     case 'answer':
       completeThinkingSteps(message)
@@ -593,7 +661,9 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       errorMessage.value = event.data
       break
   }
-  scrollToBottom(false)
+  // Each flushed delta already schedules one scroll; only structural events add
+  // their own, and all of them collapse into a single rAF.
+  if (event.type !== 'answer_delta') scheduleStreamScroll()
 }
 
 function completeThinkingSteps(message: ChatMessage) {
