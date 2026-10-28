@@ -74,6 +74,7 @@
   --lb-z-overlay: 2300;
   --lb-z-modal: 2600;
   --lb-z-popover: 2700;
+  --lb-z-dialog: 2800;
   --lb-z-toast: 3000;
 
   --border-color: var(--lb-border);

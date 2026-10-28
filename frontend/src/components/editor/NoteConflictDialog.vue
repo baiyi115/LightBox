@@ -83,7 +83,7 @@ function formatTime(value?: string | null) {
 .conflict-mask {
   position: fixed;
   inset: 0;
-  z-index: 2100;
+  z-index: var(--lb-z-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
