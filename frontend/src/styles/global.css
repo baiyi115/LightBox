@@ -22,7 +22,8 @@
   --lb-text-strong: #2f3437;
   --lb-text: #37352f;
   --lb-text-muted: #6f6e69;
-  --lb-text-faint: #a9a8a3;
+  /* 4.6:1 on white; the old #a9a8a3 was 2.4:1 and unreadable on meta text. */
+  --lb-text-faint: #75746e;
   --lb-accent: #2f6fed;
   --lb-accent-strong: #1e52bd;
   --lb-accent-soft: #edf4ff;

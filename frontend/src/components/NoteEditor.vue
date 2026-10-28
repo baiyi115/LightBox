@@ -2820,7 +2820,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   margin-top: 6px;
   margin-bottom: 2px;
   color: var(--lb-text-faint);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .editor-meta__time {
@@ -3291,7 +3291,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset) {
   color: var(--lb-text-strong);
   font-size: 16px;
-  line-height: 1.65;
+  line-height: 1.78;
+  letter-spacing: 0.002em;
   padding: 0 !important;
 }
 
@@ -3299,31 +3300,37 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
 :deep(.vditor-reset h2),
 :deep(.vditor-reset h3) {
   color: var(--lb-text-strong);
-  line-height: 1.28;
+  line-height: 1.3;
   font-weight: 650;
+  letter-spacing: -0.005em;
 }
 
 :deep(.vditor-reset h1) {
-  margin: 1.4em 0 0.35em;
+  margin: 1.5em 0 0.4em;
   font-size: 30px;
 }
 
 :deep(.vditor-reset h2) {
-  margin: 1.35em 0 0.3em;
+  margin: 1.45em 0 0.35em;
   padding-bottom: 0;
   border-bottom: 0;
-  font-size: 24px;
+  font-size: 22px;
 }
 
 :deep(.vditor-reset h3) {
-  margin: 1.2em 0 0.25em;
-  font-size: 20px;
+  margin: 1.3em 0 0.3em;
+  font-size: 18px;
+  letter-spacing: 0.004em;
 }
 
 :deep(.vditor-reset p),
 :deep(.vditor-reset ul),
 :deep(.vditor-reset ol) {
-  margin: 0.15em 0;
+  margin: 0.4em 0;
+}
+
+:deep(.vditor-reset li + li) {
+  margin-top: 0.28em;
 }
 
 :deep(.vditor-reset blockquote) {

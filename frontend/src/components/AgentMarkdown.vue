@@ -198,7 +198,7 @@ function parseInline(value: string): Token[] {
 .agent-markdown h1,
 .agent-markdown h2,
 .agent-markdown h3 {
-  margin: 0 0 10px;
+  margin: 0 0 11px;
 }
 
 .agent-markdown > :last-child { margin-bottom: 0; }
@@ -207,7 +207,7 @@ function parseInline(value: string): Token[] {
 .agent-markdown h3 { font-size: 1.08em; }
 .agent-markdown ul,
 .agent-markdown ol { padding-left: 21px; }
-.agent-markdown li + li { margin-top: 3px; }
+.agent-markdown li + li { margin-top: 4px; }
 
 .agent-markdown blockquote {
   border-left: 2px solid var(--lb-border-strong);

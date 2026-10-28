@@ -1430,8 +1430,8 @@ function regenerate(messageIndex: number) {
   border: 1px solid var(--lb-border-soft);
   padding: 10px 13px;
   color: var(--lb-text-strong);
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1465,13 +1465,13 @@ function regenerate(messageIndex: number) {
 
 .assistant-content {
   color: var(--lb-text-strong);
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: 13.5px;
+  line-height: 1.8;
   word-break: break-word;
 }
 
 .assistant-content :deep(p + p) {
-  margin-top: 0.55em;
+  margin-top: 0.8em;
 }
 
 .agent-message--failed .assistant-content {
