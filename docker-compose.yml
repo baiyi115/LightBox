@@ -19,10 +19,15 @@ services:
       # Storage: local disk by default (set LIGHTBOX_STORAGE_TYPE=minio to use
       # MinIO instead; the MinIO_* settings stay supported for that mode).
       LIGHTBOX_STORAGE_TYPE: ${LIGHTBOX_STORAGE_TYPE:-local}
+      LIGHTBOX_STORAGE_MINIO_ENDPOINT: ${LIGHTBOX_STORAGE_MINIO_ENDPOINT:-}
+      LIGHTBOX_STORAGE_MINIO_ACCESS_KEY: ${LIGHTBOX_STORAGE_MINIO_ACCESS_KEY:-}
+      LIGHTBOX_STORAGE_MINIO_SECRET_KEY: ${LIGHTBOX_STORAGE_MINIO_SECRET_KEY:-}
+      LIGHTBOX_STORAGE_MINIO_BUCKET: ${LIGHTBOX_STORAGE_MINIO_BUCKET:-}
+      LIGHTBOX_TRUSTED_PROXIES: ${LIGHTBOX_TRUSTED_PROXIES:-127.0.0.1,::1}
       LIGHTBOX_STORAGE_UPLOAD_DIR: /app/uploads
       LIGHTBOX_STORAGE_PUBLIC_URL: /api/public/files
       # Vector search. Prefer configuring the model in Web Admin (it is stored
-      # in ai_config); these env vars are the fallback and outrank that row.
+      # in ai_config); these env vars are fallback values; the saved admin row wins.
       LIGHTBOX_AI_VECTOR_SEARCH_ENABLED: ${LIGHTBOX_AI_VECTOR_SEARCH_ENABLED:-true}
       LIGHTBOX_AI_EMBEDDING_MODEL: ${LIGHTBOX_AI_EMBEDDING_MODEL:-}
       LIGHTBOX_AI_EMBEDDING_BASE_URL: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:-}
@@ -45,7 +50,7 @@ services:
     ports:
       - "127.0.0.1:${APP_PORT:-8088}:8088"
     volumes:
-      - ./uploads:/app/uploads
+      - uploads_data:/app/uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -148,5 +153,6 @@ services:
     mem_limit: 256m
 
 volumes:
+  uploads_data:
   mysql_data:
   redis_data:

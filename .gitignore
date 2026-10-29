@@ -54,3 +54,6 @@ frontend/*.tsbuildinfo
 
 ### 本地存储的运行时产物（图片按内容哈希落盘，不入库） ###
 /uploads/
+
+# Local backup archives
+/backups/
