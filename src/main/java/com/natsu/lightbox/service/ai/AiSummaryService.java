@@ -44,23 +44,33 @@ public class AiSummaryService {
                 return;
             }
             String summary = aiClient.summarize(title, content);
-            if (summary != null && !summary.isBlank()) {
+            if (summary == null || summary.isBlank()) throw new IllegalStateException("AI returned an empty summary");
+            if (!summary.isBlank()) {
                 int updated = noteMapper.update(null, new UpdateWrapper<NoteEntity>()
                     .eq("id", noteEntity.getId())
                     .eq("user_id", noteEntity.getUserId())
                     .eq("title", title)
                     .eq("content_plain", content)
                     .isNull("deleted_at")
-                    .set("summary", summary));
+                    .set("summary", summary)
+                    .set("summary_fingerprint", contentFingerprint(title, content))
+                    .set("summary_generated_at", java.time.LocalDateTime.now()));
                 if (updated > 0) {
                     log.info("Generated summary for noteId={}", noteEntity.getId());
                 } else {
-                    log.debug("Skipped stale summary for noteId={}", noteEntity.getId());
+                    throw new com.natsu.lightbox.service.async.TaskSkippedException("Summary source changed during generation");
                 }
             }
+        } catch (com.natsu.lightbox.service.async.TaskSkippedException ex) {
+            throw ex;
         } catch (Exception ex) {
-            log.warn("Failed to generate summary for noteId={}", noteEntity.getId(), ex);
+            throw new IllegalStateException("AI summary generation failed", ex);
         }
+    }
+
+    public static String contentFingerprint(String title, String content) {
+        return org.springframework.util.DigestUtils.md5DigestAsHex((java.util.Objects.toString(title, "")
+            + "\0" + java.util.Objects.toString(content, "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private boolean isAiEnabled() {

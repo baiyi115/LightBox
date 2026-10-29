@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Select;
 
 public interface NoteMapper extends BaseMapper<NoteEntity> {
 
+    @Select("SELECT * FROM note WHERE id=#{id} FOR UPDATE")
+    NoteEntity lockForAiTags(@Param("id") Long id);
+
     @Select("SELECT id FROM note WHERE user_id = #{userId}")
     List<Long> selectIdsByUserId(@Param("userId") Long userId);
 

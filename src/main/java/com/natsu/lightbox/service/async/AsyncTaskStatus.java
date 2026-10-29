@@ -5,5 +5,6 @@ public enum AsyncTaskStatus {
     RUNNING,
     RETRY_WAIT,
     SUCCEEDED,
+    SKIPPED,
     DEAD
 }

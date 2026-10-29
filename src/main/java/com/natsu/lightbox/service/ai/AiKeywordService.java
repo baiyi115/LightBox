@@ -49,16 +49,13 @@ public class AiKeywordService {
                 return;
             }
             List<String> keywords = aiClient.extractKeywords(title, content);
-            if (keywords.isEmpty()) {
-                return;
-            }
-            Set<String> allKeywords = loadExistingKeywords(noteEntity.getId());
+            Set<String> allKeywords = new LinkedHashSet<>();
             allKeywords.addAll(keywords);
             String key = KEYWORD_KEY_PREFIX + noteEntity.getId();
-            redisTemplate.opsForValue().set(key, String.join(",", allKeywords));
+            redisTemplate.opsForValue().set(key, String.join(",", allKeywords), java.time.Duration.ofDays(7));
             log.info("Extracted {} keywords for noteId={}", keywords.size(), noteEntity.getId());
         } catch (Exception ex) {
-            log.warn("Failed to extract keywords for noteId={}", noteEntity.getId(), ex);
+            throw new IllegalStateException("AI keywords generation failed", ex);
         }
     }
 

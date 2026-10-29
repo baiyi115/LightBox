@@ -71,16 +71,9 @@ public class AsyncTaskEnqueuer {
         AsyncTaskEntity existing = asyncTaskMapper.findPendingOrRetryWaitTask(
             aggregateType, aggregateId, taskType.name());
 
-        if (existing != null) {
-            existing.setPayloadJson(payloadJson);
-            existing.setFingerprint(fingerprint);
-            existing.setAttempts(0);
-            existing.setNextRunAt(now);
-            existing.setStatus(AsyncTaskStatus.PENDING.name());
-            existing.setLastError(null);
-            existing.setUpdatedAt(now);
-            asyncTaskMapper.updateById(existing);
-            log.debug("Merged async task id={}, type={}, aggregateId={}", existing.getId(), taskType, aggregateId);
+        boolean merged = existing != null && asyncTaskMapper.mergePending(
+            existing.getId(), payloadJson, fingerprint, now) == 1;
+        if (merged) {
             notifyMq(existing.getId());
         } else {
             AsyncTaskEntity newTask = AsyncTaskEntity.builder()

@@ -51,7 +51,7 @@ public class AiTagService {
             log.info("AI tag is disabled, skip noteId={}", noteEntity.getId());
             return;
         }
-        aiTaskExecutor.execute(() -> applyRecommendedTags(noteEntity));
+        applyRecommendedTags(noteEntity);
     }
 
     private void applyRecommendedTags(NoteEntity noteEntity) {
@@ -61,9 +61,11 @@ public class AiTagService {
                 log.info("AI returned empty tags for noteId={}", noteEntity.getId());
                 return;
             }
-            tagService.applyRecommendedTags(noteEntity.getId(), noteEntity.getUserId(), tags);
+            tagService.applyRecommendedTagsForVersion(noteEntity, tags);
+        } catch (com.natsu.lightbox.service.async.TaskSkippedException ex) {
+            throw ex;
         } catch (Exception ex) {
-            log.warn("Failed to generate AI tags for noteId={}", noteEntity.getId(), ex);
+            throw new IllegalStateException("AI tag generation failed", ex);
         }
     }
 

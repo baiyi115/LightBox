@@ -64,7 +64,7 @@ class AsyncTaskWorkerTest {
             .build();
 
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
-        when(asyncTaskMapper.acquireLease(eq(1L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
 
         when(asyncTaskMapper.markSucceeded(eq(1L), anyString(), any())).thenReturn(1);
         int processed = worker.processBatch();
@@ -102,7 +102,7 @@ class AsyncTaskWorkerTest {
             .maxAttempts(3)
             .build();
 
-        when(asyncTaskMapper.acquireLease(eq(2L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
         doThrow(new RuntimeException("Temporary AI failure")).when(aiPipelineHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
@@ -125,7 +125,7 @@ class AsyncTaskWorkerTest {
             .maxAttempts(3)
             .build();
 
-        when(asyncTaskMapper.acquireLease(eq(3L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
         doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
@@ -142,7 +142,7 @@ class AsyncTaskWorkerTest {
             .attempts(0)
             .build();
 
-        when(asyncTaskMapper.acquireLease(eq(4L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -157,7 +157,8 @@ class AsyncTaskWorkerTest {
         LocalDateTime afterSlowTask = batchStart.plusSeconds(30);
         AtomicReference<LocalDateTime> clock = new AtomicReference<>(batchStart);
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(first, second));
-        when(asyncTaskMapper.acquireLease(any(), anyString(), any(), any())).thenReturn(1);
+        claim(first);
+        claim(second);
         doAnswer(invocation -> {
             clock.set(afterSlowTask);
             return null;
@@ -179,7 +180,7 @@ class AsyncTaskWorkerTest {
     @Test
     void lostLeaseMustNotIncrementPersistedSuccessCounter() throws Exception {
         AsyncTaskEntity task = task(12L, 0);
-        when(asyncTaskMapper.acquireLease(eq(12L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
         when(asyncTaskMapper.markSucceeded(eq(12L), anyString(), any())).thenReturn(0);
 
         worker.processTask(task, LocalDateTime.now());
@@ -191,7 +192,7 @@ class AsyncTaskWorkerTest {
     @Test
     void lostLeaseMustNotIncrementDeadCounterAfterHandlerFailure() throws Exception {
         AsyncTaskEntity task = task(13L, 2);
-        when(asyncTaskMapper.acquireLease(eq(13L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
         doThrow(new RuntimeException("Failed after lease was replaced")).when(aiPipelineHandler).handle(task);
         when(asyncTaskMapper.markDead(eq(13L), anyString(), eq(3), anyString(), any())).thenReturn(0);
 
@@ -204,7 +205,7 @@ class AsyncTaskWorkerTest {
     @Test
     void successfulDeadTransitionMustIncrementDeadCounter() throws Exception {
         AsyncTaskEntity task = task(14L, 2);
-        when(asyncTaskMapper.acquireLease(eq(14L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
         doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
         when(asyncTaskMapper.markDead(eq(14L), anyString(), eq(3), anyString(), any())).thenReturn(1);
 
@@ -217,12 +218,43 @@ class AsyncTaskWorkerTest {
     void unknownTaskWithLostLeaseMustNotIncrementDeadCounter() {
         AsyncTaskEntity task = task(15L, 0);
         task.setTaskType("UNKNOWN");
-        when(asyncTaskMapper.acquireLease(eq(15L), anyString(), any(), any())).thenReturn(1);
+        claim(task);
 
         worker.processTask(task, LocalDateTime.now());
 
         verify(metrics).recordAsyncTaskFailed("UNKNOWN");
         verify(metrics, never()).recordAsyncTaskDead(anyString());
+    }
+
+    private void claim(AsyncTaskEntity task) {
+        when(asyncTaskMapper.acquireLease(eq(task.getId()), anyString(), any(), any())).thenAnswer(call -> {
+            task.setLeaseToken(call.getArgument(1));
+            return 1;
+        });
+        when(asyncTaskMapper.selectById(task.getId())).thenReturn(task);
+    }
+
+    @Test
+    void skipsMustRemainDistinctFromSuccess() throws Exception {
+        var task = task(20L, 0);
+        claim(task);
+        doThrow(new TaskSkippedException("Superseded")).when(aiPipelineHandler).handle(task);
+        worker.processTask(task, LocalDateTime.now());
+        verify(asyncTaskMapper).markSkipped(eq(20L), anyString(), eq("Superseded"), any());
+        verify(asyncTaskMapper, never()).markSucceeded(any(), any(), any());
+        verify(asyncTaskMapper, never()).markRetryWait(any(), any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void mustExecuteLatestPayloadAfterClaimInsteadOfStaleCandidate() throws Exception {
+        var candidate = task(21L, 0);
+        candidate.setPayloadJson("old");
+        var merged = task(21L, 0);
+        merged.setPayloadJson("new");
+        claim(merged);
+        worker.processTask(candidate, LocalDateTime.now());
+        verify(aiPipelineHandler).handle(merged);
+        verify(aiPipelineHandler, never()).handle(candidate);
     }
 
     private AsyncTaskEntity task(Long id, int attempts) {

@@ -45,6 +45,8 @@ public class AIPipelineService {
         this.aiTaskExecutor = aiTaskExecutor;
     }
 
+    /** Legacy in-memory entry point; production mutations enqueue a durable AI_PIPELINE task. */
+    @Deprecated
     public void afterNoteSaved(NoteEntity noteEntity) {
         if (noteEntity == null || noteEntity.getId() == null) {
             return;
@@ -59,7 +61,7 @@ public class AIPipelineService {
             taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity)));
         aiTaskExecutor.execute(() ->
             taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity)));
-        if (vectorSearchService != null) {
+        if (vectorSearchService != null && vectorSearchService.isAvailable()) {
             aiTaskExecutor.execute(() ->
                 taskRunner.run("vector-index", noteId, userId, fingerprint, () ->
                     vectorSearchService.indexNote(userId, noteId, noteEntity.getTitle(), noteEntity.getContentPlain())));
@@ -74,11 +76,11 @@ public class AIPipelineService {
         Long noteId = noteEntity.getId();
         Long userId = noteEntity.getUserId();
 
-        taskRunner.run("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity));
-        taskRunner.run("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity));
-        taskRunner.run("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity));
-        if (vectorSearchService != null) {
-            taskRunner.run("vector-index", noteId, userId, fingerprint, () ->
+        taskRunner.runPersistent("tag", noteId, userId, fingerprint, () -> aiTagService.sendRecommendationTask(noteEntity));
+        taskRunner.runPersistent("summary", noteId, userId, fingerprint, () -> aiSummaryService.generateSummary(noteEntity));
+        taskRunner.runPersistent("keyword", noteId, userId, fingerprint, () -> aiKeywordService.extractKeywords(noteEntity));
+        if (vectorSearchService != null && vectorSearchService.isAvailable()) {
+            taskRunner.runPersistent("vector-index", noteId, userId, fingerprint, () ->
                 vectorSearchService.indexNote(userId, noteId, noteEntity.getTitle(), noteEntity.getContentPlain()));
         }
     }

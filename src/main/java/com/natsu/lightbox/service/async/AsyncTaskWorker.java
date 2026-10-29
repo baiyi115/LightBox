@@ -88,7 +88,12 @@ public class AsyncTaskWorker {
         if (acquired == 0) {
             return false;
         }
-        if ("RUNNING".equalsIgnoreCase(task.getStatus())) {
+        // The candidate may predate a committed merge. Execute only the claimed row.
+        AsyncTaskEntity claimed = asyncTaskMapper.selectById(task.getId());
+        if (claimed == null || !leaseToken.equals(claimed.getLeaseToken())) return false;
+        boolean recovered = "RUNNING".equalsIgnoreCase(task.getStatus());
+        task = claimed;
+        if (recovered) {
             metrics.recordAsyncTaskLeaseRecovered();
         }
 
@@ -129,6 +134,8 @@ public class AsyncTaskWorker {
             } else {
                 log.warn("Async task id={} finished after losing its lease; success was not persisted", task.getId());
             }
+        } catch (TaskSkippedException ex) {
+            asyncTaskMapper.markSkipped(task.getId(), leaseToken, ex.getMessage(), LocalDateTime.now());
         } catch (Exception ex) {
             metrics.recordAsyncTaskFailed(taskType.name());
             int attempts = (task.getAttempts() == null ? 0 : task.getAttempts()) + 1;

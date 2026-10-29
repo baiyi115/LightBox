@@ -68,6 +68,29 @@ class AiSummaryServiceTest {
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
     }
 
+    @Test
+    void providerFailureMustReachOutboxWithoutSuccessWrites() {
+        when(aiClient.summarize(any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("generation failed");
+        verify(noteMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void emptyProviderResponseMustNotBecomeSuccessfulGeneration() {
+        when(aiClient.summarize(any(), any())).thenReturn("  ");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
+            .isInstanceOf(IllegalStateException.class);
+        verify(noteMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void staleSourceMustBeRecordedAsSkipped() {
+        when(aiClient.summarize(any(), any())).thenReturn("summary");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
+            .isInstanceOf(com.natsu.lightbox.service.async.TaskSkippedException.class);
+    }
+
     private NoteEntity buildNote() {
         NoteEntity note = new NoteEntity();
         note.setId(100L);

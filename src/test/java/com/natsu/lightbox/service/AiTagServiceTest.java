@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class AiTagServiceTest {
 
     @Test
-    void shouldApplyTagsAsynchronouslyWhenAiEnabled() {
+    void shouldApplyTagsSynchronouslySoFailureReachesOutbox() {
         AiClient aiClient = mock(AiClient.class);
         TagService tagService = mock(TagService.class);
         AiProperties aiProperties = new AiProperties();
@@ -30,7 +30,7 @@ class AiTagServiceTest {
         AiTagService service = new AiTagService(aiClient, tagService, directExecutor, aiProperties);
         service.sendRecommendationTask(buildNote());
 
-        verify(tagService).applyRecommendedTags(10L, 1L, List.of("Java", "Spring Boot", "Redis"));
+        verify(tagService).applyRecommendedTagsForVersion(org.mockito.ArgumentMatchers.any(NoteEntity.class), org.mockito.ArgumentMatchers.eq(List.of("Java", "Spring Boot", "Redis")));
     }
 
     @Test

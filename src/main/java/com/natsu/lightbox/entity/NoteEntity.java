@@ -42,6 +42,8 @@ public class NoteEntity {
     private Long version;
 
     private String summary;
+    private String summaryFingerprint;
+    private LocalDateTime summaryGeneratedAt;
 
     @TableField("created_at")
     private LocalDateTime createdAt;

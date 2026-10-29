@@ -17,6 +17,9 @@ public class NoteDetailResponse {
     private String title;
     private String contentMd;
     private String contentPlain;
+    private String summary;
+    private Boolean summaryStale;
+    private LocalDateTime summaryGeneratedAt;
     private Long folderId;
     private Long parentId;
     private Integer sortOrder;

@@ -67,6 +67,13 @@ public class AiPipelineTaskRunner {
         }
     }
 
+    /** Durable tasks own retries and dead letters; this boundary never swallows failure. */
+    public void runPersistent(String task, Long noteId, Long userId, String fingerprint, Runnable work) {
+        if (noteId == null || userId == null) throw new IllegalArgumentException("Task identity required");
+        if (!acquireToken()) throw new IllegalStateException("AI rate limit token unavailable");
+        work.run();
+    }
+
     public List<AiPipelineDeadLetterResponse> recentDeadLetters(Long userId, int limit) {
         if (userId == null) {
             return List.of();

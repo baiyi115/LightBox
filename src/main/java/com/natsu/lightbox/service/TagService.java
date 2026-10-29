@@ -259,6 +259,16 @@ public class TagService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public void applyRecommendedTagsForVersion(NoteEntity source, List<String> tagNames) {
+        NoteEntity current = noteMapper.lockForAiTags(source.getId());
+        if (current == null || current.getDeletedAt() != null || !source.getUserId().equals(current.getUserId())
+            || !java.util.Objects.equals(source.getVersion(), current.getVersion())) {
+            throw new com.natsu.lightbox.service.async.TaskSkippedException("Tag source changed during generation");
+        }
+        applyRecommendedTags(source.getId(), source.getUserId(), tagNames);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public void applyRecommendedTags(Long noteId, Long userId, List<String> tagNames) {
         getNoteByUser(noteId, userId);
         if (tagNames == null || tagNames.isEmpty()) {

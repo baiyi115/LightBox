@@ -76,4 +76,15 @@ class AsyncTaskEnqueuerTest {
         assertThat(inserted.getFingerprint()).isEqualTo("fp12345");
         assertThat(inserted.getPayloadJson()).contains("fp12345");
     }
+
+    @Test
+    void mergeLosingToLeaseMustInsertNewTaskInsteadOfLosingNewPayload() {
+        var existing=AsyncTaskEntity.builder().id(1L).build();
+        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE",10L,"AI_PIPELINE")).thenReturn(existing);
+        when(asyncTaskMapper.mergePending(org.mockito.ArgumentMatchers.eq(1L),any(),any(),any())).thenReturn(0);
+        enqueuer.enqueue(AsyncTaskType.AI_PIPELINE,"NOTE",10L,1L,"new payload","new fingerprint");
+        var inserted=ArgumentCaptor.forClass(AsyncTaskEntity.class); verify(asyncTaskMapper).insert(inserted.capture());
+        assertThat(inserted.getValue().getPayloadJson()).isEqualTo("new payload");
+        assertThat(inserted.getValue().getStatus()).isEqualTo("PENDING");
+    }
 }
