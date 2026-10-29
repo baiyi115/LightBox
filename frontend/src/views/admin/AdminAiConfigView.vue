@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VectorIndexMaintenance from '@/components/VectorIndexMaintenance.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   Check,
@@ -393,6 +394,8 @@ async function handleTestEmbedding() {
           </div>
         </div>
       </section>
+
+      <VectorIndexMaintenance />
 
       <!-- Section 2: Embedding & Vector Search (RAG) -->
       <section class="admin-card">

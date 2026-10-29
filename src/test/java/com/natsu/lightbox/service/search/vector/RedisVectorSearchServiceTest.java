@@ -1,119 +1,161 @@
 package com.natsu.lightbox.service.search.vector;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.core.HashOperations;
-import org.springframework.data.redis.core.SetOperations;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.core.*;
+import org.springframework.data.redis.core.script.RedisScript;
+
+import java.util.*;
 
 class RedisVectorSearchServiceTest {
+    private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
+    private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
+    private final NoteMapper notes = mock(NoteMapper.class);
+    private final ObjectMapper json = new ObjectMapper();
 
-    private StringRedisTemplate redisTemplate;
-    private EmbeddingClient embeddingClient;
-    private AiProperties aiProperties;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-    private RedisVectorSearchService vectorSearchService;
-    private HashOperations<String, Object, Object> hashOps;
-    private SetOperations<String, String> setOps;
+    @SuppressWarnings("unchecked")
+    private final ValueOperations<String, String> values = mock(ValueOperations.class);
+
+    @SuppressWarnings("unchecked")
+    private final SetOperations<String, String> sets = mock(SetOperations.class);
+
+    private RedisVectorSearchService service;
+    private NoteEntity source;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
-    void setUp() {
-        redisTemplate = mock(StringRedisTemplate.class);
-        embeddingClient = mock(EmbeddingClient.class);
-        hashOps = mock(HashOperations.class);
-        setOps = mock(SetOperations.class);
+    void setup() {
+        when(redis.opsForValue()).thenReturn(values);
+        when(redis.opsForSet()).thenReturn(sets);
+        when(embeddings.isAvailable()).thenReturn(true);
+        when(embeddings.indexSignature()).thenReturn("model-a");
+        source = note(100L, 1L);
+        when(notes.selectById(100L)).thenReturn(source);
+        service = new RedisVectorSearchService(redis, embeddings, new AiProperties(), json, notes);
+    }
 
-        when(redisTemplate.opsForHash()).thenReturn(hashOps);
-        when(redisTemplate.opsForSet()).thenReturn(setOps);
+    private NoteEntity note(Long id, Long user) {
+        var n = new NoteEntity();
+        n.setId(id);
+        n.setUserId(user);
+        n.setVersion(4L);
+        n.setTitle("Title");
+        n.setContentPlain("Body");
+        return n;
+    }
 
-        aiProperties = new AiProperties();
-        aiProperties.setVectorSearchEnabled(true);
+    private void generate() {
+        when(embeddings.embedBatch(anyList())).thenReturn(List.of(List.of(1f, 0f)));
+        service.indexNote(1L, 100L, "Title", "Body");
+    }
 
-        vectorSearchService = new RedisVectorSearchService(
-            redisTemplate, embeddingClient, aiProperties, objectMapper);
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private String published() {
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(redis)
+                .execute(
+                        any(RedisScript.class),
+                        eq(
+                                List.of(
+                                        "lightbox:vec:snapshot:1:100:model-a",
+                                        "lightbox:vec:user_notes:1")),
+                        payload.capture(),
+                        eq("4"),
+                        eq("100"));
+        return payload.getValue();
     }
 
     @Test
-    void isAvailableShouldDelegateToTheEmbeddingClient() {
-        when(embeddingClient.isAvailable()).thenReturn(true);
-        assertThat(vectorSearchService.isAvailable()).isTrue();
-
-        when(embeddingClient.isAvailable()).thenReturn(false);
-        assertThat(vectorSearchService.isAvailable()).isFalse();
-
-        // The switch belongs to the embedding client's effective config (admin
-        // row first, properties as fallback). Reading AiProperties here as well
-        // let a stale env var disable indexing while the UI showed it enabled —
-        // and the indexer no-ops, so the pipeline still reported success.
-        aiProperties.setVectorSearchEnabled(false);
-        when(embeddingClient.isAvailable()).thenReturn(true);
-        assertThat(vectorSearchService.isAvailable()).isTrue();
+    void publishesCompleteSnapshotAtomicallyWithVersionAndModel() throws Exception {
+        generate();
+        var snapshot = json.readValue(published(), RedisVectorSearchService.Snapshot.class);
+        assertThat(snapshot.version()).isEqualTo(4);
+        assertThat(snapshot.model()).isEqualTo("model-a");
+        assertThat(snapshot.chunks()).hasSize(1);
+        verify(redis, never()).delete(anyString());
     }
 
     @Test
-    void indexNoteShouldChunkAndStoreInRedis() {
-        when(embeddingClient.isAvailable()).thenReturn(true);
-        when(embeddingClient.embedBatch(anyList())).thenReturn(List.of(
-            List.of(0.1f, 0.2f, 0.3f)
-        ));
-
-        vectorSearchService.indexNote(1L, 100L, "Note Title", "Note content for testing semantic indexing.");
-
-        verify(hashOps).putAll(eq("lightbox:vec:chunk:1:100:0"), any(Map.class));
-        verify(setOps).add(eq("lightbox:vec:user_notes:1"), eq("100"));
+    void embeddingFailureNeverDeletesOrReplacesPreviousSnapshot() {
+        when(embeddings.embedBatch(anyList())).thenThrow(new IllegalStateException("offline"));
+        assertThatThrownBy(() -> service.indexNote(1L, 100L, "Title", "Body"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
+        verify(redis, never()).delete(anyString());
     }
 
     @Test
-    void searchShouldCalculateCosineSimilarityAndRank() throws Exception {
-        when(embeddingClient.isAvailable()).thenReturn(true);
-        when(embeddingClient.embed("distributed cache")).thenReturn(List.of(1.0f, 0.0f));
+    void sourceChangingDuringEmbeddingIsNotPublished() {
+        when(embeddings.embedBatch(anyList()))
+                .thenAnswer(
+                        call -> {
+                            source.setContentPlain("Changed");
+                            return List.of(List.of(1f, 0f));
+                        });
+        service.indexNote(1L, 100L, "Title", "Body");
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
+    }
 
-        when(setOps.members("lightbox:vec:user_notes:1")).thenReturn(Set.of("100", "200"));
-        when(setOps.members("lightbox:vec:note_chunks:1:100")).thenReturn(Set.of("lightbox:vec:chunk:1:100:0"));
-        when(setOps.members("lightbox:vec:note_chunks:1:200")).thenReturn(Set.of("lightbox:vec:chunk:1:200:0"));
+    @Test
+    void partialEmbeddingResponseFailsInsteadOfPublishingIncompleteIndex() {
+        when(embeddings.embedBatch(anyList())).thenReturn(List.of());
+        assertThatThrownBy(() -> service.indexNote(1L, 100L, "Title", "Body"))
+                .hasMessageContaining("missing vectors");
+    }
 
-        Map<Object, Object> hash100 = Map.of(
-            "userId", "1",
-            "noteId", "100",
-            "chunkIndex", "0",
-            "title", "Redis Architecture",
-            "text", "Deep dive into Redis cache memory policy and cluster.",
-            "vector", objectMapper.writeValueAsString(List.of(0.9f, 0.1f))
-        );
+    private void recall(String payload) {
+        when(embeddings.embed("query")).thenReturn(List.of(1f, 0f));
+        when(sets.members("lightbox:vec:user_notes:1")).thenReturn(Set.of("100"));
+        when(values.multiGet(anyList())).thenReturn(List.of(payload));
+    }
 
-        Map<Object, Object> hash200 = Map.of(
-            "userId", "1",
-            "noteId", "200",
-            "chunkIndex", "0",
-            "title", "Cooking Recipes",
-            "text", "Delicious pasta with tomato sauce.",
-            "vector", objectMapper.writeValueAsString(List.of(0.0f, 1.0f))
-        );
+    @Test
+    void recallChecksCurrentDatabaseContentAndOwnership() {
+        generate();
+        recall(published());
+        assertThat(service.search(1L, "query", 5, 0.5)).hasSize(1);
+        source.setContentPlain("edited");
+        assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
+        source.setContentPlain("Body");
+        source.setUserId(2L);
+        assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
+        source.setUserId(1L);
+        source.setDeletedAt(java.time.LocalDateTime.now());
+        assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
+    }
 
-        when(hashOps.entries("lightbox:vec:chunk:1:100:0")).thenReturn(hash100);
-        when(hashOps.entries("lightbox:vec:chunk:1:200:0")).thenReturn(hash200);
+    @Test
+    void changedEmbeddingModelNeverReusesOldSnapshot() {
+        generate();
+        recall(published());
+        when(embeddings.indexSignature()).thenReturn("model-b");
+        assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
+    }
 
-        List<VectorSearchResult> results = vectorSearchService.search(1L, "distributed cache", 5, 0.5);
+    @Test
+    void statusChecksFingerprintAgainstCurrentNote() {
+        generate();
+        String payload = published();
+        when(values.get(anyString())).thenReturn(payload);
+        assertThat(service.isIndexed(source)).isTrue();
+        source.setTitle("changed");
+        assertThat(service.isIndexed(source)).isFalse();
+    }
 
-        assertThat(results).hasSize(1);
-        assertThat(results.get(0).getNoteId()).isEqualTo(100L);
-        assertThat(results.get(0).getTitle()).isEqualTo("Redis Architecture");
-        assertThat(results.get(0).getScore()).isGreaterThan(0.8);
+    @Test
+    void availabilityUsesEffectiveEmbeddingConfiguration() {
+        assertThat(service.isAvailable()).isTrue();
+        when(embeddings.isAvailable()).thenReturn(false);
+        assertThat(service.isAvailable()).isFalse();
     }
 }

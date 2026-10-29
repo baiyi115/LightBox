@@ -77,6 +77,9 @@ class NoteAiAnswerServiceHybridTest {
             .text("Matches semantic concept of persistence engine")
             .score(0.88)
             .build();
+        NoteEntity vectorNote = new NoteEntity();
+        vectorNote.setId(202L); vectorNote.setUserId(1L); vectorNote.setTitle("Vector Title");
+        when(noteMapper.selectById(202L)).thenReturn(vectorNote);
         when(vectorSearchService.search(eq(1L), eq("database"), anyInt(), anyDouble()))
             .thenReturn(List.of(vectorResult));
 

@@ -62,6 +62,12 @@ public class LightboxMetrics {
             .increment();
     }
 
+    public void recordAgentTiming(Duration elapsed, boolean firstToken) {
+        Timer.builder(firstToken ? "lightbox.agent.first.token" : "lightbox.agent.run.duration")
+            .publishPercentileHistogram().serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(120))
+            .register(registry).record(elapsed);
+    }
+
     public void recordAgentRunStarted(String triggerType) {
         Counter.builder("lightbox.agent.run.started")
             .tag("trigger", triggerType != null ? triggerType : "CHAT")
@@ -95,6 +101,7 @@ public class LightboxMetrics {
         if (duration != null) {
             Timer.builder("lightbox.search.query.time")
                 .description("Duration of search queries")
+                .publishPercentileHistogram().serviceLevelObjectives(Duration.ofMillis(50), Duration.ofMillis(100), Duration.ofMillis(500), Duration.ofSeconds(1))
                 .register(registry)
                 .record(duration.toNanos(), TimeUnit.NANOSECONDS);
         }

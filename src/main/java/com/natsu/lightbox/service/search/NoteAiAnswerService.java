@@ -48,6 +48,7 @@ public class NoteAiAnswerService {
 
     private final AiClient aiClient;
     private final Executor aiTaskExecutor;
+    private Executor answerExecutor;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
     private final AiProperties aiProperties;
@@ -70,7 +71,6 @@ public class NoteAiAnswerService {
             noteMapper, demoAccessPolicy, aiSearchCacheService, null);
     }
 
-    @Autowired
     public NoteAiAnswerService(AiClient aiClient,
                                @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
                                StringRedisTemplate stringRedisTemplate,
@@ -82,6 +82,7 @@ public class NoteAiAnswerService {
                                @Autowired(required = false) VectorSearchService vectorSearchService) {
         this.aiClient = aiClient;
         this.aiTaskExecutor = aiTaskExecutor;
+        this.answerExecutor = aiTaskExecutor;
         this.stringRedisTemplate = stringRedisTemplate;
         this.objectMapper = objectMapper;
         this.aiProperties = aiProperties;
@@ -89,6 +90,16 @@ public class NoteAiAnswerService {
         this.demoAccessPolicy = demoAccessPolicy;
         this.aiSearchCacheService = aiSearchCacheService;
         this.vectorSearchService = vectorSearchService;
+    }
+
+    @Autowired
+    public NoteAiAnswerService(AiClient aiClient, @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
+            StringRedisTemplate redis, ObjectMapper mapper, AiProperties properties, NoteMapper notes,
+            DemoAccessPolicy policy, AiSearchCacheService cache,
+            @Autowired(required = false) VectorSearchService vectors,
+            @Qualifier("aiAnswerExecutor") Executor answerExecutor) {
+        this(aiClient, aiTaskExecutor, redis, mapper, properties, notes, policy, cache, vectors);
+        this.answerExecutor = answerExecutor;
     }
 
     public AiSearchAnswerResponse ask(AiSearchRequest request) {
@@ -108,8 +119,15 @@ public class NoteAiAnswerService {
                 CompletableFuture<AiSearchAnswerResponse> registeredFuture = inFlight;
                 registeredFuture.whenComplete((ignored, throwable) ->
                     inFlightAskRequests.remove(cacheKey, registeredFuture));
-                aiTaskExecutor.execute(() -> completeAiAnswerFuture(
-                    registeredFuture, request, userId, cacheKey, isolatedWorkspace));
+                registeredFuture.orTimeout(Math.max(1000L, aiProperties.getReadTimeout().toMillis()
+                    + aiProperties.getTaskTimeout().toMillis() * 2), java.util.concurrent.TimeUnit.MILLISECONDS);
+                try {
+                    answerExecutor.execute(() -> completeAiAnswerFuture(
+                        registeredFuture, request, userId, cacheKey, isolatedWorkspace));
+                } catch (java.util.concurrent.RejectedExecutionException ex) {
+                    registeredFuture.completeExceptionally(new BusinessException(
+                        ResultCode.SERVICE_UNAVAILABLE, "AI 服务繁忙，请稍后重试"));
+                }
             } else {
                 inFlight = existing;
             }
@@ -118,6 +136,8 @@ public class NoteAiAnswerService {
             return inFlight.join();
         } catch (CompletionException ex) {
             throw unwrapCompletionException(ex);
+        } finally {
+            if (inFlight.isDone()) inFlightAskRequests.remove(cacheKey, inFlight);
         }
     }
 
@@ -132,6 +152,7 @@ public class NoteAiAnswerService {
                                         Long userId,
                                         String cacheKey,
                                         boolean isolatedWorkspace) {
+        if (future.isDone()) return;
         try {
             future.complete(generateAiAnswer(request, userId, cacheKey, isolatedWorkspace));
         } catch (Throwable throwable) {
@@ -275,10 +296,16 @@ public class NoteAiAnswerService {
             return List.of();
         }
         try {
-            List<VectorSearchResult> results = vectorSearchService.search(userId, question, limit, 0.35);
-            return results.stream()
-                .map(r -> new AiSearchReference(r.getNoteId(), r.getTitle(), TextUtils.summarize(r.getText(), 200)))
-                .toList();
+            List<VectorSearchResult> results = vectorSearchService.search(userId, question, limit * 4, 0.35);
+            Map<Long, AiSearchReference> unique = new LinkedHashMap<>();
+            for (VectorSearchResult result : results) {
+                var note = noteMapper.selectById(result.getNoteId());
+                if (note == null || !userId.equals(note.getUserId()) || note.getDeletedAt() != null) continue;
+                unique.putIfAbsent(result.getNoteId(), new AiSearchReference(result.getNoteId(),
+                    note.getTitle(), TextUtils.summarize(result.getText(), 200)));
+                if (unique.size() >= limit) break;
+            }
+            return new ArrayList<>(unique.values());
         } catch (Exception ex) {
             log.warn("Vector recall failed, bypassing", ex);
             return List.of();
@@ -299,8 +326,10 @@ public class NoteAiAnswerService {
             if (ranked == null) {
                 continue;
             }
+            Set<Long> seen = new java.util.HashSet<>();
             for (int rank = 0; rank < ranked.size(); rank++) {
                 AiSearchReference ref = ranked.get(rank);
+                if (!seen.add(ref.noteId())) continue;
                 rrfScores.merge(ref.noteId(), 1.0 / (k + rank + 1), Double::sum);
                 refMap.putIfAbsent(ref.noteId(), ref);
             }

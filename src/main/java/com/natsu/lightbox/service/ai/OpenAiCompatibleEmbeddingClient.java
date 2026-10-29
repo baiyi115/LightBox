@@ -32,6 +32,13 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     }
 
     @Override
+    public String indexSignature() {
+        EffectiveAiConfig config = resolveConfig();
+        String identity = config.getEffectiveEmbeddingBaseUrl() + "|" + config.getEmbeddingModel();
+        return org.springframework.util.DigestUtils.md5DigestAsHex(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Override
     public boolean isAvailable() {
         EffectiveAiConfig config = resolveConfig();
         if (config == null || !config.isVectorSearchEnabled()) {
