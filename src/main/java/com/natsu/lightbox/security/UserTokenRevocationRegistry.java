@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
  * Tracks the moment a user's credentials changed (password change / deactivation),
  * so access tokens issued before that moment can be rejected even though their
  * individual jtis were never blacklisted. Keys expire after the access-token TTL,
- * after which no pre-change token can still be alive anyway. Fail-open on Redis
- * errors, mirroring {@link TokenBlacklist}.
+ * after which no pre-change token can still be alive anyway. MySQL is the
+ * production authority; cache loss cannot reset the revocation boundary.
  */
 @Slf4j
 @Component
@@ -23,6 +23,13 @@ public class UserTokenRevocationRegistry {
     private final StringRedisTemplate stringRedisTemplate;
     private final JwtProperties jwtProperties;
 
+    private com.natsu.lightbox.mapper.AuthRevocationMapper revocations;
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserTokenRevocationRegistry(StringRedisTemplate redis, JwtProperties properties,
+            com.natsu.lightbox.mapper.AuthRevocationMapper revocations) {
+        this(redis, properties); this.revocations = revocations;
+    }
+
     public UserTokenRevocationRegistry(StringRedisTemplate stringRedisTemplate, JwtProperties jwtProperties) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.jwtProperties = jwtProperties;
@@ -32,10 +39,13 @@ public class UserTokenRevocationRegistry {
         if (userId == null) {
             return;
         }
+        long boundary = System.currentTimeMillis();
+        if (revocations != null) revocations.save(key(userId), boundary,
+            java.time.LocalDateTime.now().plus(jwtProperties.getAccessTokenTtl()).plusMinutes(5));
         try {
             stringRedisTemplate.opsForValue().set(
                 key(userId),
-                String.valueOf(System.currentTimeMillis()),
+                String.valueOf(boundary),
                 jwtProperties.getAccessTokenTtl().plus(Duration.ofMinutes(5)));
         } catch (Exception ex) {
             log.warn("Failed to record token revocation boundary for userId={}", userId, ex);
@@ -45,6 +55,10 @@ public class UserTokenRevocationRegistry {
     public boolean isRevoked(Long userId, Instant issuedAt) {
         if (userId == null || issuedAt == null) {
             return false;
+        }
+        if (revocations != null) {
+            Long boundary = revocations.find(key(userId), java.time.LocalDateTime.now());
+            return boundary != null && issuedAt.toEpochMilli() < boundary - CLOCK_SKEW_MILLIS;
         }
         try {
             String boundary = stringRedisTemplate.opsForValue().get(key(userId));

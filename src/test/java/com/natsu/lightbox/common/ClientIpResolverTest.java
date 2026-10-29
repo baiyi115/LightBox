@@ -10,6 +10,17 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class ClientIpResolverTest {
 
     @Test
+    void productionMustKeepSocketAddressBeforeTrustedProxyResolution() {
+        var yaml=new org.springframework.beans.factory.config.YamlPropertiesFactoryBean();
+        yaml.setResources(new org.springframework.core.io.ClassPathResource("application-prod.yaml"));
+        var properties=yaml.getObject();
+        assertThat(properties.getProperty("server.forward-headers-strategy")).isEqualTo("none");
+        var request=new MockHttpServletRequest();request.setRemoteAddr("203.0.113.7");
+        request.addHeader("Forwarded","for=198.51.100.88");request.addHeader("X-Forwarded-For","198.51.100.88");
+        assertThat(new ClientIpResolver(new ClientIpProperties()).resolve(request)).isEqualTo("203.0.113.7");
+    }
+
+    @Test
     void shouldReturnRemoteAddrWhenNotFromTrustedProxy() {
         ClientIpResolver resolver = new ClientIpResolver(new ClientIpProperties());
         MockHttpServletRequest request = new MockHttpServletRequest();
