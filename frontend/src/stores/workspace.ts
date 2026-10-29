@@ -266,7 +266,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  async function enableActiveShare() {
+  async function enableActiveShare(expiresAt?: string | null) {
     if (activeNoteId.value == null) {
       return null
     }
@@ -275,7 +275,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const requestSeq = ++shareRequestSeq
     shareLoading.value = true
     try {
-      const share = await enableNoteShareApi(noteId)
+      const share = await enableNoteShareApi(noteId, { expiresAt })
       if (requestSeq === shareRequestSeq && activeNoteId.value === noteId) {
         activeShare.value = share
       }

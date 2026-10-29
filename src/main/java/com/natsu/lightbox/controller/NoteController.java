@@ -38,12 +38,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/notes")
 public class NoteController {
 
+    private final com.natsu.lightbox.service.async.NoteAiCommandService aiCommands;
     private final NoteService noteService;
     private final NoteRevisionService noteRevisionService;
     private final AsyncTaskQueryService asyncTaskQueryService;
 
     public NoteController(NoteService noteService, NoteRevisionService noteRevisionService,
-                          AsyncTaskQueryService asyncTaskQueryService) {
+                          AsyncTaskQueryService asyncTaskQueryService, com.natsu.lightbox.service.async.NoteAiCommandService aiCommands) {
+        this.aiCommands = aiCommands;
         this.noteService = noteService;
         this.noteRevisionService = noteRevisionService;
         this.asyncTaskQueryService = asyncTaskQueryService;
@@ -95,6 +97,22 @@ public class NoteController {
     @GetMapping("/{id}/tasks")
     public ApiResponse<List<AsyncTaskResponse>> getNoteTasks(@PathVariable Long id) {
         return ApiResponse.success(asyncTaskQueryService.listTasksByNoteId(id));
+    }
+
+    @PostMapping("/{id}/tasks/{taskId}/retry")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
+    @com.natsu.lightbox.common.aop.RateLimit(permits=5, windowSeconds=60, key="task-retry")
+    public ApiResponse<Void> retryTask(@PathVariable Long id, @PathVariable Long taskId) {
+        aiCommands.retry(id, taskId);
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/{id}/ai/regenerate")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
+    @com.natsu.lightbox.common.aop.RateLimit(permits=3, windowSeconds=60, key="ai-regenerate")
+    public ApiResponse<Void> regenerateAi(@PathVariable Long id) {
+        aiCommands.regenerate(id);
+        return ApiResponse.success();
     }
 
     @GetMapping

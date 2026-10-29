@@ -38,6 +38,8 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     @MockitoBean
     private NoteService noteService;
     @MockitoBean
+    private com.natsu.lightbox.service.async.NoteAiCommandService aiCommands;
+    @MockitoBean
     private NoteRevisionService noteRevisionService;
     @MockitoBean
     private com.natsu.lightbox.service.async.AsyncTaskQueryService asyncTaskQueryService;

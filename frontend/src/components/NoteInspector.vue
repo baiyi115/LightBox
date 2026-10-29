@@ -15,6 +15,7 @@ import {
   StarFilled,
 } from '@element-plus/icons-vue'
 import { updateNote } from '@/api/note'
+import NoteAiStatus from './NoteAiStatus.vue'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -72,6 +73,11 @@ const displayShareUrl = computed(() => {
 const compactShareUrl = computed(() => {
   return compactPublicShareUrl(displayShareUrl.value)
 })
+
+const shareExpiresAt = ref('')
+watch(() => [activeNote.value?.id, activeShare.value?.expiresAt] as const, () => {
+  shareExpiresAt.value = activeShare.value?.expiresAt?.slice(0, 16) || ''
+}, { immediate: true })
 
 const selectedTagIds = computed(() => new Set(activeNote.value?.tags?.map((tag) => tag.id) ?? []))
 
@@ -137,6 +143,7 @@ async function selectFolder(folderId: number | null) {
       parentId: note.parentId ?? null,
       sortOrder: note.sortOrder ?? 0,
       pinned: note.pinned ?? false,
+      expectedVersion: note.version,
       tagIds: note.tags.map((tag) => tag.id),
     })
     folderPickerOpen.value = false
@@ -203,7 +210,7 @@ async function saveTagSelection(tagIds: number[]) {
 function enableShare() {
   runAsyncAction(async () => {
     if (!activeNote.value) return
-    await workspace.enableActiveShare()
+    await workspace.enableActiveShare(shareExpiresAt.value || null)
     ElMessage.success('分享链接已开启')
   }, '开启分享失败')
 }
@@ -353,6 +360,8 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
           </div>
         </section>
 
+        <NoteAiStatus :note-id="activeNote.id" :version="activeNote.version" :flush-pending-save="props.flushPendingSave" />
+
         <section
           ref="shareSectionEl"
           class="property-section property-section--share"
@@ -362,6 +371,10 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
             <el-icon><Share /></el-icon>
             公开分享
           </h3>
+          <label class="property-row">分享有效期（留空为长期）
+            <input v-model="shareExpiresAt" :disabled="!!displayShareUrl" type="datetime-local" aria-label="分享到期时间" />
+          </label>
+          <small v-if="displayShareUrl">{{ activeShare?.expiresAt ? `到期：${formatTime(activeShare.expiresAt)}` : '长期有效' }}；修改有效期请先关闭再开启。</small>
           <div v-loading="shareLoading" class="share-box">
             <div class="share-setting-row">
               <div>

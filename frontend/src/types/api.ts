@@ -236,6 +236,9 @@ export interface NoteDetail {
   title: string
   contentMd: string
   contentPlain: string
+  summary?: string | null
+  summaryStale?: boolean
+  summaryGeneratedAt?: string | null
   folderId: number | null
   parentId: number | null
   sortOrder: number

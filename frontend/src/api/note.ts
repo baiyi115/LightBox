@@ -65,3 +65,8 @@ export function getNoteHistory(id: number, historyId: number) {
 export function restoreNoteHistory(id: number, historyId: number) {
   return request<void>({ url: `/notes/${id}/histories/${historyId}/restore`, method: 'post' })
 }
+
+export interface NoteTask { id: number; taskType: string; status: string; attempts: number; maxAttempts: number; lastError?: string | null }
+export const getNoteTasks = (id: number) => request<NoteTask[]>({ url: `/notes/${id}/tasks`, method: 'get' })
+export const retryNoteTask = (id: number, taskId: number) => request<void>({ url: `/notes/${id}/tasks/${taskId}/retry`, method: 'post' })
+export const regenerateNoteAi = (id: number) => request<void>({ url: `/notes/${id}/ai/regenerate`, method: 'post' })
