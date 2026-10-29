@@ -24,11 +24,13 @@ public class DemoReleaseService {
     private final DemoReleaseMapper demoReleaseMapper;
     private final DemoSnapshotAssembler snapshotAssembler;
     private final DemoSnapshotCodec snapshotCodec;
+    private final DemoResources resources;
 
     public DemoReleaseService(DemoConfigMapper demoConfigMapper,
                               DemoReleaseMapper demoReleaseMapper,
                               DemoSnapshotAssembler snapshotAssembler,
-                              DemoSnapshotCodec snapshotCodec) {
+                              DemoSnapshotCodec snapshotCodec, DemoResources resources) {
+        this.resources = resources;
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
         this.snapshotAssembler = snapshotAssembler;
@@ -46,6 +48,7 @@ public class DemoReleaseService {
             .orderByDesc(DemoReleaseEntity::getVersion)
             .last("LIMIT 1"));
         DemoWorkspaceSnapshot snapshot = snapshotAssembler.capture(config.getTemplateUserId());
+        snapshot = resources.prepare(snapshot, config.getTemplateUserId(), true);
         String snapshotJson = snapshotCodec.write(snapshot);
         LocalDateTime now = LocalDateTime.now();
 

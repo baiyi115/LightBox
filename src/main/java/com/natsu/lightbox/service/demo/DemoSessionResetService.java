@@ -8,7 +8,6 @@ import com.natsu.lightbox.mapper.DemoReleaseMapper;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
 import com.natsu.lightbox.vo.DemoResetResponse;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +24,7 @@ public class DemoSessionResetService {
     private final DemoSnapshotAssembler snapshotAssembler;
     private final DemoSnapshotCodec snapshotCodec;
     private final DemoWorkspaceDataCleaner dataCleaner;
-    private final DemoWorkspaceResourceCleaner resourceCleaner;
+    private final DemoResources resources;
     private final DemoWorkspaceCloner workspaceCloner;
 
     public DemoSessionResetService(DemoAccessPolicy accessPolicy,
@@ -35,7 +34,7 @@ public class DemoSessionResetService {
                                    DemoSnapshotAssembler snapshotAssembler,
                                    DemoSnapshotCodec snapshotCodec,
                                    DemoWorkspaceDataCleaner dataCleaner,
-                                   DemoWorkspaceResourceCleaner resourceCleaner,
+                                   DemoResources resources,
                                    DemoWorkspaceCloner workspaceCloner) {
         this.accessPolicy = accessPolicy;
         this.demoConfigMapper = demoConfigMapper;
@@ -44,20 +43,24 @@ public class DemoSessionResetService {
         this.snapshotAssembler = snapshotAssembler;
         this.snapshotCodec = snapshotCodec;
         this.dataCleaner = dataCleaner;
-        this.resourceCleaner = resourceCleaner;
+        this.resources = resources;
         this.workspaceCloner = workspaceCloner;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public DemoResetResponse reset() {
-        DemoSessionEntity session = accessPolicy.requireActiveSession();
+        DemoSessionEntity current = accessPolicy.requireActiveSession();
+        DemoSessionEntity session = demoSessionMapper.lockForCleanup(current.getId());
+        if (session == null || !"ACTIVE".equals(session.getStatus()) || session.getExpiresAt().isBefore(LocalDateTime.now()))
+            throw new com.natsu.lightbox.common.exception.BusinessException(com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
         DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
         if (config == null) {
             throw new IllegalStateException("Demo configuration is missing");
         }
         DemoWorkspaceSnapshot snapshot = resolveSnapshot(session, config);
-        List<Long> previousNoteIds = dataCleaner.clearWorkspace(session.getUserId());
-        resourceCleaner.cleanupWorkspace(session.getUserId(), previousNoteIds);
+        resources.queueCurrentImages(session.getUserId());
+        dataCleaner.clearWorkspace(session.getUserId());
+        // Resource deletion is durable and occurs only after commit; rollback keeps old files.
         DemoCloneResult cloneResult = workspaceCloner.clone(snapshot, session.getUserId());
         session.setLastSeenAt(LocalDateTime.now());
         demoSessionMapper.updateById(session);

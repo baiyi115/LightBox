@@ -32,6 +32,7 @@ class DemoWorkspaceDataCleanerTest {
     @Mock private OperationLogMapper operationLogMapper;
     @Mock private DemoSessionMapper demoSessionMapper;
     @Mock private UserMapper userMapper;
+    @Mock private DemoResources resources;
 
     private DemoWorkspaceDataCleaner cleaner;
 
@@ -39,7 +40,7 @@ class DemoWorkspaceDataCleanerTest {
     void setUp() {
         cleaner = new DemoWorkspaceDataCleaner(
             noteMapper, folderMapper, tagMapper, conversationMapper,
-            operationLogMapper, demoSessionMapper, userMapper);
+            operationLogMapper, demoSessionMapper, userMapper, resources);
     }
 
     @Test
@@ -47,15 +48,16 @@ class DemoWorkspaceDataCleanerTest {
         DemoSessionEntity session = new DemoSessionEntity();
         session.setId("session-1");
         session.setUserId(10L);
-        when(demoSessionMapper.selectById("session-1")).thenReturn(session);
+        when(demoSessionMapper.lockForCleanup("session-1")).thenReturn(session);
         when(noteMapper.selectIdsByUserId(10L)).thenReturn(List.of(100L, 101L));
 
         DemoCleanupTarget target = cleaner.deleteSession("session-1");
 
+        verify(resources).queueCurrentImages(10L);
         assertThat(target.userId()).isEqualTo(10L);
         assertThat(target.noteIds()).containsExactly(100L, 101L);
         InOrder order = inOrder(conversationMapper, noteMapper, folderMapper, tagMapper,
-            operationLogMapper, demoSessionMapper, userMapper);
+            operationLogMapper, demoSessionMapper, userMapper, resources);
         order.verify(conversationMapper).delete(any());
         order.verify(noteMapper).delete(any());
         order.verify(folderMapper).delete(any());
@@ -67,7 +69,7 @@ class DemoWorkspaceDataCleanerTest {
 
     @Test
     void deleteSessionShouldBeIdempotentWhenSessionIsMissing() {
-        when(demoSessionMapper.selectById("missing")).thenReturn(null);
+        when(demoSessionMapper.lockForCleanup("missing")).thenReturn(null);
 
         assertThat(cleaner.deleteSession("missing")).isNull();
 

@@ -30,6 +30,7 @@ class DemoSessionResetServiceTest {
     @Mock private DemoWorkspaceDataCleaner dataCleaner;
     @Mock private DemoWorkspaceResourceCleaner resourceCleaner;
     @Mock private DemoWorkspaceCloner workspaceCloner;
+    @Mock private DemoResources resources;
 
     private DemoSessionResetService resetService;
 
@@ -37,7 +38,7 @@ class DemoSessionResetServiceTest {
     void setUp() {
         resetService = new DemoSessionResetService(
             accessPolicy, demoConfigMapper, demoReleaseMapper, demoSessionMapper,
-            snapshotAssembler, snapshotCodec, dataCleaner, resourceCleaner, workspaceCloner);
+            snapshotAssembler, snapshotCodec, dataCleaner, resources, workspaceCloner);
     }
 
     @Test
@@ -46,6 +47,9 @@ class DemoSessionResetServiceTest {
         session.setId("session-1");
         session.setUserId(10L);
         session.setReleaseId(5L);
+        session.setStatus("ACTIVE");
+        session.setExpiresAt(java.time.LocalDateTime.now().plusHours(1));
+        when(demoSessionMapper.lockForCleanup("session-1")).thenReturn(session);
         DemoConfigEntity config = new DemoConfigEntity();
         config.setId(1L);
         config.setDefaultNoteKey("welcome");
@@ -66,7 +70,8 @@ class DemoSessionResetServiceTest {
         var response = resetService.reset();
 
         verify(snapshotCodec).verify("snapshot", "checksum");
-        verify(resourceCleaner).cleanupWorkspace(10L, List.of(100L));
+        verify(resources).queueCurrentImages(10L);
+        org.mockito.Mockito.verifyNoInteractions(resourceCleaner);
         verify(demoSessionMapper).updateById(session);
         assertThat(response.defaultNoteId()).isEqualTo(200L);
     }
@@ -77,6 +82,9 @@ class DemoSessionResetServiceTest {
         session.setId("session-1");
         session.setUserId(10L);
         session.setReleaseId(5L);
+        session.setStatus("ACTIVE");
+        session.setExpiresAt(java.time.LocalDateTime.now().plusHours(1));
+        when(demoSessionMapper.lockForCleanup("session-1")).thenReturn(session);
         DemoConfigEntity config = new DemoConfigEntity();
         config.setId(1L);
         config.setDefaultNoteKey(null);
@@ -97,7 +105,8 @@ class DemoSessionResetServiceTest {
         var response = resetService.reset();
 
         verify(snapshotCodec).verify("snapshot", "checksum");
-        verify(resourceCleaner).cleanupWorkspace(10L, List.of(100L));
+        verify(resources).queueCurrentImages(10L);
+        org.mockito.Mockito.verifyNoInteractions(resourceCleaner);
         verify(demoSessionMapper).updateById(session);
         assertThat(response.defaultNoteId()).isNull();
     }

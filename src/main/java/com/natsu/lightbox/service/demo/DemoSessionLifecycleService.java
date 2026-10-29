@@ -51,7 +51,8 @@ public class DemoSessionLifecycleService {
     public DemoSessionStatusResponse heartbeat() {
         DemoSessionEntity session = accessPolicy.requireActiveSession();
         session.setLastSeenAt(LocalDateTime.now());
-        demoSessionMapper.updateById(session);
+        if (demoSessionMapper.touchActive(session.getId(), session.getLastSeenAt()) != 1)
+            throw new com.natsu.lightbox.common.exception.BusinessException(com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
         return toResponse(session);
     }
 
@@ -97,8 +98,8 @@ public class DemoSessionLifecycleService {
         long startNanos = System.nanoTime();
         List<DemoSessionEntity> expired = demoSessionMapper.selectList(
             new LambdaQueryWrapper<DemoSessionEntity>()
-                .eq(DemoSessionEntity::getStatus, "ACTIVE")
-                .le(DemoSessionEntity::getExpiresAt, LocalDateTime.now())
+                .and(w -> w.eq(DemoSessionEntity::getStatus, "ACTIVE").le(DemoSessionEntity::getExpiresAt, LocalDateTime.now())
+                    .or(x -> x.eq(DemoSessionEntity::getStatus, "CLEANING").le(DemoSessionEntity::getCleaningUntil, LocalDateTime.now())))
                 .orderByAsc(DemoSessionEntity::getExpiresAt)
                 .last("LIMIT " + CLEANUP_BATCH_SIZE));
         try {
@@ -122,7 +123,7 @@ public class DemoSessionLifecycleService {
             DemoCleanupTarget target = dataCleaner.deleteSession(sessionId);
             resourceCleaner.cleanup(target);
         } catch (RuntimeException ex) {
-            demoSessionMapper.releaseCleanupClaim(sessionId);
+            // Leave the expiring claim for the next recovery sweep.
             throw ex;
         }
     }

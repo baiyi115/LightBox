@@ -38,6 +38,6 @@ public class DemoWorkspaceResourceCleaner {
                 .toArray(String[]::new);
             cacheService.evict(keywordKeys);
         }
-        imageService.deleteUserImages(userId);
+        // Images are reclaimed by RESOURCE_CLEANUP tasks, never a whole live prefix.
     }
 }

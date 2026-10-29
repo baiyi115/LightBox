@@ -92,7 +92,20 @@ public class ImageService {
         this.storageProperties = storageProperties != null ? storageProperties : new StorageProperties(minioClient != null ? "minio" : "local");
     }
 
-    public ImageUploadResponse uploadNoteImage(MultipartFile file) {
+    public ImageUploadResponse uploadNoteImage(MultipartFile file) { return uploadNoteImage(file, null); }
+
+    public String plannedArchiveKey(MultipartFile file, String generation) {
+        String type = normalizeContentType(file);
+        validateFile(file, type);
+        try {
+            String hash = calculateSha256(file.getBytes());
+            return imagePrefix() + "/" + SecurityUtils.getCurrentUserId() + "/imports/" + generation + "/"
+                + hash + resolveExtension(sanitizeFilename(file.getOriginalFilename()), type);
+        } catch (IOException ex) { throw new IllegalStateException("Cannot read image", ex); }
+    }
+
+    public ImageUploadResponse uploadNoteImage(MultipartFile file, String generation) {
+        if (generation != null && !generation.matches("[a-f0-9-]{36}")) throw new IllegalArgumentException("Invalid upload generation");
         String contentType = normalizeContentType(file);
         validateFile(file, contentType);
         Long userId = SecurityUtils.getCurrentUserId();
@@ -116,8 +129,9 @@ public class ImageService {
         String shard2 = sha256Hex.substring(2, 4);
 
         // User isolation: {imagePrefix}/{userId}/{shard1}/{shard2}/{sha256Hex}{extension}
-        String objectKey = imagePrefix() + "/" + userId + "/"
-            + shard1 + "/" + shard2 + "/" + sha256Hex + extension;
+        String objectKey = generation == null
+            ? imagePrefix() + "/" + userId + "/" + shard1 + "/" + shard2 + "/" + sha256Hex + extension
+            : plannedArchiveKey(file, generation);
 
         if (isLocalMode()) {
             Path targetPath = resolveLocalPath(objectKey);
@@ -207,7 +221,11 @@ public class ImageService {
         deleteByPrefix(imagePrefix() + "/" + userId + "/");
     }
 
-    public List<String> listByPrefix(String prefix) {
+    public List<String> listByPrefix(String prefix) { return listByPrefix(prefix, false); }
+
+    public List<String> listByPrefixStrict(String prefix) { return listByPrefix(prefix, true); }
+
+    private List<String> listByPrefix(String prefix, boolean strict) {
         if (!StringUtils.hasText(prefix)) {
             return List.of();
         }
@@ -227,6 +245,7 @@ public class ImageService {
                     keys.add(relative.toString().replace('\\', '/'));
                 });
             } catch (IOException ex) {
+                if (strict) throw new IllegalStateException("Cannot enumerate resource manifest", ex);
                 log.warn("Failed to list local files by prefix={}", prefix, ex);
             }
             Collections.sort(keys);
@@ -246,6 +265,7 @@ public class ImageService {
                     }
                 }
             } catch (Exception ex) {
+                if (strict) throw new IllegalStateException("Cannot enumerate resource manifest", ex);
                 log.warn("Failed to list objects by prefix={}", prefix, ex);
             }
             return keys;
@@ -356,6 +376,47 @@ public class ImageService {
         }
 
         return Map.copyOf(copied);
+    }
+
+    /** Internal manifest operations: failures must reach the durable cleanup worker. */
+    public void copyObjectStrict(String sourceKey, String targetKey) {
+        String source = normalizePublicObjectKey(sourceKey);
+        String target = normalizePublicObjectKey(targetKey);
+        try {
+            if (isLocalMode()) {
+                Path destination = resolveLocalPath(target);
+                Files.createDirectories(destination.getParent());
+                Files.copy(resolveLocalPath(source), destination, StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                StoredImage sourceImage = openPublicImage(source);
+                try (InputStream input = sourceImage.inputStream()) {
+                    minioClient.putObject(PutObjectArgs.builder().bucket(minioProperties.bucket()).object(target)
+                        .stream(input, sourceImage.contentLength(), -1).contentType(sourceImage.contentType()).build());
+                }
+            }
+        } catch (Exception ex) { throw new IllegalStateException("Image copy failed", ex); }
+    }
+
+    public void deleteObjectStrict(String objectKey) {
+        String key = normalizePublicObjectKey(objectKey);
+        try {
+            if (isLocalMode()) Files.deleteIfExists(resolveLocalPath(key));
+            else minioClient.removeObject(io.minio.RemoveObjectArgs.builder().bucket(minioProperties.bucket()).object(key).build());
+        } catch (Exception ex) { throw new IllegalStateException("Image deletion failed", ex); }
+    }
+
+    public java.util.List<String> ownedDeletableKeys(Long ownerId, Collection<String> keys) {
+        if (ownerId == null || keys == null) return java.util.List.of();
+        String prefix = imagePrefix() + "/" + ownerId + "/";
+        return keys.stream().filter(key -> key != null && key.startsWith(prefix) && !key.contains("/releases/")
+            && !key.contains("..") && !key.contains("\\")).distinct().toList();
+    }
+
+    public void deleteOwnedObjects(Long ownerId, Collection<String> objectKeys) {
+        if (ownerId == null || objectKeys == null) return;
+        String prefix = imagePrefix() + "/" + ownerId + "/";
+        deleteObjects(objectKeys.stream().filter(key -> key != null && key.startsWith(prefix) && !key.contains("/releases/")
+            && !key.contains("..") && !key.contains("\\")).toList());
     }
 
     public void deleteObjects(Collection<String> objectKeys) {

@@ -343,21 +343,14 @@ class NoteServiceTest {
     }
 
     @Test
-    void getNoteDetailShouldReturnCachedUserScopedResponse() {
-        NoteDetailResponse cached = NoteDetailResponse.builder()
-            .id(100L)
-            .title("Cached note")
-            .contentMd("cached")
-            .contentPlain("cached")
-            .tags(List.of())
-            .build();
-        when(cacheService.getOrLoad(eq(NoteCacheService.noteDetailKey(1L, 100L)), any(), any()))
-            .thenReturn(cached);
-
+    void getNoteDetailShouldExposeCurrentSummaryWithoutStaleDetailCache() {
+        NoteEntity current = buildExistingNote();
+        current.setSummary("Fresh summary");
+        when(noteMapper.selectOne(any())).thenReturn(current);
         NoteDetailResponse response = noteService.getNoteDetail(100L);
-
-        assertThat(response.getTitle()).isEqualTo("Cached note");
-        verify(noteMapper, never()).selectOne(any());
+        assertThat(response.getSummary()).isEqualTo("Fresh summary");
+        assertThat(response.getSummaryStale()).isTrue();
+        verify(cacheService, never()).getOrLoad(any(), any(), any());
     }
 
     @Test
@@ -434,7 +427,7 @@ class NoteServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<java.util.Collection<String>> cleanupCaptor =
             ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(imageService).deleteObjects(cleanupCaptor.capture());
+        verify(imageService).deleteOwnedObjects(eq(1L), cleanupCaptor.capture());
         assertThat(cleanupCaptor.getValue()).containsExactly("note-images/1/b.png");
         verify(noteMapper).deleteById(100L);
     }

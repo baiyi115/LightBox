@@ -28,6 +28,7 @@ public class DemoWorkspaceDataCleaner {
     private final OperationLogMapper operationLogMapper;
     private final DemoSessionMapper demoSessionMapper;
     private final UserMapper userMapper;
+    private final DemoResources resources;
 
     public DemoWorkspaceDataCleaner(NoteMapper noteMapper,
                                     FolderMapper folderMapper,
@@ -35,7 +36,8 @@ public class DemoWorkspaceDataCleaner {
                                     AgentConversationMapper conversationMapper,
                                     OperationLogMapper operationLogMapper,
                                     DemoSessionMapper demoSessionMapper,
-                                    UserMapper userMapper) {
+                                    UserMapper userMapper, DemoResources resources) {
+        this.resources = resources;
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.tagMapper = tagMapper;
@@ -47,11 +49,12 @@ public class DemoWorkspaceDataCleaner {
 
     @Transactional(rollbackFor = Exception.class)
     public DemoCleanupTarget deleteSession(String sessionId) {
-        DemoSessionEntity session = demoSessionMapper.selectById(sessionId);
+        DemoSessionEntity session = demoSessionMapper.lockForCleanup(sessionId);
         if (session == null) {
             return null;
         }
         Long userId = session.getUserId();
+        resources.queueCurrentImages(userId);
         List<Long> noteIds = clearWorkspace(userId);
         operationLogMapper.delete(new LambdaQueryWrapper<OperationLogEntity>()
             .and(wrapper -> wrapper
@@ -70,6 +73,8 @@ public class DemoWorkspaceDataCleaner {
             .eq(AgentConversationEntity::getUserId, userId));
         noteMapper.delete(new LambdaQueryWrapper<NoteEntity>()
             .eq(NoteEntity::getUserId, userId));
+        folderMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<FolderEntity>()
+            .eq("user_id", userId).set("parent_id", null));
         folderMapper.delete(new LambdaQueryWrapper<FolderEntity>()
             .eq(FolderEntity::getUserId, userId));
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()

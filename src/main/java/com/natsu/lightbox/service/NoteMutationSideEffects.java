@@ -80,12 +80,19 @@ public class NoteMutationSideEffects {
      * Deletes the given MinIO objects after the purge transaction commits, so a
      * rollback never removes images a still-committed note still references.
      */
-    public void scheduleOrphanImageCleanup(java.util.Collection<String> objectKeys, ImageService imageService) {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.natsu.lightbox.service.storage.ResourceManifestStore resourceManifests;
+
+    public void scheduleOrphanImageCleanup(Long ownerId, java.util.Collection<String> objectKeys, ImageService imageService) {
         if (objectKeys == null || objectKeys.isEmpty()) {
             return;
         }
+        if (resourceManifests != null) {
+            resourceManifests.queue(ownerId, imageService.ownedDeletableKeys(ownerId, objectKeys));
+            return;
+        }
         afterCommitExecutor.execute("purge-orphan-images",
-            () -> imageService.deleteObjects(objectKeys));
+            () -> imageService.deleteOwnedObjects(ownerId, objectKeys));
     }
 
     public void afterTagChange(Long noteId, Long userId) {

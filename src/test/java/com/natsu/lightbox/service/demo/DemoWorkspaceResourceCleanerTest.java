@@ -29,6 +29,6 @@ class DemoWorkspaceResourceCleanerTest {
         verify(cacheService).evictByPrefix("lightbox:ai-search:answer:7:");
         verify(cacheService).evictByPrefix("agent:action:7:");
         verify(cacheService).evict("lightbox:note:keywords:10", "lightbox:note:keywords:11");
-        verify(imageService).deleteUserImages(7L);
+        verify(imageService, org.mockito.Mockito.never()).deleteUserImages(7L);
     }
 }

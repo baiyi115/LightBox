@@ -48,6 +48,18 @@ class LocalStorageImageServiceTest {
             new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
+    @Test
+    void deletingReferencedImagesCannotRemoveAnotherUsersOrReleaseFiles() throws Exception {
+        Path root = tempDir.resolve("uploads");
+        String own = "note-images/42/aa/test.png", foreign = "note-images/99/aa/test.png";
+        String release = "note-images/42/releases/v1/test.png";
+        for (String key : List.of(own, foreign, release)) {
+            Files.createDirectories(root.resolve(key).getParent()); Files.write(root.resolve(key), new byte[] {1});
+        }
+        imageService.deleteOwnedObjects(42L, List.of(own, foreign, release, "note-images/42/../99/aa/test.png"));
+        assertThat(root.resolve(own)).doesNotExist(); assertThat(root.resolve(foreign)).exists(); assertThat(root.resolve(release)).exists();
+    }
+
     @AfterEach
     void tearDown() throws Exception {
         SecurityContextHolder.clearContext();

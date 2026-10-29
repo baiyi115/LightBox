@@ -27,6 +27,7 @@ class DemoReleaseServiceTest {
     @Mock private DemoConfigMapper demoConfigMapper;
     @Mock private DemoReleaseMapper demoReleaseMapper;
     @Mock private DemoSnapshotAssembler snapshotAssembler;
+    @Mock private DemoResources resources;
 
     private DemoReleaseService demoReleaseService;
 
@@ -34,7 +35,7 @@ class DemoReleaseServiceTest {
     void setUp() {
         demoReleaseService = new DemoReleaseService(
             demoConfigMapper, demoReleaseMapper, snapshotAssembler,
-            new DemoSnapshotCodec(new ObjectMapper().findAndRegisterModules()));
+            new DemoSnapshotCodec(new ObjectMapper().findAndRegisterModules()), resources);
     }
 
     @Test
@@ -43,6 +44,7 @@ class DemoReleaseServiceTest {
         DemoReleaseEntity current = release(3L, 1, "PUBLISHED");
         DemoReleaseEntity latest = release(3L, 1, "PUBLISHED");
         DemoWorkspaceSnapshot snapshot = emptySnapshot();
+        when(resources.prepare(snapshot,10L,true)).thenReturn(snapshot);
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(demoReleaseMapper.selectById(3L)).thenReturn(current);
         when(demoReleaseMapper.selectOne(any())).thenReturn(latest);

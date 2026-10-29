@@ -21,6 +21,7 @@ public class DemoSessionEntity {
 
     private String type;
     private String status;
+    private java.time.LocalDateTime cleaningUntil;
 
     @TableField("capabilities_json")
     private String capabilitiesJson;

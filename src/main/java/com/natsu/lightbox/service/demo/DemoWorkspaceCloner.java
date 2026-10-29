@@ -16,20 +16,14 @@ import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.mapper.TagMapper;
-import com.natsu.lightbox.service.ImageService;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DemoWorkspaceCloner {
-
-    private static final Pattern IMAGE_USER =
-        Pattern.compile("(?:/api/public/files/)?note-images/(\\d+)/");
 
     private final FolderMapper folderMapper;
     private final NoteMapper noteMapper;
@@ -40,7 +34,7 @@ public class DemoWorkspaceCloner {
     private final AgentConversationMapper conversationMapper;
     private final AgentMessageMapper messageMapper;
     private final DemoReferenceRewriter referenceRewriter;
-    private final ImageService imageService;
+    private final DemoResources resources;
 
     public DemoWorkspaceCloner(FolderMapper folderMapper,
                                NoteMapper noteMapper,
@@ -51,7 +45,7 @@ public class DemoWorkspaceCloner {
                                AgentConversationMapper conversationMapper,
                                AgentMessageMapper messageMapper,
                                DemoReferenceRewriter referenceRewriter,
-                               ImageService imageService) {
+                               DemoResources resources) {
         this.folderMapper = folderMapper;
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
@@ -61,11 +55,11 @@ public class DemoWorkspaceCloner {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.referenceRewriter = referenceRewriter;
-        this.imageService = imageService;
+        this.resources = resources;
     }
 
     public DemoCloneResult clone(DemoWorkspaceSnapshot snapshot, Long userId) {
-        copyReferencedImages(snapshot, userId);
+        snapshot = resources.prepare(snapshot, userId, false);
         Map<String, Long> folderIds = insertFolders(snapshot, userId);
         Map<String, Long> tagIds = insertTags(snapshot, userId);
         Map<String, Long> noteIds = insertNotes(snapshot, userId, folderIds);
@@ -78,35 +72,6 @@ public class DemoWorkspaceCloner {
         insertMessages(snapshot, conversationIds, noteIds, folderIds, userId);
         return new DemoCloneResult(
             Map.copyOf(folderIds), Map.copyOf(tagIds), Map.copyOf(noteIds), Map.copyOf(conversationIds));
-    }
-
-    private void copyReferencedImages(DemoWorkspaceSnapshot snapshot, Long userId) {
-        java.util.Set<Long> sourceUserIds = new java.util.LinkedHashSet<>();
-        collectImageUsers(snapshot.notes().stream().map(DemoWorkspaceSnapshot.NoteItem::contentMd).toList(),
-            sourceUserIds);
-        collectImageUsers(snapshot.revisions().stream().map(DemoWorkspaceSnapshot.RevisionItem::contentMd).toList(),
-            sourceUserIds);
-        collectImageUsers(snapshot.messages().stream().map(DemoWorkspaceSnapshot.MessageItem::content).toList(),
-            sourceUserIds);
-        String targetPrefix = imageService.imagePrefix() + "/" + userId + "/";
-        for (Long sourceUserId : sourceUserIds) {
-            if (sourceUserId == null || sourceUserId.equals(userId)) {
-                continue;
-            }
-            imageService.copyByPrefix(imageService.imagePrefix() + "/" + sourceUserId + "/", targetPrefix);
-        }
-    }
-
-    private void collectImageUsers(java.util.List<String> contents, java.util.Set<Long> sourceUserIds) {
-        for (String content : contents) {
-            if (content == null || content.isBlank()) {
-                continue;
-            }
-            Matcher matcher = IMAGE_USER.matcher(content);
-            while (matcher.find()) {
-                sourceUserIds.add(Long.valueOf(matcher.group(1)));
-            }
-        }
     }
 
     private Map<String, Long> insertFolders(DemoWorkspaceSnapshot snapshot, Long userId) {

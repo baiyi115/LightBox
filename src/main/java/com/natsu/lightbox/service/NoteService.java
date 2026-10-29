@@ -228,13 +228,11 @@ public class NoteService {
         noteRevisionService.deleteByNoteId(noteId);
         noteMapper.deleteById(noteId);
         mutationSideEffects.afterDelete(noteId, userId);
-        mutationSideEffects.scheduleOrphanImageCleanup(orphanKeys, imageService);
+        mutationSideEffects.scheduleOrphanImageCleanup(userId, orphanKeys, imageService);
     }
 
     public NoteDetailResponse getNoteDetail(Long noteId) {
-        Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoad(NoteCacheService.noteDetailKey(userId, noteId), NOTE_DETAIL_TYPE,
-            () -> toDetailResponse(getActiveNoteByUser(noteId, userId)));
+        return getFreshNoteDetail(noteId);
     }
 
     public PageResponse<NoteSummaryResponse> listNotes(NoteQueryRequest request) {
@@ -359,6 +357,9 @@ public class NoteService {
             .title(noteEntity.getTitle())
             .contentMd(noteEntity.getContentMd())
             .contentPlain(noteEntity.getContentPlain())
+            .summary(noteEntity.getSummary()).summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
+            .summaryStale(!java.util.Objects.equals(noteEntity.getSummaryFingerprint(),
+                com.natsu.lightbox.service.ai.AiSummaryService.contentFingerprint(noteEntity.getTitle(), noteEntity.getContentPlain())))
             .folderId(noteEntity.getFolderId())
             .parentId(noteEntity.getParentId())
             .sortOrder(normalizeSortOrder(noteEntity.getSortOrder()))

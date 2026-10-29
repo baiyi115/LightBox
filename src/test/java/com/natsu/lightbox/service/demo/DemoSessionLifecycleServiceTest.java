@@ -37,9 +37,10 @@ class DemoSessionLifecycleServiceTest {
         DemoSessionEntity session = session("session-1");
         when(accessPolicy.requireActiveSession()).thenReturn(session);
 
+        when(demoSessionMapper.touchActive(org.mockito.ArgumentMatchers.eq(session.getId()),org.mockito.ArgumentMatchers.any())).thenReturn(1);
         var response = lifecycleService.heartbeat();
 
-        verify(demoSessionMapper).updateById(session);
+        verify(demoSessionMapper).touchActive(session.getId(),session.getLastSeenAt());
         assertThat(response.sessionId()).isEqualTo("session-1");
         assertThat(session.getLastSeenAt()).isNotNull();
     }
@@ -81,5 +82,14 @@ class DemoSessionLifecycleServiceTest {
         session.setStatus("ACTIVE");
         session.setExpiresAt(LocalDateTime.now().plusMinutes(10));
         return session;
+    }
+
+    @Test
+    void heartbeatLosingToCleanupMustNotResurrectSession() {
+        DemoSessionEntity session = new DemoSessionEntity();session.setId("closing");
+        when(accessPolicy.requireActiveSession()).thenReturn(session);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> lifecycleService.heartbeat())
+            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
+        org.mockito.Mockito.verify(demoSessionMapper,org.mockito.Mockito.never()).updateById(org.mockito.ArgumentMatchers.any(DemoSessionEntity.class));
     }
 }

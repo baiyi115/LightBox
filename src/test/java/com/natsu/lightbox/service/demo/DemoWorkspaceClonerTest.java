@@ -39,7 +39,7 @@ class DemoWorkspaceClonerTest {
     @Mock private NoteShareMapper noteShareMapper;
     @Mock private AgentConversationMapper conversationMapper;
     @Mock private AgentMessageMapper messageMapper;
-    @Mock private com.natsu.lightbox.service.ImageService imageService;
+    @Mock private DemoResources resources;
 
     private DemoWorkspaceCloner cloner;
     private final List<FolderEntity> folders = new ArrayList<>();
@@ -57,7 +57,8 @@ class DemoWorkspaceClonerTest {
         cloner = new DemoWorkspaceCloner(
             folderMapper, noteMapper, tagMapper, noteTagMapper, noteRevisionMapper,
             noteShareMapper, conversationMapper, messageMapper,
-            new DemoReferenceRewriter(objectMapper), imageService);
+            new DemoReferenceRewriter(objectMapper), resources);
+        when(resources.prepare(any(), any(), org.mockito.ArgumentMatchers.eq(false))).thenAnswer(call -> call.getArgument(0));
         assignIds(folderMapper, folders, new AtomicLong(100));
         assignIds(noteMapper, notes, new AtomicLong(200));
         assignIds(tagMapper, tags, new AtomicLong(300));
