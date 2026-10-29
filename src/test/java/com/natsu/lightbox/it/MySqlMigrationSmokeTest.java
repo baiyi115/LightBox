@@ -110,6 +110,7 @@ class MySqlMigrationSmokeTest {
     @Autowired private com.natsu.lightbox.mapper.AuthRevocationMapper revocations;
     @Autowired private com.natsu.lightbox.mapper.AsyncTaskMapper tasks;
     @Autowired private com.natsu.lightbox.mapper.AgentPendingActionMapper actions;
+    @Autowired private com.natsu.lightbox.mapper.AgentConversationMapper conversations;
     @Autowired private com.natsu.lightbox.mapper.ResourceManifestMapper manifestMapper;
     @Autowired private com.natsu.lightbox.service.storage.ResourceManifestStore manifests;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -157,7 +158,15 @@ class MySqlMigrationSmokeTest {
             new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(principal,null,principal.getAuthorities()));
     }
     private com.natsu.lightbox.service.agent.AgentPendingAction proposal(long user, String id) throws Exception {
-        var action=com.natsu.lightbox.service.agent.AgentPendingAction.builder().actionId(id).userId(user).type("create_note")
+        var conversation = new com.natsu.lightbox.entity.AgentConversationEntity();
+        conversation.setUserId(user);
+        conversation.setTitle("Approval smoke test");
+        conversation.setStatus("active");
+        conversation.setCreatedAt(LocalDateTime.now());
+        conversation.setUpdatedAt(LocalDateTime.now());
+        conversations.insert(conversation);
+        var action=com.natsu.lightbox.service.agent.AgentPendingAction.builder().actionId(id).userId(user)
+            .conversationId(conversation.getId()).type("create_note")
             .title("Approved once").contentMd("body").build();pendingActions.save(action);return action;
     }
     @Test void duplicateApprovalReturnsSameNoteWithoutRepeatingWrite() throws Exception {
