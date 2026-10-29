@@ -35,8 +35,8 @@ spring:
           cache-public: true
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 5MB
+      max-file-size: 32MB
+      max-request-size: 34MB
   jackson:
     default-property-inclusion: non_null
     time-zone: Asia/Shanghai
@@ -114,7 +114,7 @@ lightbox:
     # Vector search (RAG) needs an embeddings endpoint. It is configured
     # separately from chat because most chat providers expose no embeddings
     # API at all; leaving these blank falls back to base-url/api-key above.
-    # The admin UI can also set these (they live in ai_config); env wins.
+    # The admin UI can also set these (ai_config wins; env is the fallback).
     vector-search-enabled: ${LIGHTBOX_AI_VECTOR_SEARCH_ENABLED:true}
     embedding-model: ${LIGHTBOX_AI_EMBEDDING_MODEL:text-embedding-3-small}
     embedding-base-url: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:}
@@ -139,7 +139,7 @@ lightbox:
     # Only requests arriving from these IPs/CIDRs may set X-Forwarded-For / X-Real-IP.
     # Extend this list when deploying behind a reverse proxy (e.g. nginx, traefik).
     client-ip:
-      trusted-proxies: 127.0.0.1, ::1
+      trusted-proxies: ${LIGHTBOX_TRUSTED_PROXIES:127.0.0.1,::1}
     jwt:
       secret: ${JWT_SECRET}
       access-token-ttl: PT12H

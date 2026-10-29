@@ -27,6 +27,8 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction, withAsyncAction } from '@/utils/asyncAction'
 import type { FolderTreeNode } from '@/types/api'
 import PageTree from './PageTree.vue'
+import { importWorkspaceArchive, downloadWorkspaceArchive } from '@/api/archive'
+import { ElMessage } from 'element-plus/es/components/message/index'
 
 const emit = defineEmits<{
   search: []
@@ -49,6 +51,22 @@ const canManageFolders = computed(() => runtime.can('FOLDER_MANAGE'))
 const canManageTags = computed(() => runtime.can('TAG_MANAGE'))
 const sidebarEl = ref<HTMLElement>()
 const accountMenuOpen = ref(false)
+const archiveInput = ref<HTMLInputElement>()
+const archiveBusy = ref(false)
+async function importArchive(event: Event) {
+  const input = event.target as HTMLInputElement, file = input.files?.[0]
+  if (!file || archiveBusy.value) return
+  archiveBusy.value = true
+  try { const result = await importWorkspaceArchive(file); await workspace.refreshAll(); ElMessage.success(`已导入 ${Object.keys(result.notes).length} 篇笔记、${result.images} 张图片`); for (const warning of result.warnings) ElMessage.warning(warning) }
+  finally { input.value = ''; archiveBusy.value = false }
+}
+function exportArchive() {
+  runAsyncAction(async () => {
+    if (archiveBusy.value) return
+    archiveBusy.value = true
+    try { await downloadWorkspaceArchive() } finally { archiveBusy.value = false }
+  }, '导出失败')
+}
 const creatingFolder = ref(false)
 const newFolderName = ref('')
 const editingFolderId = ref<number | null>(null)
@@ -239,6 +257,9 @@ onBeforeUnmount(() => {
         >
           管理控制台
         </router-link>
+        <input ref="archiveInput" type="file" accept=".md,.zip" hidden @change="runAsyncAction(() => importArchive($event), '导入失败')" />
+        <button v-if="canManageFolders && canManageTags" type="button" class="account-menu__item" :disabled="archiveBusy" @click="archiveInput?.click()">{{ archiveBusy ? '正在处理归档…' : '导入 Markdown / ZIP' }}</button>
+        <button type="button" class="account-menu__item" :disabled="archiveBusy" title="导出服务端已保存的笔记、目录、标签与图片" @click="exportArchive">导出工作区 ZIP</button>
         <button type="button" class="account-menu__item danger" @click="logout">
           <el-icon><SwitchButton /></el-icon>
           {{ mode === 'DEMO' ? '结束演示' : mode === 'TEMPLATE' ? '退出模板' : '退出登录' }}
