@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TextDiff from './TextDiff.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   ChatDotRound,
@@ -1024,6 +1025,7 @@ function regenerate(messageIndex: number) {
                         <h3>{{ actionTitle(action) }}</h3>
                         <p class="action-card__target">{{ actionTarget(action) }}</p>
                         <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
+                        <TextDiff v-if="action.type === 'update_note' && action.baseContentMd != null && action.contentMd != null" :before="action.baseContentMd" :after="action.contentMd" after-label="Agent 提议" />
                         <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
                           {{ actionErrors[action.actionId] }}
                         </p>
@@ -1099,6 +1101,7 @@ function regenerate(messageIndex: number) {
                 <h3>{{ actionTitle(action) }}</h3>
                 <p class="action-card__target">{{ actionTarget(action) }}</p>
                 <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
+                        <TextDiff v-if="action.type === 'update_note' && action.baseContentMd != null && action.contentMd != null" :before="action.baseContentMd" :after="action.contentMd" after-label="Agent 提议" />
                 <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
                   {{ actionErrors[action.actionId] }}
                 </p>

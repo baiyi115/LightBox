@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError } from '@/utils/asyncAction'
 import { formatTime } from '@/utils/formatTime'
 import type { NoteRevision } from '@/types/api'
+import TextDiff from './TextDiff.vue'
 
 const props = defineProps<{ noteId: number | null }>()
 const emit = defineEmits<{ close: []; restored: [] }>()
@@ -237,6 +238,7 @@ function summarizeCodeBlock(code: string) {
             <p class="revision-preview__text">
               {{ selected.contentMd == null ? '正在加载内容...' : cleanPreview(selected) }}
             </p>
+            <TextDiff v-if="selected.contentMd != null" :before="selected.contentMd" :after="activeNote?.contentMd || ''" before-label="历史版本" after-label="当前版本" />
             <div class="preview-actions">
               <button type="button" class="restore-action" @click="restore(selected)">
                 <el-icon><RefreshLeft /></el-icon>

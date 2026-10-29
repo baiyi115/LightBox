@@ -54,6 +54,14 @@ public class AgentPendingActionStore {
             ACTION_TTL);
     }
 
+    public com.natsu.lightbox.vo.AgentActionApproveResponse approvedResult(Long userId, String actionId) {
+        return pendingActionService == null ? null : pendingActionService.approvedResult(userId, actionId);
+    }
+
+    public void reconcileRun(Long runId) {
+        if (pendingActionService != null) pendingActionService.reconcileRun(runId);
+    }
+
     public AgentPendingAction claim(Long userId, String actionId) {
         if (pendingActionService != null) {
             return pendingActionService.claim(userId, actionId);

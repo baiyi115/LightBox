@@ -212,6 +212,7 @@ public class AgentService {
                                 ? AgentRunService.STATUS_WAITING_APPROVAL
                                 : AgentRunService.STATUS_SUCCEEDED;
                             agentRunService.transitionStatus(runId, finalStatus, null);
+                            if (hasPendingAction) pendingActionStore.reconcileRun(runId);
                         }
                         answered = true;
                         break;
@@ -265,7 +266,10 @@ public class AgentService {
         execute(userId, query, sessionId, null, eventConsumer);
     }
 
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public AgentActionApproveResponse approveAction(Long userId, String actionId) {
+        AgentActionApproveResponse previous = pendingActionStore.approvedResult(userId, actionId);
+        if (previous != null) return previous;
         AgentPendingAction action = pendingActionStore.claim(userId, actionId);
         if (action == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "Agent action expired or not found");
@@ -282,6 +286,7 @@ public class AgentService {
             pendingActionStore.restore(action);
             throw ex;
         }
+        action.setResultNoteId(noteId);
         pendingActionStore.resolvePersisted(userId, action, "approved");
         return AgentActionApproveResponse.builder()
             .actionId(actionId)
@@ -290,6 +295,7 @@ public class AgentService {
             .build();
     }
 
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public void rejectAction(Long userId, String actionId) {
         AgentPendingAction action = pendingActionStore.claim(userId, actionId);
         if (action != null) {

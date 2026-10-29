@@ -17,6 +17,9 @@ public class AgentActionRequestResponse {
     private Long folderId;
     private String title;
     private String contentPreview;
+    private String contentMd;
+    private String baseContentMd;
+    private Long expectedVersion;
     private Long expiresAt;
 
     public static AgentActionRequestResponse from(AgentPendingAction action) {
@@ -30,6 +33,8 @@ public class AgentActionRequestResponse {
             .folderId(action.getFolderId())
             .title(action.getTitle())
             .contentPreview(preview(action.getContentMd()))
+            .contentMd(action.getContentMd()).baseContentMd(action.getBaseContentMd())
+            .expectedVersion(action.getExpectedVersion())
             .expiresAt(action.getExpiresAt())
             .build();
     }

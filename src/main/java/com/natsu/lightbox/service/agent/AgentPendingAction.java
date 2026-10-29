@@ -21,5 +21,8 @@ public class AgentPendingAction {
     private Long folderId;
     private String title;
     private String contentMd;
+    private Long expectedVersion;
+    private String baseContentMd;
+    private Long resultNoteId;
     private Long expiresAt;
 }

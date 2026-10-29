@@ -42,6 +42,8 @@ public class AgentRunService {
     private final AgentConversationMapper conversationMapper;
     private final ObjectMapper objectMapper;
     private final LightboxMetrics metrics;
+    private final ConcurrentHashMap<Long, Long> runStarts = new ConcurrentHashMap<>();
+    private final java.util.Set<Long> firstTokens = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
     @Autowired
@@ -96,6 +98,7 @@ public class AgentRunService {
         run.setStatus(STATUS_RUNNING);
         run.setUpdatedAt(LocalDateTime.now());
         runMapper.updateById(run);
+        runStarts.put(run.getId(), System.nanoTime());
         metrics.recordAgentRunStarted(run.getTriggerType());
         return run;
     }
@@ -114,6 +117,9 @@ public class AgentRunService {
     private static final java.util.Set<String> TRANSIENT_EVENT_TYPES = java.util.Set.of("answer_delta");
 
     public AgentEvent recordEvent(Long runId, AgentEvent event) {
+        Long start = runStarts.get(runId);
+        if (start != null && ("answer_delta".equals(event.type()) || "answer".equals(event.type())) && firstTokens.add(runId))
+            metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - start), true);
         if (TRANSIENT_EVENT_TYPES.contains(event.type())) {
             return event;
         }
@@ -149,6 +155,7 @@ public class AgentRunService {
 
         LambdaUpdateWrapper<AgentRunEntity> update = new LambdaUpdateWrapper<AgentRunEntity>()
             .eq(AgentRunEntity::getId, runId)
+            .in(AgentRunEntity::getStatus, STATUS_CREATED, STATUS_RUNNING, STATUS_WAITING_APPROVAL)
             .set(AgentRunEntity::getStatus, status)
             .set(AgentRunEntity::getUpdatedAt, now);
         if (StringUtils.hasText(errorMessage)) {
@@ -156,6 +163,14 @@ public class AgentRunService {
         }
         if (isTerminal) {
             update.set(AgentRunEntity::getFinishedAt, now);
+        }
+        if (runMapper.update(null, update) != 1) return;
+        if (isTerminal || STATUS_WAITING_APPROVAL.equals(status)) {
+            Long started = runStarts.remove(runId);
+            firstTokens.remove(runId);
+            if (started != null) metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - started), false);
+        }
+        if (isTerminal) {
             releaseRunLock(run.getConversationId(), runId);
             runSequences.remove(runId);
             if (STATUS_SUCCEEDED.equals(status)) {
@@ -166,7 +181,17 @@ public class AgentRunService {
                 metrics.recordAgentRunCancelled();
             }
         }
-        runMapper.update(null, update);
+    }
+
+    public boolean isWaitingApproval(Long runId) {
+        AgentRunEntity run = runMapper.selectById(runId);
+        return run != null && STATUS_WAITING_APPROVAL.equals(run.getStatus());
+    }
+
+    public List<Long> waitingRunIds() {
+        return runMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AgentRunEntity>()
+            .eq(AgentRunEntity::getStatus, STATUS_WAITING_APPROVAL).orderByAsc(AgentRunEntity::getId).last("LIMIT 500"))
+            .stream().map(AgentRunEntity::getId).toList();
     }
 
     public AgentRunResponse getRun(Long userId, Long runId) {

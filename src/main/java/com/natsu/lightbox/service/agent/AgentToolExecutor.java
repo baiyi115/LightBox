@@ -113,8 +113,9 @@ public class AgentToolExecutor {
                     Map<String, Object> args = objectMapper.readValue(
                             toolCall.arguments(), Map.class);
                     Long noteId = readLong(args, "note_id");
-                    NoteDetailResponse note = noteService.getNoteDetail(noteId);
-                    return "Note content: " + note.getContentMd();
+                    NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
+                    runMetadata.rememberNote(note);
+                    return "Note version: " + note.getVersion() + "\nNote content: " + note.getContentMd();
                 }
                 case "create_note": {
                     @SuppressWarnings("unchecked")
@@ -141,6 +142,14 @@ public class AgentToolExecutor {
                     String content = (String) args.get("content");
                     AgentPendingAction action = pendingAction(
                         userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
+                    if ("update_note".equals(action.getType())) {
+                        NoteDetailResponse baseline = runMetadata.readNote(action.getNoteId());
+                        if (baseline == null || baseline.getVersion() == null) {
+                            return "Tool execution error: read the note with get_note_content before proposing an update.";
+                        }
+                        action.setExpectedVersion(baseline.getVersion());
+                        action.setBaseContentMd(baseline.getContentMd());
+                    }
                     pendingActionStore.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
@@ -166,9 +175,8 @@ public class AgentToolExecutor {
     }
 
     public Long approveUpdateNote(AgentPendingAction action) {
-        // Read the committed state, not the 30-min cached detail: metadata captured
-        // when the action was proposed may be stale, and the update needs the live
-        // version for the optimistic-lock check.
+        // Read current metadata, but bind the write to the version the model saw.
+        // A later edit must require a new proposal instead of silently overwriting it.
         NoteDetailResponse current = noteService.getFreshNoteDetail(action.getNoteId());
         UpdateNoteRequest req = new UpdateNoteRequest();
         req.setTitle(StringUtils.hasText(action.getTitle()) ? action.getTitle() : current.getTitle());
@@ -179,7 +187,11 @@ public class AgentToolExecutor {
         req.setPinned(current.getPinned());
         req.setTagIds(current.getTags() == null ? List.of()
             : current.getTags().stream().map(TagResponse::getId).toList());
-        req.setExpectedVersion(current.getVersion());
+        if (action.getExpectedVersion() == null || !action.getExpectedVersion().equals(current.getVersion())) {
+            throw new com.natsu.lightbox.common.exception.BusinessException(
+                com.natsu.lightbox.common.ResultCode.CONFLICT, "笔记已修改，请重新读取笔记并生成提议");
+        }
+        req.setExpectedVersion(action.getExpectedVersion());
         noteService.updateNote(action.getNoteId(), req);
         return action.getNoteId();
     }
@@ -189,7 +201,7 @@ public class AgentToolExecutor {
             return null;
         }
         try {
-            NoteDetailResponse note = noteService.getNoteDetail(noteId);
+            NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
             return AgentMessage.user("Current note context:\n"
                 + "note_id: " + note.getId() + "\n"
                 + "title: " + note.getTitle() + "\n"
@@ -227,7 +239,7 @@ public class AgentToolExecutor {
 
     private void appendNoteContent(StringBuilder sb, Long noteId) {
         try {
-            NoteDetailResponse note = noteService.getNoteDetail(noteId);
+            NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
             sb.append("Content:");
             sb.append(System.lineSeparator());
             sb.append(contextBudget.limitText(note.getContentMd(), SEARCH_CONTENT_CHAR_LIMIT));

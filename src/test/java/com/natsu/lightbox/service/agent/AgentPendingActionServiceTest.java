@@ -140,11 +140,39 @@ class AgentPendingActionServiceTest {
             .build();
 
         when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
+        when(agentRunService.isWaitingApproval(50L)).thenReturn(true);
         pendingActionService.resolvePersisted(1L, action, "approved");
 
         verify(pendingActionMapper).update(eq(null), any(Wrapper.class));
         verify(conversationService).resolveAction(1L, 10L, 102L, "action-res", "approved");
         verify(agentRunService).transitionStatus(50L, AgentRunService.STATUS_SUCCEEDED, null);
+    }
+
+    @Test
+    void resolvingOneOfSeveralActionsMustNotFinishRun() {
+        var action=action("multi");action.setRunId(50L);
+        when(agentRunService.isWaitingApproval(50L)).thenReturn(true);
+        when(pendingActionMapper.update(eq(null),any(Wrapper.class))).thenReturn(1);
+        when(pendingActionMapper.selectCount(any(Wrapper.class))).thenReturn(1L);
+        pendingActionService.resolvePersisted(1L,action,"approved");
+        verify(agentRunService,never()).transitionStatus(any(),any(),any());
+    }
+
+    @Test
+    void resolvingWhileModelIsStreamingMustNotPrematurelyFinishRun() {
+        var action=action("early");action.setRunId(50L);
+        when(pendingActionMapper.update(eq(null),any(Wrapper.class))).thenReturn(1);
+        pendingActionService.resolvePersisted(1L,action,"approved");
+        verify(agentRunService,never()).transitionStatus(any(),any(),any());
+    }
+
+    @Test
+    void approvedActionReturnsPersistedResultUnderRowLock() throws Exception {
+        var action=action("done");action.setResultNoteId(99L);
+        var row=new AgentPendingActionEntity();row.setStatus("APPROVED");row.setPayloadJson(objectMapper.writeValueAsString(action));
+        when(pendingActionMapper.lockAction(1L,"done")).thenReturn(row);
+        assertThat(pendingActionService.approvedResult(1L,"done").getNoteId()).isEqualTo(99L);
+        verifyNoInteractions(conversationService,agentRunService);
     }
 
     @Test
@@ -297,7 +325,8 @@ class AgentPendingActionServiceTest {
         action.setAssistantMessageId(20L);
         action.setRunId(30L);
 
-        pendingActionService.resolvePersisted(1L, action, "approved");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pendingActionService.resolvePersisted(1L, action, "approved"))
+            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
 
         verifyNoInteractions(conversationService, agentRunService);
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -117,7 +118,7 @@ class AgentServiceTest {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Source")
             .contentMd("# Fresh content")
@@ -129,7 +130,7 @@ class AgentServiceTest {
 
         assertThat(events).anyMatch(event -> "tool_result".equals(event.type())
             && event.data().contains("# Fresh content"));
-        verify(noteService).getNoteDetail(100L);
+        verify(noteService).getFreshNoteDetail(100L);
         verify(noteSearchService, never()).search(any(com.natsu.lightbox.dto.NoteSearchRequest.class));
     }
 
@@ -170,7 +171,7 @@ class AgentServiceTest {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Source")
             .contentMd("# Fresh content")
@@ -188,7 +189,7 @@ class AgentServiceTest {
             .findFirst()
             .orElseThrow();
         assertThat(toolMessage.getToolCallId()).isEqualTo("call-1");
-        assertThat(toolMessage.getContent()).isEqualTo("Note content: # Fresh content");
+        assertThat(toolMessage.getContent()).endsWith("Note content: # Fresh content");
     }
 
     @Test
@@ -197,7 +198,7 @@ class AgentServiceTest {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Large note")
             .contentMd("内容".repeat(2000))
@@ -253,7 +254,7 @@ class AgentServiceTest {
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "The deployment plan is documented in [100]."));
         when(noteSearchService.searchNotes("roadmap", 1L)).thenReturn(List.of(
             new AiSearchReference(100L, "Roadmap", "Deployment excerpt")));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Roadmap")
             .contentMd("# Deployment\nShip on Friday")
@@ -281,7 +282,7 @@ class AgentServiceTest {
     @Test
     void executeShouldIncludeCurrentNoteContextForThisTurn() {
         when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
-        when(noteService.getNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Project Plan")
             .contentMd("# Roadmap\nShip agent context")
@@ -304,8 +305,10 @@ class AgentServiceTest {
     void updateNoteShouldCreatePendingActionWithoutWritingNote() throws Exception {
         long startedAt = System.currentTimeMillis();
         when(aiClient.chatStream(any(), any(), any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("get_note_content", "{\"note_id\":100}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("update_note", "{\"note_id\":100,\"content\":\"new body\"}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder().id(100L).version(7L).contentMd("old body").title("Title").tags(List.of()).build());
         List<AgentEvent> events = new ArrayList<>();
 
         agentService.execute(1L, "update note", null, events::add);
@@ -414,6 +417,7 @@ class AgentServiceTest {
             .userId(1L)
             .type("update_note")
             .noteId(100L)
+            .expectedVersion(7L)
             .contentMd("new body")
             .build();
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
@@ -455,12 +459,13 @@ class AgentServiceTest {
             .userId(1L)
             .type("update_note")
             .noteId(100L)
+            .expectedVersion(7L)
             .contentMd("")
             .build();
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
             .thenReturn(objectMapper.writeValueAsString(action));
         when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
-            .id(100L)
+            .id(100L).version(7L)
             .title("Original title")
             .contentMd("old body")
             .tags(List.of())
@@ -524,6 +529,27 @@ class AgentServiceTest {
             eq("agent:action:1:" + actionId),
             eq(objectMapper.writeValueAsString(action)),
             eq(Duration.ofMinutes(10)));
+    }
+
+    @Test
+    void oldProposalMustNotOverwriteNoteEditedAfterToolRead() throws Exception {
+        var proposal = AgentPendingAction.builder().actionId("stale").userId(1L).type("update_note")
+            .noteId(100L).expectedVersion(7L).contentMd("AI content").build();
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:stale"))))
+            .thenReturn(objectMapper.writeValueAsString(proposal));
+        when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder().id(100L).version(8L).contentMd("User edit").build());
+        assertThatThrownBy(() -> agentService.approveAction(1L,"stale")).isInstanceOf(BusinessException.class);
+        verify(noteService,never()).updateNote(any(),any());
+    }
+
+    @Test
+    void updateWithoutPriorReadMustNotCreateProposal() {
+        when(aiClient.chatStream(any(),any(),any()))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2),toolCall("update_note","{\"note_id\":100,\"content\":\"new\"}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2),"done"));
+        List<AgentEvent> events=new ArrayList<>(); agentService.execute(1L,"edit",null,events::add);
+        assertThat(events).noneMatch(event -> "action_request".equals(event.type()));
+        verify(valueOperations,never()).set(anyString(),anyString(),any(Duration.class));
     }
 
     private String toolCall(String name, String arguments) {

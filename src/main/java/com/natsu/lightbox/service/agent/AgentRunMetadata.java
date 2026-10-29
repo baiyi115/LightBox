@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 
 final class AgentRunMetadata {
+    private final Map<Long, com.natsu.lightbox.vo.NoteDetailResponse> readNotes = new LinkedHashMap<>();
+    void rememberNote(com.natsu.lightbox.vo.NoteDetailResponse note) { readNotes.put(note.getId(), note); }
+    com.natsu.lightbox.vo.NoteDetailResponse readNote(Long id) { return readNotes.get(id); }
     private final List<Map<String, Object>> tools = new ArrayList<>();
     private final List<AiSearchReference> references = new ArrayList<>();
     private final List<AgentActionRequestResponse> actions = new ArrayList<>();

@@ -33,6 +33,9 @@ export interface AgentActionRequest {
   folderId?: number | null
   title?: string | null
   contentPreview?: string | null
+  contentMd?: string | null
+  baseContentMd?: string | null
+  expectedVersion?: number | null
   expiresAt?: number | null
 }
 

@@ -2,6 +2,8 @@ package com.natsu.lightbox.service.agent;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.AgentPendingActionEntity;
 import com.natsu.lightbox.mapper.AgentPendingActionMapper;
@@ -54,6 +56,17 @@ public class AgentPendingActionService {
         this.objectMapper = objectMapper;
         this.conversationService = conversationService;
         this.agentRunService = agentRunService;
+    }
+
+    public com.natsu.lightbox.vo.AgentActionApproveResponse approvedResult(Long userId, String actionId) {
+        AgentPendingActionEntity entity = pendingActionMapper.lockAction(userId, actionId);
+        if (entity == null || !STATUS_APPROVED.equals(entity.getStatus())) return null;
+        AgentPendingAction action = parseAction(entity.getPayloadJson(), userId, actionId);
+        if (action == null || action.getResultNoteId() == null) {
+            throw new IllegalStateException("Approved action result is missing");
+        }
+        return com.natsu.lightbox.vo.AgentActionApproveResponse.builder().actionId(actionId)
+            .type(action.getType()).noteId(action.getResultNoteId()).build();
     }
 
     public void save(AgentPendingAction action) throws Exception {
@@ -180,14 +193,18 @@ public class AgentPendingActionService {
 
     public void resolvePersisted(Long userId, AgentPendingAction action, String status) {
         String dbStatus = "approved".equalsIgnoreCase(status) ? STATUS_APPROVED : STATUS_REJECTED;
+        String payload;
+        try { payload = objectMapper.writeValueAsString(action); }
+        catch (Exception ex) { throw new IllegalStateException("Cannot persist action result", ex); }
         int updated = pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
+            .set(AgentPendingActionEntity::getPayloadJson, payload)
             .eq(AgentPendingActionEntity::getActionId, action.getActionId())
             .eq(AgentPendingActionEntity::getUserId, userId)
             .eq(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
             .set(AgentPendingActionEntity::getStatus, dbStatus)
             .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
         if (updated != 1) {
-            return;
+            throw new BusinessException(ResultCode.CONFLICT, "Action changed during approval");
         }
 
         if (action.getConversationId() != null && action.getAssistantMessageId() != null) {
@@ -203,21 +220,48 @@ public class AgentPendingActionService {
             }
         }
 
-        if (action.getRunId() != null && agentRunService != null) {
-            String runFinalStatus = STATUS_APPROVED.equals(dbStatus)
-                ? AgentRunService.STATUS_SUCCEEDED
-                : AgentRunService.STATUS_CANCELLED;
-            agentRunService.transitionStatus(action.getRunId(), runFinalStatus, null);
-        }
+        reconcileRun(action.getRunId());
+    }
+
+    public void reconcileRun(Long runId) {
+        if (runId == null || agentRunService == null || !agentRunService.isWaitingApproval(runId)) return;
+        Long unresolved = pendingActionMapper.selectCount(new LambdaQueryWrapper<AgentPendingActionEntity>()
+            .eq(AgentPendingActionEntity::getRunId, runId)
+            .in(AgentPendingActionEntity::getStatus, STATUS_PENDING, STATUS_CLAIMED));
+        if (unresolved != null && unresolved > 0) return;
+        Long unsuccessful = pendingActionMapper.selectCount(new LambdaQueryWrapper<AgentPendingActionEntity>()
+            .eq(AgentPendingActionEntity::getRunId, runId)
+            .ne(AgentPendingActionEntity::getStatus, STATUS_APPROVED));
+        agentRunService.transitionStatus(runId, unsuccessful != null && unsuccessful > 0
+            ? AgentRunService.STATUS_CANCELLED : AgentRunService.STATUS_SUCCEEDED, null);
     }
 
     @Scheduled(fixedDelay = 60000)
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public void expirePendingActions() {
+        LocalDateTime now = LocalDateTime.now();
+        // Current approval calls claim and resolve in one transaction. Recover legacy claims.
         pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
-            .eq(AgentPendingActionEntity::getStatus, STATUS_PENDING)
-            .le(AgentPendingActionEntity::getExpiresAt, LocalDateTime.now())
-            .set(AgentPendingActionEntity::getStatus, STATUS_EXPIRED)
-            .set(AgentPendingActionEntity::getUpdatedAt, LocalDateTime.now()));
+            .eq(AgentPendingActionEntity::getStatus, STATUS_CLAIMED)
+            .lt(AgentPendingActionEntity::getUpdatedAt, now.minusMinutes(5))
+            .gt(AgentPendingActionEntity::getExpiresAt, now)
+            .set(AgentPendingActionEntity::getStatus, STATUS_PENDING));
+        List<AgentPendingActionEntity> expired = pendingActionMapper.selectList(
+            new LambdaQueryWrapper<AgentPendingActionEntity>()
+                .in(AgentPendingActionEntity::getStatus, STATUS_PENDING, STATUS_CLAIMED)
+                .le(AgentPendingActionEntity::getExpiresAt, now).last("LIMIT 500"));
+        if (expired == null) expired = List.of();
+        for (AgentPendingActionEntity action : expired) {
+            int changed = pendingActionMapper.update(null, new LambdaUpdateWrapper<AgentPendingActionEntity>()
+                .eq(AgentPendingActionEntity::getId, action.getId())
+                .in(AgentPendingActionEntity::getStatus, STATUS_PENDING, STATUS_CLAIMED)
+                .set(AgentPendingActionEntity::getStatus, STATUS_EXPIRED)
+                .set(AgentPendingActionEntity::getUpdatedAt, now));
+            if (changed == 1) reconcileRun(action.getRunId());
+        }
+        // A user can approve while generation is still streaming, or two approvals
+        // can commit together. A fresh sweep closes either race after commits.
+        for (Long runId : agentRunService.waitingRunIds()) reconcileRun(runId);
     }
 
     public static String actionKey(Long userId, String actionId) {

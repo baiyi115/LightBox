@@ -43,6 +43,7 @@ class AgentRunServiceTest {
         runEventMapper = mock(AgentRunEventMapper.class);
         conversationMapper = mock(AgentConversationMapper.class);
         objectMapper = new ObjectMapper();
+        org.mockito.Mockito.doAnswer(call -> { ((AgentRunEntity) call.getArgument(0)).setId(50L); return 1; }).when(runMapper).insert(any(AgentRunEntity.class));
         runService = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper);
     }
 
@@ -50,6 +51,16 @@ class AgentRunServiceTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "test");
         assistant.setCurrentNamespace(entityType.getName());
         TableInfoHelper.initTableInfo(assistant, entityType);
+    }
+
+    @Test
+    void losingTerminalTransitionMustNotReleaseLockOrRecordCompletion() {
+        var metrics=mock(com.natsu.lightbox.common.metrics.LightboxMetrics.class);
+        var service=new AgentRunService(runMapper,runEventMapper,conversationMapper,objectMapper,metrics);
+        var run=new AgentRunEntity();run.setId(50L);run.setConversationId(10L);run.setStatus("SUCCEEDED");
+        when(runMapper.selectById(50L)).thenReturn(run);
+        service.transitionStatus(50L,"SUCCEEDED",null);
+        org.mockito.Mockito.verifyNoInteractions(metrics,conversationMapper);
     }
 
     @Test
@@ -103,6 +114,7 @@ class AgentRunServiceTest {
         run.setStatus(AgentRunService.STATUS_RUNNING);
         when(runMapper.selectById(50L)).thenReturn(run);
 
+        when(runMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
         runService.transitionStatus(50L, AgentRunService.STATUS_SUCCEEDED, null);
 
         verify(conversationMapper).releaseActiveRun(10L, 50L);
