@@ -2,6 +2,9 @@ package com.natsu.lightbox.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
@@ -10,13 +13,10 @@ import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,12 +34,11 @@ import org.testcontainers.utility.MountableFile;
  * state machine are all exercised with real containers.
  *
  * Scenarios (per the improvement plan):
- *  1. normal consumption — enqueue → notify → consume → SUCCEEDED
- *  2. duplicate delivery — re-delivering the same notification after success
+ *  1. normal consumption — a missing note is consumed and explicitly SKIPPED
+ *  2. duplicate delivery — re-delivering the same notification after completion
  *     must NOT re-execute (lease idempotency)
  *  3. consumer restart — a PENDING task with a lost notification still gets
- *     picked up (polling Worker floor), and a task that fails keeps retrying
- *     up to max attempts then goes DEAD (dead-letter semantics).
+ *     picked up (polling Worker floor) and reaches the same SKIPPED outcome.
  *
  * <p>Skips automatically when no Docker daemon is available.</p>
  */
@@ -103,10 +102,8 @@ class AsyncTaskMqBridgeIT {
 
     @Autowired
     private AsyncTaskMapper asyncTaskMapper;
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-    @Autowired
-    private org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.natsu.lightbox.service.async.AiPipelineHandler aiPipelineHandler;
     @Autowired
     private com.natsu.lightbox.service.async.AsyncTaskMqProducer mqProducer;
 
@@ -140,41 +137,31 @@ class AsyncTaskMqBridgeIT {
     }
 
     @Test
-    void normalConsumptionShouldDriveTaskToSuccess() {
+    void normalConsumptionShouldSkipTaskForMissingNote() {
         Long taskId = insertTask("{\"noteId\":1,\"fingerprint\":\"f-normal\"}");
         mqProducer.notifyTaskCommitted(taskId);
-        // No transaction here → immediate send.
-
-        AsyncTaskEntity done = awaitStatus(taskId, "SUCCEEDED");
-        // The real AiPipelineHandler runs against a missing AI backend and
-        // may legitimately fail; the scenario assertion is that the MQ
-        // notification drove execution at all (status left PENDING=false).
-        assertThat(done.getAttempts()).isGreaterThanOrEqualTo(0);
-        assertThat(done.getStatus()).isIn("SUCCEEDED", "RETRY_WAIT", "DEAD");
-        // ...but the happy path is what we assert for the bridge itself: the
-        // task left PENDING, proving the consumer executed it via MQ.
-        assertThat(done.getStatus()).isNotEqualTo("PENDING");
+        // No note exists for the aggregate; consuming it is an explicit skipped outcome.
+        AsyncTaskEntity done = awaitStatus(taskId, "SKIPPED");
+        assertThat(done.getAttempts()).isZero();
+        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 
     @Test
-    void duplicateDeliveryShouldNotReExecuteSucceededTask() throws Exception {
+    void duplicateDeliveryShouldNotReExecuteSkippedTask() throws Exception {
         Long taskId = insertTask("{\"noteId\":2,\"fingerprint\":\"f-dup\"}");
         mqProducer.notifyTaskCommitted(taskId);
-        AsyncTaskEntity first = awaitStatus(taskId, "SUCCEEDED");
-
-        AtomicInteger executions = new AtomicInteger();
-        jdbcTemplate.queryForObject("SELECT attempts FROM async_task WHERE id = " + taskId, Integer.class);
+        AsyncTaskEntity first = awaitStatus(taskId, "SKIPPED");
 
         // Re-deliver the same notification (simulates broker redelivery).
         mqProducer.notifyTaskCommitted(taskId);
         Thread.sleep(2000);
 
         AsyncTaskEntity after = asyncTaskMapper.selectById(taskId);
-        // Lease idempotency: the SUCCEEDED row cannot be re-acquired, so the
+        // Lease idempotency: the SKIPPED row cannot be re-acquired, so the
         // duplicate message is dropped without side effects.
-        assertThat(after.getStatus()).isEqualTo("SUCCEEDED");
+        assertThat(after.getStatus()).isEqualTo("SKIPPED");
         assertThat(after.getAttempts()).isEqualTo(first.getAttempts());
-        assertThat(executions.get()).isZero();
+        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 
     @Test
@@ -184,9 +171,10 @@ class AsyncTaskMqBridgeIT {
         Long taskId = insertTask("{\"noteId\":3,\"fingerprint\":\"f-lost\"}");
 
         // The polling Worker (still enabled in this profile) must pick the
-        // task up within its poll interval; execution outcome depends on the
-        // AI backend, but the task must leave PENDING (no message loss).
-        AsyncTaskEntity done = awaitStatus(taskId, "SUCCEEDED");
-        assertThat(done.getStatus()).isNotEqualTo("PENDING");
+        // task up within its poll interval and skip the missing note without
+        // invoking an external AI backend.
+        AsyncTaskEntity done = awaitStatus(taskId, "SKIPPED");
+        assertThat(done.getStatus()).isEqualTo("SKIPPED");
+        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 }
