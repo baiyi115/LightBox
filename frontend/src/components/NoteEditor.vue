@@ -2447,6 +2447,8 @@ function refreshSelectionToolbarPosition() {
 function onEditorViewportChange() {
   if (selectedBlockMeta.value || selectedBlock.value) {
     refreshSelectedBlockHandle()
+  } else if (hoveredBlock.value) {
+    refreshHoveredBlockOverlay()
   }
   if (tableToolbarVisible.value && activeTableCell.value) {
     const table = activeTableCell.value.closest('table')
@@ -2455,6 +2457,32 @@ function onEditorViewportChange() {
     }
   }
   refreshSelectionToolbarPosition()
+}
+
+/**
+ * Hover-only controls are fixed-position, so scrolling moved the block out from
+ * under them. Follow the block while it is on screen, and drop the hover when it
+ * scrolls away instead of pinning a stale handle to the viewport edge.
+ */
+function refreshHoveredBlockOverlay() {
+  const block = hoveredBlock.value
+  if (!block || !block.isConnected || !editorEl.value?.contains(block)) {
+    hoveredBlock.value = null
+    markBlockHovered(null)
+    clearParagraphHover()
+    return
+  }
+  const rect = block.getBoundingClientRect()
+  if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+    hoveredBlock.value = null
+    markBlockHovered(null)
+    clearParagraphHover()
+    return
+  }
+  positionBlockHandle(block)
+  if (blockPlusVisible.value && hoveredParagraph.value?.isConnected) {
+    positionBlockPlus(hoveredParagraph.value)
+  }
 }
 
 function scheduleViewportChange() {
@@ -2472,7 +2500,9 @@ function onWindowScroll(event: Event) {
   const target = event.target
   const host = editorEl.value
   if (!host) return
-  if (target instanceof Node && target !== document && !target.contains(host)) return
+  // Ignore the sidebar, AI panel and search list; an ancestor of the editor or a
+  // scroller inside it is the only kind of scroll that moves editor content.
+  if (target instanceof Node && target !== document && !target.contains(host) && !host.contains(target)) return
   scheduleViewportChange()
 }
 
