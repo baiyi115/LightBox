@@ -30,11 +30,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AsyncTaskEnqueuerTest {
 
-    @Mock private AsyncTaskMapper asyncTaskMapper;
-    @Mock private DemoAccessPolicy demoAccessPolicy;
-    @Mock private AiConfigService aiConfigService;
-    @Mock private EmbeddingClient embeddings;
-    @Mock private AsyncTaskMqProducer mqProducer;
+    @Mock
+    private AsyncTaskMapper asyncTaskMapper;
+
+    @Mock
+    private DemoAccessPolicy demoAccessPolicy;
+
+    @Mock
+    private AiConfigService aiConfigService;
+
+    @Mock
+    private EmbeddingClient embeddings;
+
+    @Mock
+    private AsyncTaskMqProducer mqProducer;
 
     private AsyncTaskProperties properties;
     private AiProperties aiProperties;
@@ -45,8 +54,15 @@ class AsyncTaskEnqueuerTest {
         properties = new AsyncTaskProperties();
         properties.setNoteAiDebounce(Duration.ofSeconds(60));
         aiProperties = new AiProperties();
-        enqueuer = new AsyncTaskEnqueuer(asyncTaskMapper, demoAccessPolicy, properties,
-            aiConfigService, aiProperties, embeddings, null, mqProducer);
+        enqueuer = new AsyncTaskEnqueuer(
+                asyncTaskMapper,
+                demoAccessPolicy,
+                properties,
+                aiConfigService,
+                aiProperties,
+                embeddings,
+                null,
+                mqProducer);
     }
 
     @Test
@@ -71,12 +87,10 @@ class AsyncTaskEnqueuerTest {
         ArgumentCaptor<AsyncTaskEntity> inserted = ArgumentCaptor.forClass(AsyncTaskEntity.class);
         verify(asyncTaskMapper, times(2)).insert(inserted.capture());
         List<AsyncTaskEntity> rows = inserted.getAllValues();
-        assertThat(rows).extracting(AsyncTaskEntity::getTaskType)
-            .containsExactly("AI_SUMMARY", "VECTOR_INDEX");
+        assertThat(rows).extracting(AsyncTaskEntity::getTaskType).containsExactly("AI_SUMMARY", "VECTOR_INDEX");
         assertThat(rows.get(0).getFingerprint()).isEqualTo(ContentFingerprint.of(note));
         assertThat(rows.get(1).getFingerprint()).isEqualTo("embed-v1");
-        assertThat(rows).allSatisfy(row ->
-            assertThat(row.getNextRunAt()).isAfterOrEqualTo(before.plusSeconds(60)));
+        assertThat(rows).allSatisfy(row -> assertThat(row.getNextRunAt()).isAfterOrEqualTo(before.plusSeconds(60)));
         verify(mqProducer, times(2)).notifyTaskCommitted(any(), eq(Duration.ofSeconds(60)));
     }
 
@@ -89,8 +103,9 @@ class AsyncTaskEnqueuerTest {
 
         ArgumentCaptor<AsyncTaskEntity> inserted = ArgumentCaptor.forClass(AsyncTaskEntity.class);
         verify(asyncTaskMapper, times(2)).insert(inserted.capture());
-        assertThat(inserted.getAllValues()).extracting(AsyncTaskEntity::getTaskType)
-            .containsExactly("AI_SUMMARY", "AI_TAGS");
+        assertThat(inserted.getAllValues())
+                .extracting(AsyncTaskEntity::getTaskType)
+                .containsExactly("AI_SUMMARY", "AI_TAGS");
     }
 
     @Test
@@ -104,14 +119,15 @@ class AsyncTaskEnqueuerTest {
     void autosaveMergesIntoTheWaitingRowAndPushesItsRunTimeBack() {
         when(aiConfigService.isAiEnabled()).thenReturn(true);
         when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 10L, "AI_SUMMARY"))
-            .thenReturn(AsyncTaskEntity.builder().id(5L).build());
+                .thenReturn(AsyncTaskEntity.builder().id(5L).build());
         when(asyncTaskMapper.mergePending(eq(5L), any(), any(), any(), any())).thenReturn(1);
         LocalDateTime before = LocalDateTime.now();
 
         enqueuer.enqueueNoteAiTasks(note());
 
         ArgumentCaptor<LocalDateTime> runAt = ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(asyncTaskMapper).mergePending(eq(5L), eq("{}"), eq(ContentFingerprint.of(note())), runAt.capture(), any());
+        verify(asyncTaskMapper)
+                .mergePending(eq(5L), eq("{}"), eq(ContentFingerprint.of(note())), runAt.capture(), any());
         assertThat(runAt.getValue()).isAfterOrEqualTo(before.plusSeconds(60));
         verify(asyncTaskMapper, never()).insert(any(AsyncTaskEntity.class));
     }
@@ -132,7 +148,8 @@ class AsyncTaskEnqueuerTest {
     @Test
     void mergeLosingToLeaseMustInsertNewTaskInsteadOfLosingNewPayload() {
         var existing = AsyncTaskEntity.builder().id(1L).build();
-        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 10L, "AI_SUMMARY")).thenReturn(existing);
+        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 10L, "AI_SUMMARY"))
+                .thenReturn(existing);
         when(asyncTaskMapper.mergePending(eq(1L), any(), any(), any(), any())).thenReturn(0);
 
         enqueuer.enqueue(AsyncTaskType.AI_SUMMARY, "NOTE", 10L, 1L, "{\"v\":2}", "new fingerprint");

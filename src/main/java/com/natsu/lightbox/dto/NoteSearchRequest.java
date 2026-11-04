@@ -16,4 +16,3 @@ public class NoteSearchRequest {
     @Min(value = 1, message = "Page size must be greater than 0")
     private int pageSize = 10;
 }
-

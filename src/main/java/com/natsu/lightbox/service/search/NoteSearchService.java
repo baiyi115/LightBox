@@ -27,18 +27,19 @@ public class NoteSearchService {
 
     /** References handed to the agent per search_notes call. */
     private static final int REFERENCE_LIMIT = 5;
+
     private static final int REFERENCE_SNIPPET_LENGTH = 200;
     /** Cosine threshold below which a chunk is not worth citing. */
     private static final double VECTOR_MIN_SCORE = 0.35;
+
     private static final int RRF_K = 60;
 
     private final NoteKeywordSearcher keywordSearcher;
     private final NoteMapper noteMapper;
     private final VectorSearchService vectorSearchService;
 
-    public NoteSearchService(NoteKeywordSearcher keywordSearcher,
-                             NoteMapper noteMapper,
-                             VectorSearchService vectorSearchService) {
+    public NoteSearchService(
+            NoteKeywordSearcher keywordSearcher, NoteMapper noteMapper, VectorSearchService vectorSearchService) {
         this.keywordSearcher = keywordSearcher;
         this.noteMapper = noteMapper;
         this.vectorSearchService = vectorSearchService;
@@ -82,9 +83,11 @@ public class NoteSearchService {
             }
         }
         return notes.stream()
-            .map(note -> new AiSearchReference(note.getId(), note.getTitle(),
-                TextUtils.summarize(note.getContentPlain(), REFERENCE_SNIPPET_LENGTH)))
-            .toList();
+                .map(note -> new AiSearchReference(
+                        note.getId(),
+                        note.getTitle(),
+                        TextUtils.summarize(note.getContentPlain(), REFERENCE_SNIPPET_LENGTH)))
+                .toList();
     }
 
     private List<AiSearchReference> recallVector(Long userId, String query, int limit) {
@@ -96,17 +99,23 @@ public class NoteSearchService {
             if (hits.isEmpty()) {
                 return List.of();
             }
-            Map<Long, NoteEntity> notes = noteMapper.selectBatchIds(
-                    hits.stream().map(VectorSearchResult::getNoteId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
+            Map<Long, NoteEntity> notes = noteMapper
+                    .selectBatchIds(
+                            hits.stream().map(VectorSearchResult::getNoteId).collect(Collectors.toSet()))
+                    .stream()
+                    .collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
             Map<Long, AiSearchReference> unique = new LinkedHashMap<>();
             for (VectorSearchResult hit : hits) {
                 NoteEntity note = notes.get(hit.getNoteId());
                 if (note == null || !Objects.equals(userId, note.getUserId()) || note.getDeletedAt() != null) {
                     continue;
                 }
-                unique.putIfAbsent(note.getId(), new AiSearchReference(note.getId(), note.getTitle(),
-                    TextUtils.summarize(hit.getText(), REFERENCE_SNIPPET_LENGTH)));
+                unique.putIfAbsent(
+                        note.getId(),
+                        new AiSearchReference(
+                                note.getId(),
+                                note.getTitle(),
+                                TextUtils.summarize(hit.getText(), REFERENCE_SNIPPET_LENGTH)));
                 if (unique.size() >= limit) {
                     break;
                 }
@@ -134,9 +143,9 @@ public class NoteSearchService {
             }
         }
         return scores.entrySet().stream()
-            .sorted(Map.Entry.<Long, Double>comparingByValue(Comparator.reverseOrder()))
-            .limit(limit)
-            .map(entry -> byNote.get(entry.getKey()))
-            .toList();
+                .sorted(Map.Entry.<Long, Double>comparingByValue(Comparator.reverseOrder()))
+                .limit(limit)
+                .map(entry -> byNote.get(entry.getKey()))
+                .toList();
     }
 }

@@ -35,9 +35,14 @@ class NoteCacheServiceTest {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> PAGE = new TypeReference<>() {};
 
-    @Mock private StringRedisTemplate redisTemplate;
-    @Mock private ValueOperations<String, String> valueOperations;
-    @Mock private Cursor<String> cursor;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private Cursor<String> cursor;
 
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final NoteQueryRequest request = new NoteQueryRequest();
@@ -45,7 +50,8 @@ class NoteCacheServiceTest {
 
     @BeforeEach
     void setUp() {
-        cache = new NoteCacheService(redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), true);
+        cache = new NoteCacheService(
+                redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), true);
     }
 
     @Test
@@ -57,7 +63,9 @@ class NoteCacheServiceTest {
 
         var response = cache.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Loaded"));
 
-        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Cached");
+        assertThat(response.getRecords())
+                .extracting(NoteSummaryResponse::getTitle)
+                .containsExactly("Cached");
         verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
     }
 
@@ -71,9 +79,12 @@ class NoteCacheServiceTest {
             return page("Loaded");
         });
 
-        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Loaded");
+        assertThat(response.getRecords())
+                .extracting(NoteSummaryResponse::getTitle)
+                .containsExactly("Loaded");
         assertThat(loads).hasValue(1);
-        verify(valueOperations).set(eq(NoteCacheService.noteListKey(1L, "0", "trash", request)), anyString(), any(Duration.class));
+        verify(valueOperations)
+                .set(eq(NoteCacheService.noteListKey(1L, "0", "trash", request)), anyString(), any(Duration.class));
     }
 
     @Test
@@ -92,16 +103,21 @@ class NoteCacheServiceTest {
 
         var response = cache.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Loaded"));
 
-        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Loaded");
+        assertThat(response.getRecords())
+                .extracting(NoteSummaryResponse::getTitle)
+                .containsExactly("Loaded");
     }
 
     @Test
     void disabledCacheBypassesRedisEntirely() {
-        var disabled = new NoteCacheService(redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), false);
+        var disabled = new NoteCacheService(
+                redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), false);
 
         var response = disabled.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Direct"));
 
-        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Direct");
+        assertThat(response.getRecords())
+                .extracting(NoteSummaryResponse::getTitle)
+                .containsExactly("Direct");
         verify(redisTemplate, never()).opsForValue();
     }
 
@@ -118,15 +134,15 @@ class NoteCacheServiceTest {
 
     private static PageResponse<NoteSummaryResponse> page(String title) {
         return PageResponse.<NoteSummaryResponse>builder()
-            .pageNum(1)
-            .pageSize(20)
-            .total(1)
-            .records(List.of(NoteSummaryResponse.builder()
-                .id(100L)
-                .title(title)
-                .pinned(false)
-                .updatedAt(LocalDateTime.of(2026, 7, 9, 10, 0))
-                .build()))
-            .build();
+                .pageNum(1)
+                .pageSize(20)
+                .total(1)
+                .records(List.of(NoteSummaryResponse.builder()
+                        .id(100L)
+                        .title(title)
+                        .pinned(false)
+                        .updatedAt(LocalDateTime.of(2026, 7, 9, 10, 0))
+                        .build()))
+                .build();
     }
 }

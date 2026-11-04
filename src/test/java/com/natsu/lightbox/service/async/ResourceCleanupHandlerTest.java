@@ -8,10 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.*;
 import com.natsu.lightbox.mapper.*;
 import com.natsu.lightbox.service.ImageService;
-
-import org.junit.jupiter.api.*;
-
 import java.util.List;
+import org.junit.jupiter.api.*;
 
 class ResourceCleanupHandlerTest {
     private final ResourceManifestMapper manifests = mock(ResourceManifestMapper.class);
@@ -53,9 +51,7 @@ class ResourceCleanupHandlerTest {
     @Test
     void storageFailurePropagatesSoOutboxRetriesTheSameManifest() throws Exception {
         manifest.setKeysJson(json.writeValueAsString(List.of("note-images/42/old.png")));
-        doThrow(new IllegalStateException("storage offline"))
-                .when(images)
-                .deleteObjectStrict(anyString());
+        doThrow(new IllegalStateException("storage offline")).when(images).deleteObjectStrict(anyString());
         assertThatThrownBy(() -> handler.handle(task)).isInstanceOf(IllegalStateException.class);
         assertThat(manifest.getStatus()).isEqualTo("CLEANUP");
         verify(manifests, never()).updateById(any(ResourceManifestEntity.class));

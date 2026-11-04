@@ -37,8 +37,9 @@ export function useFocusTrap(root: Ref<HTMLElement | null>, active: () => boolea
     if (event.key !== 'Tab' || !active() || activeTraps.at(-1) !== trapId) return
     const container = root.value
     if (!container) return
-    const focusable = [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
-      .filter((element) => !element.hidden && element.getClientRects().length > 0)
+    const focusable = [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+      (element) => !element.hidden && element.getClientRects().length > 0,
+    )
     if (!focusable.length) {
       event.preventDefault()
       container.focus()
@@ -55,19 +56,23 @@ export function useFocusTrap(root: Ref<HTMLElement | null>, active: () => boolea
     }
   }
 
-  watch(active, (open) => {
-    if (open) {
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      activateTrap()
-      document.addEventListener('keydown', onKeydown)
-      void nextTick(focusFirst)
-    } else {
-      document.removeEventListener('keydown', onKeydown)
-      deactivateTrap()
-      previousFocus?.focus()
-      previousFocus = null
-    }
-  }, { immediate: true })
+  watch(
+    active,
+    (open) => {
+      if (open) {
+        previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        activateTrap()
+        document.addEventListener('keydown', onKeydown)
+        void nextTick(focusFirst)
+      } else {
+        document.removeEventListener('keydown', onKeydown)
+        deactivateTrap()
+        previousFocus?.focus()
+        previousFocus = null
+      }
+    },
+    { immediate: true },
+  )
 
   onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKeydown)

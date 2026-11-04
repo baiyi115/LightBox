@@ -1,11 +1,11 @@
 package com.natsu.lightbox.service.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.ResultCode;
@@ -21,9 +21,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.springframework.stereotype.Service;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -47,10 +47,11 @@ public class AgentConversationService {
     private final ObjectMapper objectMapper;
     private final AiProperties aiProperties;
 
-    public AgentConversationService(AgentConversationMapper conversationMapper,
-                                    AgentMessageMapper messageMapper,
-                                    ObjectMapper objectMapper,
-                                    AiProperties aiProperties) {
+    public AgentConversationService(
+            AgentConversationMapper conversationMapper,
+            AgentMessageMapper messageMapper,
+            ObjectMapper objectMapper,
+            AiProperties aiProperties) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
         this.objectMapper = objectMapper;
@@ -69,49 +70,44 @@ public class AgentConversationService {
         return toConversationResponse(conversation);
     }
 
-    public PageResponse<AgentConversationResponse> listConversations(Long userId,
-                                                                     long pageNum,
-                                                                     long pageSize) {
+    public PageResponse<AgentConversationResponse> listConversations(Long userId, long pageNum, long pageSize) {
         Page<AgentConversationEntity> page = conversationMapper.selectPage(
-            new Page<>(pageNum, pageSize),
-            new LambdaQueryWrapper<AgentConversationEntity>()
-                .eq(AgentConversationEntity::getUserId, userId)
-                .isNull(AgentConversationEntity::getArchivedAt)
-                .orderByDesc(AgentConversationEntity::getUpdatedAt, AgentConversationEntity::getId));
+                new Page<>(pageNum, pageSize),
+                new LambdaQueryWrapper<AgentConversationEntity>()
+                        .eq(AgentConversationEntity::getUserId, userId)
+                        .isNull(AgentConversationEntity::getArchivedAt)
+                        .orderByDesc(AgentConversationEntity::getUpdatedAt, AgentConversationEntity::getId));
         return PageResponse.<AgentConversationResponse>builder()
-            .pageNum(page.getCurrent())
-            .pageSize(page.getSize())
-            .total(page.getTotal())
-            .records(page.getRecords().stream().map(this::toConversationResponse).toList())
-            .build();
+                .pageNum(page.getCurrent())
+                .pageSize(page.getSize())
+                .total(page.getTotal())
+                .records(page.getRecords().stream()
+                        .map(this::toConversationResponse)
+                        .toList())
+                .build();
     }
 
-    public PageResponse<AgentMessageResponse> listMessages(Long userId,
-                                                           Long conversationId,
-                                                           long pageNum,
-                                                           long pageSize) {
+    public PageResponse<AgentMessageResponse> listMessages(
+            Long userId, Long conversationId, long pageNum, long pageSize) {
         getOwnedConversation(userId, conversationId);
         Page<AgentMessageEntity> page = messageMapper.selectPage(
-            new Page<>(pageNum, pageSize),
-            new LambdaQueryWrapper<AgentMessageEntity>()
-                .eq(AgentMessageEntity::getConversationId, conversationId)
-                .orderByDesc(AgentMessageEntity::getId));
-        List<AgentMessageResponse> records = new ArrayList<>(page.getRecords().stream()
-            .map(this::toMessageResponse)
-            .toList());
+                new Page<>(pageNum, pageSize),
+                new LambdaQueryWrapper<AgentMessageEntity>()
+                        .eq(AgentMessageEntity::getConversationId, conversationId)
+                        .orderByDesc(AgentMessageEntity::getId));
+        List<AgentMessageResponse> records = new ArrayList<>(
+                page.getRecords().stream().map(this::toMessageResponse).toList());
         Collections.reverse(records);
         return PageResponse.<AgentMessageResponse>builder()
-            .pageNum(page.getCurrent())
-            .pageSize(page.getSize())
-            .total(page.getTotal())
-            .records(records)
-            .build();
+                .pageNum(page.getCurrent())
+                .pageSize(page.getSize())
+                .total(page.getTotal())
+                .records(records)
+                .build();
     }
 
-    public AgentConversationResponse updateConversation(Long userId,
-                                                        Long conversationId,
-                                                        String title,
-                                                        Boolean archived) {
+    public AgentConversationResponse updateConversation(
+            Long userId, Long conversationId, String title, Boolean archived) {
         AgentConversationEntity conversation = getOwnedConversation(userId, conversationId);
         if (!StringUtils.hasText(title) && archived == null) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "No conversation changes provided");
@@ -119,9 +115,9 @@ public class AgentConversationService {
 
         LocalDateTime now = LocalDateTime.now();
         LambdaUpdateWrapper<AgentConversationEntity> update = new LambdaUpdateWrapper<AgentConversationEntity>()
-            .eq(AgentConversationEntity::getId, conversationId)
-            .eq(AgentConversationEntity::getUserId, userId)
-            .set(AgentConversationEntity::getUpdatedAt, now);
+                .eq(AgentConversationEntity::getId, conversationId)
+                .eq(AgentConversationEntity::getUserId, userId)
+                .set(AgentConversationEntity::getUpdatedAt, now);
         if (StringUtils.hasText(title)) {
             String normalizedTitle = normalizeTitle(title, DEFAULT_TITLE);
             update.set(AgentConversationEntity::getTitle, normalizedTitle);
@@ -131,7 +127,7 @@ public class AgentConversationService {
             LocalDateTime archivedAt = archived ? now : null;
             String status = archived ? CONVERSATION_ARCHIVED : CONVERSATION_ACTIVE;
             update.set(AgentConversationEntity::getArchivedAt, archivedAt)
-                .set(AgentConversationEntity::getStatus, status);
+                    .set(AgentConversationEntity::getStatus, status);
             conversation.setArchivedAt(archivedAt);
             conversation.setStatus(status);
         }
@@ -143,17 +139,15 @@ public class AgentConversationService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteConversation(Long userId, Long conversationId) {
         getOwnedConversation(userId, conversationId);
-        messageMapper.delete(new LambdaQueryWrapper<AgentMessageEntity>()
-            .eq(AgentMessageEntity::getConversationId, conversationId));
+        messageMapper.delete(
+                new LambdaQueryWrapper<AgentMessageEntity>().eq(AgentMessageEntity::getConversationId, conversationId));
         conversationMapper.delete(new LambdaQueryWrapper<AgentConversationEntity>()
-            .eq(AgentConversationEntity::getId, conversationId)
-            .eq(AgentConversationEntity::getUserId, userId));
+                .eq(AgentConversationEntity::getId, conversationId)
+                .eq(AgentConversationEntity::getUserId, userId));
     }
 
-    public AgentConversationEntity resolveConversation(Long userId,
-                                                       Long conversationId,
-                                                       String legacySessionId,
-                                                       String firstQuery) {
+    public AgentConversationEntity resolveConversation(
+            Long userId, Long conversationId, String legacySessionId, String firstQuery) {
         Long resolvedId = conversationId != null ? conversationId : parseLegacyConversationId(legacySessionId);
         if (resolvedId != null) {
             return getOwnedConversation(userId, resolvedId);
@@ -164,25 +158,23 @@ public class AgentConversationService {
 
     public List<AgentMessage> loadModelContext(Long userId, Long conversationId) {
         getOwnedConversation(userId, conversationId);
-        AiProperties.Context contextConfig = aiProperties.getContext() == null
-            ? new AiProperties.Context()
-            : aiProperties.getContext();
+        AiProperties.Context contextConfig =
+                aiProperties.getContext() == null ? new AiProperties.Context() : aiProperties.getContext();
         int messageLimit = Math.min(
-            MAX_CONTEXT_MESSAGE_LIMIT,
-            Math.max(MIN_CONTEXT_MESSAGE_LIMIT, contextConfig.getMaxHistoryMessages()));
-        List<AgentMessageEntity> history = new ArrayList<>(messageMapper.selectList(
-            new LambdaQueryWrapper<AgentMessageEntity>()
-                .eq(AgentMessageEntity::getConversationId, conversationId)
-                .eq(AgentMessageEntity::getStatus, MESSAGE_COMPLETED)
-                .in(AgentMessageEntity::getRole, "user", "assistant")
-                .orderByDesc(AgentMessageEntity::getId)
-                .last("LIMIT " + messageLimit)));
+                MAX_CONTEXT_MESSAGE_LIMIT, Math.max(MIN_CONTEXT_MESSAGE_LIMIT, contextConfig.getMaxHistoryMessages()));
+        List<AgentMessageEntity> history =
+                new ArrayList<>(messageMapper.selectList(new LambdaQueryWrapper<AgentMessageEntity>()
+                        .eq(AgentMessageEntity::getConversationId, conversationId)
+                        .eq(AgentMessageEntity::getStatus, MESSAGE_COMPLETED)
+                        .in(AgentMessageEntity::getRole, "user", "assistant")
+                        .orderByDesc(AgentMessageEntity::getId)
+                        .last("LIMIT " + messageLimit)));
         Collections.reverse(history);
         List<AgentMessage> messages = history.stream()
-            .map(message -> "assistant".equals(message.getRole())
-                ? AgentMessage.assistant(message.getContent())
-                : AgentMessage.user(message.getContent()))
-            .toList();
+                .map(message -> "assistant".equals(message.getRole())
+                        ? AgentMessage.assistant(message.getContent())
+                        : AgentMessage.user(message.getContent()))
+                .toList();
         int tokenBudget = Math.max(MIN_CONTEXT_TOKEN_BUDGET, contextConfig.getMaxHistoryTokens());
         return trimHistoryToBudget(messages, tokenBudget);
     }
@@ -236,7 +228,7 @@ public class AgentConversationService {
         }
         int asciiCharacters = 0;
         int nonAsciiCharacters = 0;
-        for (int offset = 0; offset < content.length();) {
+        for (int offset = 0; offset < content.length(); ) {
             int codePoint = content.codePointAt(offset);
             if (codePoint <= 0x7f) {
                 asciiCharacters++;
@@ -289,11 +281,11 @@ public class AgentConversationService {
         messageMapper.insert(assistantMessage);
 
         LambdaUpdateWrapper<AgentConversationEntity> update = new LambdaUpdateWrapper<AgentConversationEntity>()
-            .eq(AgentConversationEntity::getId, conversationId)
-            .eq(AgentConversationEntity::getUserId, userId)
-            .set(AgentConversationEntity::getUpdatedAt, now)
-            .set(AgentConversationEntity::getStatus, CONVERSATION_ACTIVE)
-            .set(AgentConversationEntity::getArchivedAt, null);
+                .eq(AgentConversationEntity::getId, conversationId)
+                .eq(AgentConversationEntity::getUserId, userId)
+                .set(AgentConversationEntity::getUpdatedAt, now)
+                .set(AgentConversationEntity::getStatus, CONVERSATION_ACTIVE)
+                .set(AgentConversationEntity::getArchivedAt, null);
         if (!retry && DEFAULT_TITLE.equals(conversation.getTitle())) {
             update.set(AgentConversationEntity::getTitle, generatedTitle(query));
         }
@@ -311,8 +303,8 @@ public class AgentConversationService {
     public void prepareRetry(Long userId, Long conversationId, Long assistantMessageId) {
         getOwnedConversation(userId, conversationId);
         LambdaQueryWrapper<AgentMessageEntity> query = new LambdaQueryWrapper<AgentMessageEntity>()
-            .eq(AgentMessageEntity::getConversationId, conversationId)
-            .eq(AgentMessageEntity::getRole, "assistant");
+                .eq(AgentMessageEntity::getConversationId, conversationId)
+                .eq(AgentMessageEntity::getRole, "assistant");
         if (assistantMessageId != null) {
             query.eq(AgentMessageEntity::getId, assistantMessageId);
         } else {
@@ -338,20 +330,18 @@ public class AgentConversationService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void recoverInterruptedMessages() {
-        messageMapper.update(null, new LambdaUpdateWrapper<AgentMessageEntity>()
-            .eq(AgentMessageEntity::getStatus, MESSAGE_GENERATING)
-            .set(AgentMessageEntity::getStatus, MESSAGE_FAILED)
-            .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
+        messageMapper.update(
+                null,
+                new LambdaUpdateWrapper<AgentMessageEntity>()
+                        .eq(AgentMessageEntity::getStatus, MESSAGE_GENERATING)
+                        .set(AgentMessageEntity::getStatus, MESSAGE_FAILED)
+                        .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
     }
 
-    public void resolveAction(Long userId,
-                              Long conversationId,
-                              Long assistantMessageId,
-                              String actionId,
-                              String status) throws Exception {
+    public void resolveAction(Long userId, Long conversationId, Long assistantMessageId, String actionId, String status)
+            throws Exception {
         getOwnedConversation(userId, conversationId);
-        AgentMessageEntity message = messageMapper.selectOne(
-            new LambdaQueryWrapper<AgentMessageEntity>()
+        AgentMessageEntity message = messageMapper.selectOne(new LambdaQueryWrapper<AgentMessageEntity>()
                 .eq(AgentMessageEntity::getId, assistantMessageId)
                 .eq(AgentMessageEntity::getConversationId, conversationId)
                 .eq(AgentMessageEntity::getRole, "assistant"));
@@ -372,35 +362,36 @@ public class AgentConversationService {
             }
         }
         if (changed) {
-            messageMapper.update(null, new LambdaUpdateWrapper<AgentMessageEntity>()
-                .eq(AgentMessageEntity::getId, assistantMessageId)
-                .eq(AgentMessageEntity::getConversationId, conversationId)
-                .set(AgentMessageEntity::getMetadataJson, objectMapper.writeValueAsString(metadata))
-                .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
+            messageMapper.update(
+                    null,
+                    new LambdaUpdateWrapper<AgentMessageEntity>()
+                            .eq(AgentMessageEntity::getId, assistantMessageId)
+                            .eq(AgentMessageEntity::getConversationId, conversationId)
+                            .set(AgentMessageEntity::getMetadataJson, objectMapper.writeValueAsString(metadata))
+                            .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
         }
     }
 
-    private void updateAssistant(Long assistantMessageId,
-                                 String content,
-                                 String status,
-                                 String metadataJson) {
-        messageMapper.update(null, new LambdaUpdateWrapper<AgentMessageEntity>()
-            .eq(AgentMessageEntity::getId, assistantMessageId)
-            .set(AgentMessageEntity::getContent, content == null ? "" : content)
-            .set(AgentMessageEntity::getStatus, status)
-            .set(AgentMessageEntity::getMetadataJson, metadataJson)
-            .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
+    private void updateAssistant(Long assistantMessageId, String content, String status, String metadataJson) {
+        messageMapper.update(
+                null,
+                new LambdaUpdateWrapper<AgentMessageEntity>()
+                        .eq(AgentMessageEntity::getId, assistantMessageId)
+                        .set(AgentMessageEntity::getContent, content == null ? "" : content)
+                        .set(AgentMessageEntity::getStatus, status)
+                        .set(AgentMessageEntity::getMetadataJson, metadataJson)
+                        .set(AgentMessageEntity::getUpdatedAt, LocalDateTime.now()));
     }
 
     private AgentConversationEntity getOwnedConversation(Long userId, Long conversationId) {
         return OwnershipGuard.getOwned(
-            conversationMapper,
-            AgentConversationEntity::getId,
-            conversationId,
-            AgentConversationEntity::getUserId,
-            userId,
-            ResultCode.NOT_FOUND,
-            "Agent conversation not found");
+                conversationMapper,
+                AgentConversationEntity::getId,
+                conversationId,
+                AgentConversationEntity::getUserId,
+                userId,
+                ResultCode.NOT_FOUND,
+                "Agent conversation not found");
     }
 
     private Long parseLegacyConversationId(String legacySessionId) {
@@ -420,8 +411,8 @@ public class AgentConversationService {
         }
         String normalized = query.replaceAll("\\s+", " ").trim();
         return normalized.length() > GENERATED_TITLE_LIMIT
-            ? normalized.substring(0, GENERATED_TITLE_LIMIT) + "…"
-            : normalized;
+                ? normalized.substring(0, GENERATED_TITLE_LIMIT) + "…"
+                : normalized;
     }
 
     private String normalizeTitle(String title, String fallback) {
@@ -434,29 +425,28 @@ public class AgentConversationService {
 
     private AgentConversationResponse toConversationResponse(AgentConversationEntity entity) {
         return AgentConversationResponse.builder()
-            .id(entity.getId())
-            .title(entity.getTitle())
-            .status(entity.getStatus())
-            .createdAt(entity.getCreatedAt())
-            .updatedAt(entity.getUpdatedAt())
-            .archivedAt(entity.getArchivedAt())
-            .build();
+                .id(entity.getId())
+                .title(entity.getTitle())
+                .status(entity.getStatus())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .archivedAt(entity.getArchivedAt())
+                .build();
     }
 
     private AgentMessageResponse toMessageResponse(AgentMessageEntity entity) {
         return AgentMessageResponse.builder()
-            .id(entity.getId())
-            .conversationId(entity.getConversationId())
-            .role(entity.getRole())
-            .content(entity.getContent())
-            .status(entity.getStatus())
-            .toolName(entity.getToolName())
-            .metadataJson(entity.getMetadataJson())
-            .createdAt(entity.getCreatedAt())
-            .updatedAt(entity.getUpdatedAt())
-            .build();
+                .id(entity.getId())
+                .conversationId(entity.getConversationId())
+                .role(entity.getRole())
+                .content(entity.getContent())
+                .status(entity.getStatus())
+                .toolName(entity.getToolName())
+                .metadataJson(entity.getMetadataJson())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 
-    public record AgentTurn(Long conversationId, Long userMessageId, Long assistantMessageId) {
-    }
+    public record AgentTurn(Long conversationId, Long userMessageId, Long assistantMessageId) {}
 }

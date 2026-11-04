@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  getNoteAiStatus,
-  regenerateNoteAi,
-  retryNoteTask,
-  type NoteAiStatus,
-  type NoteTask,
-} from '@/api/note'
+import { getNoteAiStatus, regenerateNoteAi, retryNoteTask, type NoteAiStatus, type NoteTask } from '@/api/note'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { formatTime } from '@/utils/formatTime'
 
@@ -138,17 +132,12 @@ onBeforeUnmount(() => {
   <section class="ai-status" aria-label="AI 摘要与任务">
     <header class="ai-status__header">
       <h3>AI 摘要</h3>
-      <button
-        type="button"
-        class="ai-status__action"
-        :disabled="busy || runtime.isIsolated"
-        @click="retry()"
-      >重新生成</button>
+      <button type="button" class="ai-status__action" :disabled="busy || runtime.isIsolated" @click="retry()">
+        重新生成
+      </button>
     </header>
 
-    <p v-if="runtime.isIsolated" class="ai-status__hint">
-      演示与模板工作区使用已有摘要，不生成后台 AI 任务。
-    </p>
+    <p v-if="runtime.isIsolated" class="ai-status__hint">演示与模板工作区使用已有摘要，不生成后台 AI 任务。</p>
 
     <p v-if="status?.summary" class="ai-status__summary">{{ status.summary }}</p>
     <p v-else class="ai-status__summary ai-status__summary--empty">暂无摘要。启用 AI 后可生成。</p>
@@ -176,7 +165,9 @@ onBeforeUnmount(() => {
             class="ai-status__action"
             :disabled="busy || runtime.isIsolated"
             @click="retry(task)"
-          >重试</button>
+          >
+            重试
+          </button>
         </div>
         <small v-if="task.status === 'SKIPPED'" class="ai-status__note">
           内容未变化或已再次修改、笔记已删除或 AI 未启用时，任务会跳过。

@@ -30,11 +30,12 @@ public class AgentToolExecutor {
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
 
-    public AgentToolExecutor(NoteSearchService noteSearchService,
-                             NoteService noteService,
-                             AgentPendingActionService pendingActions,
-                             AgentContextBudget contextBudget,
-                             ObjectMapper objectMapper) {
+    public AgentToolExecutor(
+            NoteSearchService noteSearchService,
+            NoteService noteService,
+            AgentPendingActionService pendingActions,
+            AgentContextBudget contextBudget,
+            ObjectMapper objectMapper) {
         this.noteSearchService = noteSearchService;
         this.noteService = noteService;
         this.pendingActions = pendingActions;
@@ -42,29 +43,29 @@ public class AgentToolExecutor {
         this.objectMapper = objectMapper;
     }
 
-    public String executeTool(AgentToolCall toolCall,
-                              Long userId,
-                              Consumer<AgentEvent> eventConsumer,
-                              AgentRunMetadata runMetadata,
-                              AgentConversationService.AgentTurn turn) {
+    public String executeTool(
+            AgentToolCall toolCall,
+            Long userId,
+            Consumer<AgentEvent> eventConsumer,
+            AgentRunMetadata runMetadata,
+            AgentConversationService.AgentTurn turn) {
         return executeTool(toolCall, userId, eventConsumer, runMetadata, turn, null);
     }
 
-    public String executeTool(AgentToolCall toolCall,
-                              Long userId,
-                              Consumer<AgentEvent> eventConsumer,
-                              AgentRunMetadata runMetadata,
-                              AgentConversationService.AgentTurn turn,
-                              Long runId) {
+    public String executeTool(
+            AgentToolCall toolCall,
+            Long userId,
+            Consumer<AgentEvent> eventConsumer,
+            AgentRunMetadata runMetadata,
+            AgentConversationService.AgentTurn turn,
+            Long runId) {
         try {
             switch (toolCall.name()) {
                 case "search_notes": {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(
-                            toolCall.arguments(), Map.class);
+                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
                     String query = (String) args.get("query");
-                    List<AiSearchReference> refs =
-                            noteSearchService.searchReferences(query, userId);
+                    List<AiSearchReference> refs = noteSearchService.searchReferences(query, userId);
                     if (refs.isEmpty()) {
                         return "No matching notes found.";
                     }
@@ -94,8 +95,7 @@ public class AgentToolExecutor {
                 }
                 case "get_note_content": {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(
-                            toolCall.arguments(), Map.class);
+                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
                     Long noteId = readLong(args, "note_id");
                     NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
                     runMetadata.rememberNote(note);
@@ -103,29 +103,27 @@ public class AgentToolExecutor {
                 }
                 case "create_note": {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(
-                            toolCall.arguments(), Map.class);
+                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
                     Long parentId = readLong(args, "parent_note_id");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, toolCall.id(), "create_note", null, parentId, title, content, runId);
+                            userId, turn, toolCall.id(), "create_note", null, parentId, title, content, runId);
                     pendingActions.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
-                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                            toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
                     return "Create note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 case "update_note": {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(
-                            toolCall.arguments(), Map.class);
+                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
                     Long noteId = readLong(args, "note_id");
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
+                            userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
                     if ("update_note".equals(action.getType())) {
                         NoteDetailResponse baseline = runMetadata.readNote(action.getNoteId());
                         if (baseline == null || baseline.getVersion() == null) {
@@ -138,7 +136,7 @@ public class AgentToolExecutor {
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
-                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                            toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
                     return "Update note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
                 }
                 default:
@@ -169,7 +167,7 @@ public class AgentToolExecutor {
         req.setSortOrder(current.getSortOrder());
         if (action.getExpectedVersion() == null || !action.getExpectedVersion().equals(current.getVersion())) {
             throw new com.natsu.lightbox.common.exception.BusinessException(
-                com.natsu.lightbox.common.ResultCode.CONFLICT, "笔记已修改，请重新读取笔记并生成提议");
+                    com.natsu.lightbox.common.ResultCode.CONFLICT, "笔记已修改，请重新读取笔记并生成提议");
         }
         req.setExpectedVersion(action.getExpectedVersion());
         noteService.updateNote(action.getNoteId(), req);
@@ -183,38 +181,39 @@ public class AgentToolExecutor {
         try {
             NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
             return AgentMessage.user("Current note context:\n"
-                + "note_id: " + note.getId() + "\n"
-                + "title: " + note.getTitle() + "\n"
-                + "content_md:\n" + contextBudget.limitContext(note.getContentMd()));
+                    + "note_id: " + note.getId() + "\n"
+                    + "title: " + note.getTitle() + "\n"
+                    + "content_md:\n" + contextBudget.limitContext(note.getContentMd()));
         } catch (Exception ex) {
             log.warn("Failed to load current note context noteId={}", noteId, ex);
             return null;
         }
     }
 
-    private AgentPendingAction pendingAction(Long userId,
-                                             AgentConversationService.AgentTurn turn,
-                                             String toolCallId,
-                                             String type,
-                                             Long noteId,
-                                             Long parentId,
-                                             String title,
-                                             String content,
-                                             Long runId) {
+    private AgentPendingAction pendingAction(
+            Long userId,
+            AgentConversationService.AgentTurn turn,
+            String toolCallId,
+            String type,
+            Long noteId,
+            Long parentId,
+            String title,
+            String content,
+            Long runId) {
         return AgentPendingAction.builder()
-            .actionId(UUID.randomUUID().toString())
-            .toolCallId(toolCallId)
-            .userId(userId)
-            .type(type)
-            .conversationId(turn != null ? turn.conversationId() : null)
-            .runId(runId)
-            .assistantMessageId(turn != null ? turn.assistantMessageId() : null)
-            .noteId(noteId)
-            .parentId(parentId)
-            .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
-            .contentMd("create_note".equals(type) && content == null ? "" : content)
-            .expiresAt(System.currentTimeMillis() + AgentPendingActionService.ACTION_TTL.toMillis())
-            .build();
+                .actionId(UUID.randomUUID().toString())
+                .toolCallId(toolCallId)
+                .userId(userId)
+                .type(type)
+                .conversationId(turn != null ? turn.conversationId() : null)
+                .runId(runId)
+                .assistantMessageId(turn != null ? turn.assistantMessageId() : null)
+                .noteId(noteId)
+                .parentId(parentId)
+                .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
+                .contentMd("create_note".equals(type) && content == null ? "" : content)
+                .expiresAt(System.currentTimeMillis() + AgentPendingActionService.ACTION_TTL.toMillis())
+                .build();
     }
 
     private void appendNoteContent(StringBuilder sb, Long noteId) {

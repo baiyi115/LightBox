@@ -22,8 +22,7 @@ public class AiSummaryService {
 
     /** The stored summary was generated from exactly this title and text. */
     public static boolean isCurrent(NoteEntity note) {
-        return note.getSummary() != null
-            && Objects.equals(note.getSummaryFingerprint(), ContentFingerprint.of(note));
+        return note.getSummary() != null && Objects.equals(note.getSummaryFingerprint(), ContentFingerprint.of(note));
     }
 
     /**
@@ -44,15 +43,17 @@ public class AiSummaryService {
         if (summary == null || summary.isBlank()) {
             throw new IllegalStateException("AI returned an empty summary");
         }
-        int updated = noteMapper.update(null, new UpdateWrapper<NoteEntity>()
-            .eq("id", note.getId())
-            .eq("user_id", note.getUserId())
-            .eq("title", title)
-            .eq("content_plain", content)
-            .isNull("deleted_at")
-            .set("summary", summary)
-            .set("summary_fingerprint", ContentFingerprint.of(title, content))
-            .set("summary_generated_at", LocalDateTime.now()));
+        int updated = noteMapper.update(
+                null,
+                new UpdateWrapper<NoteEntity>()
+                        .eq("id", note.getId())
+                        .eq("user_id", note.getUserId())
+                        .eq("title", title)
+                        .eq("content_plain", content)
+                        .isNull("deleted_at")
+                        .set("summary", summary)
+                        .set("summary_fingerprint", ContentFingerprint.of(title, content))
+                        .set("summary_generated_at", LocalDateTime.now()));
         if (updated == 0) {
             throw new TaskSkippedException("Summary source changed during generation");
         }

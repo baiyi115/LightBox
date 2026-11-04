@@ -34,7 +34,6 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
-import org.testcontainers.utility.MountableFile;
 
 /**
  * Retrieval-quality harness for the T5 RAG chain: it indexes a small labelled
@@ -72,23 +71,23 @@ class RagQualityEvalIT {
 
     @Container
     @ServiceConnection
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.0.39"))
-        .withDatabaseName("lightbox")
-        .withCopyFileToContainer(
-            MountableFile.forHostPath("sql/lightbox.sql"),
-            "/docker-entrypoint-initdb.d/01-lightbox.sql");
+    static final MySQLContainer<?> MYSQL =
+            new MySQLContainer<>(DockerImageName.parse("mysql:8.0.39")).withDatabaseName("lightbox");
 
     @Container
     @ServiceConnection
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-        .withExposedPorts(6379);
+    static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
     @Autowired
     private NoteMapper noteMapper;
+
     @Autowired
     private VectorSearchService vectorSearchService;
+
     @Autowired
     private EmbeddingClient embeddingClient;
 
@@ -98,15 +97,17 @@ class RagQualityEvalIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        assumeTrue(embeddingClient.isAvailable(),
-            "No embeddings endpoint configured (LIGHTBOX_AI_EMBEDDING_BASE_URL / _API_KEY).");
-        assumeTrue(embeddingClient.isAvailable(),
-            "No embeddings endpoint configured (LIGHTBOX_AI_EMBEDDING_BASE_URL / _API_KEY).");
+        assumeTrue(
+                embeddingClient.isAvailable(),
+                "No embeddings endpoint configured (LIGHTBOX_AI_EMBEDDING_BASE_URL / _API_KEY).");
+        assumeTrue(
+                embeddingClient.isAvailable(),
+                "No embeddings endpoint configured (LIGHTBOX_AI_EMBEDDING_BASE_URL / _API_KEY).");
 
         jdbcTemplate.execute("DELETE FROM note");
         jdbcTemplate.execute("DELETE FROM `user`");
         jdbcTemplate.update(
-            "INSERT INTO `user` (username, password, email) VALUES ('rag-eval', 'x', 'rag-eval@example.com')");
+                "INSERT INTO `user` (username, password, email) VALUES ('rag-eval', 'x', 'rag-eval@example.com')");
         userId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
         List<JsonNode> corpus = readJsonl("rag-eval/corpus.jsonl");
@@ -136,7 +137,9 @@ class RagQualityEvalIT {
 
         // Guard: an endpoint that answers but returns nothing usable would make
         // every vector metric look like a quality result of 0.
-        assertThat(embeddingClient.embed("自检")).as("embedding endpoint must return a vector").isNotEmpty();
+        assertThat(embeddingClient.embed("自检"))
+                .as("embedding endpoint must return a vector")
+                .isNotEmpty();
 
         List<QueryOutcome> outcomes = new ArrayList<>();
         for (JsonNode query : queries) {
@@ -146,11 +149,11 @@ class RagQualityEvalIT {
                 expected.add(noteIdByKey.get(id.asText()));
             }
             outcomes.add(new QueryOutcome(
-                text,
-                query.get("type").asText(),
-                expected,
-                timed(() -> vectorTopK(text)),
-                timed(() -> fulltextTopK(text))));
+                    text,
+                    query.get("type").asText(),
+                    expected,
+                    timed(() -> vectorTopK(text)),
+                    timed(() -> fulltextTopK(text))));
         }
 
         String report = renderReport(outcomes);
@@ -171,10 +174,10 @@ class RagQualityEvalIT {
 
     private List<Long> fulltextTopK(String query) {
         return noteMapper.searchByFulltext(userId, query, TOP_K, 0).stream()
-            .map(NoteEntity::getId)
-            .distinct()
-            .limit(TOP_K)
-            .toList();
+                .map(NoteEntity::getId)
+                .distinct()
+                .limit(TOP_K)
+                .toList();
     }
 
     private TimedResult timed(java.util.function.Supplier<List<Long>> call) {
@@ -186,45 +189,87 @@ class RagQualityEvalIT {
     private String renderReport(List<QueryOutcome> outcomes) {
         StringBuilder sb = new StringBuilder();
         sb.append("### RAG 检索质量实测（").append(java.time.LocalDate.now()).append("）\n\n");
-        sb.append("语料 ").append(noteIdByKey.size()).append(" 篇笔记，标注查询 ")
-            .append(outcomes.size()).append(" 条，top-k=").append(TOP_K)
-            .append("，向量相似度阈值 ").append(MIN_SCORE)
-            .append("，embedding 模型 ").append(System.getenv().getOrDefault(
-                "LIGHTBOX_AI_EMBEDDING_MODEL", "(default)")).append("\n\n");
+        sb.append("语料 ")
+                .append(noteIdByKey.size())
+                .append(" 篇笔记，标注查询 ")
+                .append(outcomes.size())
+                .append(" 条，top-k=")
+                .append(TOP_K)
+                .append("，向量相似度阈值 ")
+                .append(MIN_SCORE)
+                .append("，embedding 模型 ")
+                .append(System.getenv().getOrDefault("LIGHTBOX_AI_EMBEDDING_MODEL", "(default)"))
+                .append("\n\n");
         sb.append("| 查询 | 类型 | 期望笔记 | 向量 top-1 | 向量命中@5 | 向量耗时(ms) | 全文命中@5 | 全文耗时(ms) |\n");
         sb.append("|---|---|---|---|---|---|---|---|\n");
         for (QueryOutcome o : outcomes) {
-            sb.append("| ").append(o.query())
-                .append(" | ").append(o.type())
-                .append(" | ").append(o.expected())
-                .append(" | ").append(o.vector().ids().isEmpty() ? "-" : o.vector().ids().get(0))
-                .append(" | ").append(hit(o) ? "✓" : "✗")
-                .append(" | ").append(String.format("%.1f", o.vector().millis()))
-                .append(" | ").append(hitFulltext(o) ? "✓" : "✗")
-                .append(" | ").append(String.format("%.1f", o.fulltext().millis()))
-                .append(" |\n");
+            sb.append("| ")
+                    .append(o.query())
+                    .append(" | ")
+                    .append(o.type())
+                    .append(" | ")
+                    .append(o.expected())
+                    .append(" | ")
+                    .append(o.vector().ids().isEmpty() ? "-" : o.vector().ids().get(0))
+                    .append(" | ")
+                    .append(hit(o) ? "✓" : "✗")
+                    .append(" | ")
+                    .append(String.format("%.1f", o.vector().millis()))
+                    .append(" | ")
+                    .append(hitFulltext(o) ? "✓" : "✗")
+                    .append(" | ")
+                    .append(String.format("%.1f", o.fulltext().millis()))
+                    .append(" |\n");
         }
         long vectorHits = outcomes.stream().filter(this::hit).count();
         long fulltextHits = outcomes.stream().filter(this::hitFulltext).count();
-        double vectorTop1 = outcomes.stream().filter(o -> !o.vector().ids().isEmpty()
-            && o.expected().contains(o.vector().ids().get(0))).count();
-        double fulltextTop1 = outcomes.stream().filter(o -> !o.fulltext().ids().isEmpty()
-            && o.expected().contains(o.fulltext().ids().get(0))).count();
-        double vectorMrr = outcomes.stream().mapToDouble(o -> reciprocalRank(o.vector().ids(), o.expected())).average().orElse(0);
-        double fulltextMrr = outcomes.stream().mapToDouble(o -> reciprocalRank(o.fulltext().ids(), o.expected())).average().orElse(0);
+        double vectorTop1 = outcomes.stream()
+                .filter(o -> !o.vector().ids().isEmpty()
+                        && o.expected().contains(o.vector().ids().get(0)))
+                .count();
+        double fulltextTop1 = outcomes.stream()
+                .filter(o -> !o.fulltext().ids().isEmpty()
+                        && o.expected().contains(o.fulltext().ids().get(0)))
+                .count();
+        double vectorMrr = outcomes.stream()
+                .mapToDouble(o -> reciprocalRank(o.vector().ids(), o.expected()))
+                .average()
+                .orElse(0);
+        double fulltextMrr = outcomes.stream()
+                .mapToDouble(o -> reciprocalRank(o.fulltext().ids(), o.expected()))
+                .average()
+                .orElse(0);
 
         sb.append("\n**汇总**（n=").append(outcomes.size()).append("）\n\n");
         sb.append("| 路径 | hit@1 | hit@5 | MRR | 平均耗时(ms) |\n|---|---|---|---|---|\n");
-        sb.append("| 向量检索 | ").append(pct(vectorTop1, outcomes.size()))
-            .append(" | ").append(pct(vectorHits, outcomes.size()))
-            .append(" | ").append(String.format("%.3f", vectorMrr))
-            .append(" | ").append(String.format("%.1f", outcomes.stream().mapToDouble(o -> o.vector().millis()).average().orElse(0)))
-            .append(" |\n");
-        sb.append("| 全文检索 (ngram FULLTEXT) | ").append(pct(fulltextTop1, outcomes.size()))
-            .append(" | ").append(pct(fulltextHits, outcomes.size()))
-            .append(" | ").append(String.format("%.3f", fulltextMrr))
-            .append(" | ").append(String.format("%.1f", outcomes.stream().mapToDouble(o -> o.fulltext().millis()).average().orElse(0)))
-            .append(" |\n");
+        sb.append("| 向量检索 | ")
+                .append(pct(vectorTop1, outcomes.size()))
+                .append(" | ")
+                .append(pct(vectorHits, outcomes.size()))
+                .append(" | ")
+                .append(String.format("%.3f", vectorMrr))
+                .append(" | ")
+                .append(String.format(
+                        "%.1f",
+                        outcomes.stream()
+                                .mapToDouble(o -> o.vector().millis())
+                                .average()
+                                .orElse(0)))
+                .append(" |\n");
+        sb.append("| 全文检索 (ngram FULLTEXT) | ")
+                .append(pct(fulltextTop1, outcomes.size()))
+                .append(" | ")
+                .append(pct(fulltextHits, outcomes.size()))
+                .append(" | ")
+                .append(String.format("%.3f", fulltextMrr))
+                .append(" | ")
+                .append(String.format(
+                        "%.1f",
+                        outcomes.stream()
+                                .mapToDouble(o -> o.fulltext().millis())
+                                .average()
+                                .orElse(0)))
+                .append(" |\n");
         return sb.toString();
     }
 
@@ -265,10 +310,8 @@ class RagQualityEvalIT {
         return rows;
     }
 
-    private record TimedResult(List<Long> ids, double millis) {
-    }
+    private record TimedResult(List<Long> ids, double millis) {}
 
-    private record QueryOutcome(String query, String type, List<Long> expected,
-                                TimedResult vector, TimedResult fulltext) {
-    }
+    private record QueryOutcome(
+            String query, String type, List<Long> expected, TimedResult vector, TimedResult fulltext) {}
 }

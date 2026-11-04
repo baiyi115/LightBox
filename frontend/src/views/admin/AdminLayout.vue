@@ -142,11 +142,7 @@ async function handleLogout() {
     </aside>
 
     <!-- Overlay for mobile drawer -->
-    <div
-      v-if="mobileMenuOpen"
-      class="admin-backdrop"
-      @click="mobileMenuOpen = false"
-    />
+    <div v-if="mobileMenuOpen" class="admin-backdrop" @click="mobileMenuOpen = false" />
 
     <!-- Main Content Area -->
     <div class="admin-container">
@@ -168,19 +164,11 @@ async function handleLogout() {
         </div>
 
         <div class="topbar-right">
-          <button
-            type="button"
-            class="admin-btn admin-btn--sm topbar-btn"
-            @click="goWorkspace"
-          >
+          <button type="button" class="admin-btn admin-btn--sm topbar-btn" @click="goWorkspace">
             <el-icon><Back /></el-icon>
             <span>返回工作区</span>
           </button>
-          <button
-            type="button"
-            class="admin-btn admin-btn--sm admin-btn--danger topbar-btn"
-            @click="handleLogout"
-          >
+          <button type="button" class="admin-btn admin-btn--sm admin-btn--danger topbar-btn" @click="handleLogout">
             <el-icon><SwitchButton /></el-icon>
             <span>退出</span>
           </button>
@@ -291,7 +279,9 @@ async function handleLogout() {
   color: var(--lb-text);
   text-decoration: none;
   font-size: 13.5px;
-  transition: background-color 0.15s, color 0.15s;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 
 .menu-item:hover {

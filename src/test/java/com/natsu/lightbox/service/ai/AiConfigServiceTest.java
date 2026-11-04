@@ -1,7 +1,6 @@
 package com.natsu.lightbox.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AiConfigServiceTest {
 
-    @Mock private AiConfigMapper aiConfigMapper;
+    @Mock
+    private AiConfigMapper aiConfigMapper;
 
     private AiProperties aiProperties;
     private AiConfigService aiConfigService;
@@ -52,13 +52,13 @@ class AiConfigServiceTest {
     @Test
     void getEffectiveConfigShouldPreferDatabaseEntity() {
         AiConfigEntity entity = AiConfigEntity.builder()
-            .id(1L)
-            .baseUrl("https://custom.ai.com/v1")
-            .apiKey("sk-custom-secret-key-789")
-            .model("deepseek-chat")
-            .enabled(false)
-            .dailyFreeQuota(100)
-            .build();
+                .id(1L)
+                .baseUrl("https://custom.ai.com/v1")
+                .apiKey("sk-custom-secret-key-789")
+                .model("deepseek-chat")
+                .enabled(false)
+                .dailyFreeQuota(100)
+                .build();
         when(aiConfigMapper.selectById(1L)).thenReturn(entity);
 
         EffectiveAiConfig config = aiConfigService.getEffectiveConfig();
@@ -73,15 +73,15 @@ class AiConfigServiceTest {
     @Test
     void getAdminConfigShouldReturnMaskedApiKey() {
         AiConfigEntity entity = AiConfigEntity.builder()
-            .id(1L)
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-1234567890abcdef")
-            .model("gpt-4o")
-            .enabled(true)
-            .dailyFreeQuota(30)
-            .updatedBy(10L)
-            .updatedAt(LocalDateTime.now())
-            .build();
+                .id(1L)
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-1234567890abcdef")
+                .model("gpt-4o")
+                .enabled(true)
+                .dailyFreeQuota(30)
+                .updatedBy(10L)
+                .updatedAt(LocalDateTime.now())
+                .build();
         when(aiConfigMapper.selectById(1L)).thenReturn(entity);
 
         AdminAiConfigResponse adminConfig = aiConfigService.getAdminConfig();
@@ -96,24 +96,24 @@ class AiConfigServiceTest {
     @Test
     void updateConfigShouldPreserveExistingKeyWhenMaskedKeyIsProvided() {
         AiConfigEntity existing = AiConfigEntity.builder()
-            .id(1L)
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-original-secret-key")
-            .model("gpt-4o-mini")
-            .enabled(true)
-            .dailyFreeQuota(50)
-            .build();
+                .id(1L)
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-original-secret-key")
+                .model("gpt-4o-mini")
+                .enabled(true)
+                .dailyFreeQuota(50)
+                .build();
         when(aiConfigMapper.selectById(1L)).thenReturn(existing);
 
         AdminAiConfigUpdateRequest updateRequest = AdminAiConfigUpdateRequest.builder()
-            .baseUrl("https://new-url.com/v1")
-            .apiKey("sk-****key")
-            .model("new-model")
-            .embeddingModel("text-embedding-3-large")
-            .vectorSearchEnabled(false)
-            .enabled(false)
-            .dailyFreeQuota(0)
-            .build();
+                .baseUrl("https://new-url.com/v1")
+                .apiKey("sk-****key")
+                .model("new-model")
+                .embeddingModel("text-embedding-3-large")
+                .vectorSearchEnabled(false)
+                .enabled(false)
+                .dailyFreeQuota(0)
+                .build();
 
         aiConfigService.updateConfig(1L, updateRequest);
 
@@ -133,10 +133,10 @@ class AiConfigServiceTest {
         aiProperties.setApiKey("");
 
         AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
-            .baseUrl("")
-            .apiKey("")
-            .model("")
-            .build();
+                .baseUrl("")
+                .apiKey("")
+                .model("")
+                .build();
         AdminAiConfigTestResponse response = aiConfigService.testConnection(request);
 
         assertThat(response.getSuccess()).isFalse();
@@ -149,11 +149,11 @@ class AiConfigServiceTest {
         aiProperties.setEmbeddingModel("");
 
         AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-123456")
-            .testType("embedding")
-            .embeddingModel("")
-            .build();
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-123456")
+                .testType("embedding")
+                .embeddingModel("")
+                .build();
         AdminAiConfigTestResponse response = aiConfigService.testConnection(request);
 
         assertThat(response.getSuccess()).isFalse();
@@ -163,26 +163,26 @@ class AiConfigServiceTest {
     @Test
     void updateConfigShouldSaveCustomEmbeddingEndpointAndApiKey() {
         AiConfigEntity existing = AiConfigEntity.builder()
-            .id(1L)
-            .baseUrl("https://api.deepseek.com/v1")
-            .apiKey("sk-deepseek-key")
-            .model("deepseek-chat")
-            .enabled(true)
-            .dailyFreeQuota(50)
-            .build();
+                .id(1L)
+                .baseUrl("https://api.deepseek.com/v1")
+                .apiKey("sk-deepseek-key")
+                .model("deepseek-chat")
+                .enabled(true)
+                .dailyFreeQuota(50)
+                .build();
         when(aiConfigMapper.selectById(1L)).thenReturn(existing);
 
         AdminAiConfigUpdateRequest updateRequest = AdminAiConfigUpdateRequest.builder()
-            .baseUrl("https://api.deepseek.com/v1")
-            .apiKey("sk-****key")
-            .model("deepseek-chat")
-            .embeddingModel("BAAI/bge-m3")
-            .embeddingBaseUrl("https://api.siliconflow.cn/v1")
-            .embeddingApiKey("sk-siliconflow-key")
-            .vectorSearchEnabled(true)
-            .enabled(true)
-            .dailyFreeQuota(50)
-            .build();
+                .baseUrl("https://api.deepseek.com/v1")
+                .apiKey("sk-****key")
+                .model("deepseek-chat")
+                .embeddingModel("BAAI/bge-m3")
+                .embeddingBaseUrl("https://api.siliconflow.cn/v1")
+                .embeddingApiKey("sk-siliconflow-key")
+                .vectorSearchEnabled(true)
+                .enabled(true)
+                .dailyFreeQuota(50)
+                .build();
 
         aiConfigService.updateConfig(1L, updateRequest);
 
@@ -195,10 +195,10 @@ class AiConfigServiceTest {
     @Test
     void resolveEndpointShouldFormatUrlCorrectly() {
         assertThat(AiConfigService.resolveEndpoint("https://api.openai.com/v1"))
-            .isEqualTo("https://api.openai.com/v1/chat/completions");
+                .isEqualTo("https://api.openai.com/v1/chat/completions");
         assertThat(AiConfigService.resolveEndpoint("https://api.openai.com/v1/"))
-            .isEqualTo("https://api.openai.com/v1/chat/completions");
+                .isEqualTo("https://api.openai.com/v1/chat/completions");
         assertThat(AiConfigService.resolveEndpoint("https://api.openai.com/v1/chat/completions"))
-            .isEqualTo("https://api.openai.com/v1/chat/completions");
+                .isEqualTo("https://api.openai.com/v1/chat/completions");
     }
 }

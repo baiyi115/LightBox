@@ -7,16 +7,17 @@ import com.natsu.lightbox.common.exception.BusinessException;
 
 public final class OwnershipGuard {
 
-    private OwnershipGuard() {
-    }
+    private OwnershipGuard() {}
 
-    public static <T> T getOwned(BaseMapper<T> mapper,
-                                 SFunction<T, ?> idColumn, Object id,
-                                 SFunction<T, ?> userIdColumn, Long userId,
-                                 ResultCode code, String message) {
-        T entity = mapper.selectOne(new LambdaQueryWrapper<T>()
-            .eq(idColumn, id)
-            .eq(userIdColumn, userId));
+    public static <T> T getOwned(
+            BaseMapper<T> mapper,
+            SFunction<T, ?> idColumn,
+            Object id,
+            SFunction<T, ?> userIdColumn,
+            Long userId,
+            ResultCode code,
+            String message) {
+        T entity = mapper.selectOne(new LambdaQueryWrapper<T>().eq(idColumn, id).eq(userIdColumn, userId));
         if (entity == null) {
             throw new BusinessException(code, message);
         }

@@ -20,6 +20,7 @@ public class TokenBlacklist {
     private final StringRedisTemplate stringRedisTemplate;
 
     private com.natsu.lightbox.mapper.AuthRevocationMapper revocations;
+
     @org.springframework.beans.factory.annotation.Autowired
     public TokenBlacklist(StringRedisTemplate redis, com.natsu.lightbox.mapper.AuthRevocationMapper revocations) {
         this(redis);
@@ -31,12 +32,15 @@ public class TokenBlacklist {
     }
 
     public void revoke(String tokenId, Duration remainingTtl) {
-        if (!StringUtils.hasText(tokenId) || remainingTtl == null
-            || remainingTtl.isZero() || remainingTtl.isNegative()) {
+        if (!StringUtils.hasText(tokenId)
+                || remainingTtl == null
+                || remainingTtl.isZero()
+                || remainingTtl.isNegative()) {
             return;
         }
-        if (revocations != null) revocations.save(buildKey(tokenId), 1L,
-            java.time.LocalDateTime.now().plus(remainingTtl));
+        if (revocations != null)
+            revocations.save(
+                    buildKey(tokenId), 1L, java.time.LocalDateTime.now().plus(remainingTtl));
         try {
             stringRedisTemplate.opsForValue().set(buildKey(tokenId), "1", remainingTtl);
         } catch (Exception ex) {

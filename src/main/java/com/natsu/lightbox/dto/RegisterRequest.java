@@ -20,4 +20,3 @@ public class RegisterRequest {
     @Email(message = "Email format is invalid")
     private String email;
 }
-

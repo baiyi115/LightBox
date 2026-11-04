@@ -30,4 +30,3 @@ public class NoteDetailResponse {
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;
 }
-

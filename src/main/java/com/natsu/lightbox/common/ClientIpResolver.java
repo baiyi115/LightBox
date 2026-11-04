@@ -25,10 +25,10 @@ public class ClientIpResolver {
 
     public ClientIpResolver(ClientIpProperties properties) {
         this.trustedProxyMatchers = properties.getTrustedProxies().stream()
-            .map(String::trim)
-            .filter(StringUtils::hasText)
-            .map(IpAddressMatcher::new)
-            .toList();
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .map(IpAddressMatcher::new)
+                .toList();
     }
 
     public String resolve(HttpServletRequest request) {
@@ -76,6 +76,9 @@ public class ClientIpResolver {
     }
 
     private boolean isValidIp(String ip) {
-        return ip != null && !ip.isBlank() && ip.length() <= 45 && SAFE_IP_PATTERN.matcher(ip.trim()).matches();
+        return ip != null
+                && !ip.isBlank()
+                && ip.length() <= 45
+                && SAFE_IP_PATTERN.matcher(ip.trim()).matches();
     }
 }

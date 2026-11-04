@@ -9,8 +9,8 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,9 +32,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AsyncTaskWorkerTest {
 
-    @Mock private AsyncTaskMapper asyncTaskMapper;
-    @Mock private AsyncTaskHandler summaryHandler;
-    @Mock private LightboxMetrics metrics;
+    @Mock
+    private AsyncTaskMapper asyncTaskMapper;
+
+    @Mock
+    private AsyncTaskHandler summaryHandler;
+
+    @Mock
+    private LightboxMetrics metrics;
 
     private AsyncTaskProperties properties;
     private AsyncTaskWorker worker;
@@ -47,22 +52,26 @@ class AsyncTaskWorkerTest {
         properties.setLeaseDuration(Duration.ofSeconds(10));
 
         when(summaryHandler.type()).thenReturn(AsyncTaskType.AI_SUMMARY);
-        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(summaryHandler), metrics,
-            new com.natsu.lightbox.service.async.AsyncTaskMqProperties());
+        worker = new AsyncTaskWorker(
+                asyncTaskMapper,
+                properties,
+                List.of(summaryHandler),
+                metrics,
+                new com.natsu.lightbox.service.async.AsyncTaskMqProperties());
     }
 
     @Test
     void shouldProcessClaimedTaskSuccessfully() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .id(1L)
-            .taskType(AsyncTaskType.AI_SUMMARY.name())
-            .aggregateType("NOTE")
-            .aggregateId(10L)
-            .userId(1L)
-            .status(AsyncTaskStatus.PENDING.name())
-            .attempts(0)
-            .maxAttempts(3)
-            .build();
+                .id(1L)
+                .taskType(AsyncTaskType.AI_SUMMARY.name())
+                .aggregateType("NOTE")
+                .aggregateId(10L)
+                .userId(1L)
+                .status(AsyncTaskStatus.PENDING.name())
+                .attempts(0)
+                .maxAttempts(3)
+                .build();
 
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
         claim(task);
@@ -79,9 +88,9 @@ class AsyncTaskWorkerTest {
     @Test
     void shouldSkipTaskWhenLeaseAcquisitionFailsDueToConcurrentWorker() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .id(1L)
-            .taskType(AsyncTaskType.AI_SUMMARY.name())
-            .build();
+                .id(1L)
+                .taskType(AsyncTaskType.AI_SUMMARY.name())
+                .build();
 
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
         // Another instance acquired the lease first
@@ -97,21 +106,23 @@ class AsyncTaskWorkerTest {
     @Test
     void shouldMarkRetryWaitWhenHandlerFailsBelowMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .id(2L)
-            .taskType(AsyncTaskType.AI_SUMMARY.name())
-            .attempts(1)
-            .maxAttempts(3)
-            .build();
+                .id(2L)
+                .taskType(AsyncTaskType.AI_SUMMARY.name())
+                .attempts(1)
+                .maxAttempts(3)
+                .build();
 
         claim(task);
-        doThrow(new RuntimeException("Temporary AI failure")).when(summaryHandler).handle(task);
+        doThrow(new RuntimeException("Temporary AI failure"))
+                .when(summaryHandler)
+                .handle(task);
 
         worker.processTask(task, LocalDateTime.now());
 
         ArgumentCaptor<Integer> attemptsCaptor = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<String> errorCaptor = ArgumentCaptor.forClass(String.class);
-        verify(asyncTaskMapper).markRetryWait(
-            eq(2L), anyString(), attemptsCaptor.capture(), any(), errorCaptor.capture(), any());
+        verify(asyncTaskMapper)
+                .markRetryWait(eq(2L), anyString(), attemptsCaptor.capture(), any(), errorCaptor.capture(), any());
 
         assertThat(attemptsCaptor.getValue()).isEqualTo(2);
         assertThat(errorCaptor.getValue()).contains("Temporary AI failure");
@@ -120,11 +131,11 @@ class AsyncTaskWorkerTest {
     @Test
     void shouldMarkDeadWhenAttemptsExceedMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .id(3L)
-            .taskType(AsyncTaskType.AI_SUMMARY.name())
-            .attempts(2)
-            .maxAttempts(3)
-            .build();
+                .id(3L)
+                .taskType(AsyncTaskType.AI_SUMMARY.name())
+                .attempts(2)
+                .maxAttempts(3)
+                .build();
 
         claim(task);
         doThrow(new RuntimeException("Permanent failure")).when(summaryHandler).handle(task);
@@ -138,16 +149,17 @@ class AsyncTaskWorkerTest {
     @Test
     void shouldMarkDeadWhenTaskTypeIsUnknown() {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .id(4L)
-            .taskType("UNKNOWN_CUSTOM_TYPE")
-            .attempts(0)
-            .build();
+                .id(4L)
+                .taskType("UNKNOWN_CUSTOM_TYPE")
+                .attempts(0)
+                .build();
 
         claim(task);
 
         worker.processTask(task, LocalDateTime.now());
 
-        verify(asyncTaskMapper).markDead(eq(4L), anyString(), eq(1), eq("Unknown task type: UNKNOWN_CUSTOM_TYPE"), any());
+        verify(asyncTaskMapper)
+                .markDead(eq(4L), anyString(), eq(1), eq("Unknown task type: UNKNOWN_CUSTOM_TYPE"), any());
     }
 
     @Test
@@ -161,9 +173,11 @@ class AsyncTaskWorkerTest {
         claim(first);
         claim(second);
         doAnswer(invocation -> {
-            clock.set(afterSlowTask);
-            return null;
-        }).when(summaryHandler).handle(first);
+                    clock.set(afterSlowTask);
+                    return null;
+                })
+                .when(summaryHandler)
+                .handle(first);
 
         try (MockedStatic<LocalDateTime> time = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
             time.when(LocalDateTime::now).thenAnswer(invocation -> clock.get());
@@ -174,8 +188,10 @@ class AsyncTaskWorkerTest {
         ArgumentCaptor<LocalDateTime> acquiredAt = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(asyncTaskMapper, times(2)).acquireLease(any(), anyString(), deadlines.capture(), acquiredAt.capture());
         assertThat(acquiredAt.getAllValues()).containsExactly(batchStart, afterSlowTask);
-        assertThat(deadlines.getAllValues()).containsExactly(
-            batchStart.plus(properties.getLeaseDuration()), afterSlowTask.plus(properties.getLeaseDuration()));
+        assertThat(deadlines.getAllValues())
+                .containsExactly(
+                        batchStart.plus(properties.getLeaseDuration()),
+                        afterSlowTask.plus(properties.getLeaseDuration()));
     }
 
     @Test
@@ -194,8 +210,11 @@ class AsyncTaskWorkerTest {
     void lostLeaseMustNotIncrementDeadCounterAfterHandlerFailure() throws Exception {
         AsyncTaskEntity task = task(13L, 2);
         claim(task);
-        doThrow(new RuntimeException("Failed after lease was replaced")).when(summaryHandler).handle(task);
-        when(asyncTaskMapper.markDead(eq(13L), anyString(), eq(3), anyString(), any())).thenReturn(0);
+        doThrow(new RuntimeException("Failed after lease was replaced"))
+                .when(summaryHandler)
+                .handle(task);
+        when(asyncTaskMapper.markDead(eq(13L), anyString(), eq(3), anyString(), any()))
+                .thenReturn(0);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -208,7 +227,8 @@ class AsyncTaskWorkerTest {
         AsyncTaskEntity task = task(14L, 2);
         claim(task);
         doThrow(new RuntimeException("Permanent failure")).when(summaryHandler).handle(task);
-        when(asyncTaskMapper.markDead(eq(14L), anyString(), eq(3), anyString(), any())).thenReturn(1);
+        when(asyncTaskMapper.markDead(eq(14L), anyString(), eq(3), anyString(), any()))
+                .thenReturn(1);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -228,10 +248,11 @@ class AsyncTaskWorkerTest {
     }
 
     private void claim(AsyncTaskEntity task) {
-        when(asyncTaskMapper.acquireLease(eq(task.getId()), anyString(), any(), any())).thenAnswer(call -> {
-            task.setLeaseToken(call.getArgument(1));
-            return 1;
-        });
+        when(asyncTaskMapper.acquireLease(eq(task.getId()), anyString(), any(), any()))
+                .thenAnswer(call -> {
+                    task.setLeaseToken(call.getArgument(1));
+                    return 1;
+                });
         when(asyncTaskMapper.selectById(task.getId())).thenReturn(task);
     }
 
@@ -259,8 +280,12 @@ class AsyncTaskWorkerTest {
     }
 
     private AsyncTaskEntity task(Long id, int attempts) {
-        return AsyncTaskEntity.builder().id(id).taskType(AsyncTaskType.AI_SUMMARY.name())
-            .status(AsyncTaskStatus.PENDING.name()).attempts(attempts).maxAttempts(3).build();
+        return AsyncTaskEntity.builder()
+                .id(id)
+                .taskType(AsyncTaskType.AI_SUMMARY.name())
+                .status(AsyncTaskStatus.PENDING.name())
+                .attempts(attempts)
+                .maxAttempts(3)
+                .build();
     }
-
 }

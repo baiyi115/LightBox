@@ -33,11 +33,8 @@ class PublicFileControllerTest {
     @Test
     void downloadImageShouldPreserveObjectMetadata() {
         String objectKey = "note-images/1/2026/07/11/example.png";
-        StoredImage image = new StoredImage(
-            new ByteArrayInputStream(new byte[] {1, 2, 3}),
-            MediaType.IMAGE_PNG_VALUE,
-            3
-        );
+        StoredImage image =
+                new StoredImage(new ByteArrayInputStream(new byte[] {1, 2, 3}), MediaType.IMAGE_PNG_VALUE, 3);
         when(imageService.openPublicImage(objectKey)).thenReturn(image);
 
         ResponseEntity<InputStreamResource> response = controller.downloadImage(objectKey);
@@ -53,17 +50,15 @@ class PublicFileControllerTest {
     @Test
     void shouldMapNestedImageObjectKey() throws Exception {
         String objectKey = "note-images/1/2026/07/11/example.png";
-        when(imageService.openPublicImage(objectKey)).thenReturn(new StoredImage(
-            new ByteArrayInputStream(new byte[] {1, 2, 3}),
-            MediaType.IMAGE_PNG_VALUE,
-            3
-        ));
+        when(imageService.openPublicImage(objectKey))
+                .thenReturn(
+                        new StoredImage(new ByteArrayInputStream(new byte[] {1, 2, 3}), MediaType.IMAGE_PNG_VALUE, 3));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         mockMvc.perform(get("/api/public/files/" + objectKey))
-            .andExpect(status().isOk())
-            .andExpect(header().string("Content-Type", MediaType.IMAGE_PNG_VALUE))
-            .andExpect(header().longValue("Content-Length", 3));
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", MediaType.IMAGE_PNG_VALUE))
+                .andExpect(header().longValue("Content-Length", 3));
 
         verify(imageService).openPublicImage(objectKey);
     }

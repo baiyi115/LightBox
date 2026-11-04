@@ -24,15 +24,15 @@ public class NoteConflictSnapshotReader {
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public NoteConflictResponse read(Long noteId, Long userId) {
         NoteEntity noteEntity = noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
-            .eq(NoteEntity::getId, noteId)
-            .eq(NoteEntity::getUserId, userId)
-            .select(NoteEntity::getVersion, NoteEntity::getUpdatedAt));
+                .eq(NoteEntity::getId, noteId)
+                .eq(NoteEntity::getUserId, userId)
+                .select(NoteEntity::getVersion, NoteEntity::getUpdatedAt));
         if (noteEntity == null) {
             return NoteConflictResponse.builder().build();
         }
         return NoteConflictResponse.builder()
-            .version(noteEntity.getVersion())
-            .updatedAt(noteEntity.getUpdatedAt())
-            .build();
+                .version(noteEntity.getVersion())
+                .updatedAt(noteEntity.getUpdatedAt())
+                .build();
     }
 }

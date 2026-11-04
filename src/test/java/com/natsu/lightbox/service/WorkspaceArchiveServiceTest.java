@@ -13,19 +13,19 @@ import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.storage.*;
 import com.natsu.lightbox.vo.*;
-
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
-import java.util.zip.*;
-
 class WorkspaceArchiveServiceTest {
-    @TempDir Path directory;
+    @TempDir
+    Path directory;
+
     private final ObjectMapper json = new ObjectMapper();
     private final NoteMapper notes = mock(NoteMapper.class);
     private final TagMapper tags = mock(TagMapper.class);
@@ -40,26 +40,10 @@ class WorkspaceArchiveServiceTest {
 
     @BeforeEach
     void setup() {
-        images =
-                new ImageService(
-                        new com.natsu.lightbox.service.storage.LocalObjectStorage(
-                                new LocalStorageProperties(
-                                        directory.toString(),
-                                        "/api/public/files",
-                                        "note-images",
-                                        5 * 1024 * 1024)));
-        archives =
-                new WorkspaceArchiveService(
-                        notes,
-                        tags,
-                        links,
-                        noteService,
-                        noteLinks,
-                        tagService,
-                        images,
-                        manifests,
-                        policy,
-                        json);
+        images = new ImageService(new com.natsu.lightbox.service.storage.LocalObjectStorage(
+                new LocalStorageProperties(directory.toString(), "/api/public/files", "note-images", 5 * 1024 * 1024)));
+        archives = new WorkspaceArchiveService(
+                notes, tags, links, noteService, noteLinks, tagService, images, manifests, policy, json);
     }
 
     private MockMultipartFile zip(Map<String, byte[]> entries) throws Exception {
@@ -71,8 +55,7 @@ class WorkspaceArchiveServiceTest {
                 zip.closeEntry();
             }
         }
-        return new MockMultipartFile(
-                "file", "archive.zip", "application/zip", output.toByteArray());
+        return new MockMultipartFile("file", "archive.zip", "application/zip", output.toByteArray());
     }
 
     @Test
@@ -80,9 +63,7 @@ class WorkspaceArchiveServiceTest {
         String image = "note-images/1/aa/picture.png";
         var png = new ByteArrayOutputStream();
         javax.imageio.ImageIO.write(
-                new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB),
-                "png",
-                png);
+                new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
         byte[] pixels = png.toByteArray();
         Files.createDirectories(directory.resolve(image).getParent());
         Files.write(directory.resolve(image), pixels);
@@ -111,10 +92,8 @@ class WorkspaceArchiveServiceTest {
             identity.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
             byte[] exported = archives.exportWorkspace();
             identity.when(SecurityUtils::getCurrentUserId).thenReturn(2L);
-            var result =
-                    archives.importWorkspace(
-                            new MockMultipartFile(
-                                    "file", "workspace.zip", "application/zip", exported));
+            var result = archives.importWorkspace(
+                    new MockMultipartFile("file", "workspace.zip", "application/zip", exported));
             assertThat(result.notes()).containsEntry("10", 99L);
             assertThat(result.images()).isEqualTo(1);
         }
@@ -138,30 +117,23 @@ class WorkspaceArchiveServiceTest {
     @Test
     void rejectsUnsafeZipNamesBeforeAnyWrites() throws Exception {
         for (String name :
-                List.of(
-                        "../escape.md",
-                        "/absolute.md",
-                        "C:/drive.md",
-                        "nested/../../escape.md",
-                        "nested\\escape.md")) {
+                List.of("../escape.md", "/absolute.md", "C:/drive.md", "nested/../../escape.md", "nested\\escape.md")) {
             var file = zip(Map.of(name, "text".getBytes()));
-            assertThatThrownBy(() -> archives.importWorkspace(file))
-                    .isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> archives.importWorkspace(file)).isInstanceOf(BusinessException.class);
         }
         verifyNoInteractions(noteService, tagService, manifests);
     }
 
     @Test
     void rejectsCyclicHierarchyBeforeStagingFilesOrCreatingRows() throws Exception {
-        var archive =
-                new WorkspaceArchiveService.Archive(
-                        1,
-                        List.of(
-                                new WorkspaceArchiveService.Folder("a", "A", "b", 0),
-                                new WorkspaceArchiveService.Folder("b", "B", "a", 0)),
-                        List.of(),
-                        List.of(),
-                        Map.of());
+        var archive = new WorkspaceArchiveService.Archive(
+                1,
+                List.of(
+                        new WorkspaceArchiveService.Folder("a", "A", "b", 0),
+                        new WorkspaceArchiveService.Folder("b", "B", "a", 0)),
+                List.of(),
+                List.of(),
+                Map.of());
         var file = zip(Map.of("manifest.json", json.writeValueAsBytes(archive)));
         assertThatThrownBy(() -> archives.importWorkspace(file))
                 .isInstanceOf(BusinessException.class)
@@ -171,14 +143,10 @@ class WorkspaceArchiveServiceTest {
 
     @Test
     void rejectsNullManifestObjectsAsBadRequest() throws Exception {
-        var file =
-                zip(
-                        Map.of(
-                                "manifest.json",
-                                "{\"archiveVersion\":1,\"folders\":[null],\"tags\":[],\"notes\":[],\"assets\":{}}"
-                                        .getBytes()));
-        assertThatThrownBy(() -> archives.importWorkspace(file))
-                .isInstanceOf(BusinessException.class);
+        var file = zip(Map.of(
+                "manifest.json",
+                "{\"archiveVersion\":1,\"folders\":[null],\"tags\":[],\"notes\":[],\"assets\":{}}".getBytes()));
+        assertThatThrownBy(() -> archives.importWorkspace(file)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -198,8 +166,7 @@ class WorkspaceArchiveServiceTest {
         try (var identity = mockStatic(SecurityUtils.class)) {
             identity.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
             archives.importWorkspace(
-                    new MockMultipartFile(
-                            "file", "Architecture.md", "text/markdown", "# Text".getBytes()));
+                    new MockMultipartFile("file", "Architecture.md", "text/markdown", "# Text".getBytes()));
         }
         var request = ArgumentCaptor.forClass(CreateNoteRequest.class);
         verify(noteService).createNote(request.capture());

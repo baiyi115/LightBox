@@ -1,11 +1,20 @@
 package com.natsu.lightbox.common.aop;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.natsu.lightbox.common.ClientIpResolver;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.ClientIpProperties;
 import com.natsu.lightbox.security.LoginUser;
+import java.util.List;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,16 +30,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class RateLimitAspectTest {
@@ -68,7 +67,7 @@ class RateLimitAspectTest {
         when(rateLimit.windowSeconds()).thenReturn(60);
         when(rateLimit.permits()).thenReturn(10);
         when(redisTemplate.execute(any(DefaultRedisScript.class), anyList(), eq("60"), eq("10"), any()))
-            .thenReturn(List.of(1L, 9L, 0L));
+                .thenReturn(List.of(1L, 9L, 0L));
         when(joinPoint.proceed()).thenReturn("result");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);
@@ -83,15 +82,15 @@ class RateLimitAspectTest {
         when(rateLimit.windowSeconds()).thenReturn(60);
         when(rateLimit.permits()).thenReturn(5);
         when(redisTemplate.execute(any(DefaultRedisScript.class), anyList(), eq("60"), eq("5"), any()))
-            .thenReturn(List.of(0L, 0L, 42L));
+                .thenReturn(List.of(0L, 0L, 42L));
 
         assertThatThrownBy(() -> rateLimitAspect.around(joinPoint, rateLimit))
-            .isInstanceOf(BusinessException.class)
-            .satisfies(ex -> {
-                BusinessException be = (BusinessException) ex;
-                assertThat(be.getCode()).isEqualTo(ResultCode.TOO_MANY_REQUESTS.getCode());
-                assertThat(be.getMessage()).contains("42 seconds");
-            });
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getCode()).isEqualTo(ResultCode.TOO_MANY_REQUESTS.getCode());
+                    assertThat(be.getMessage()).contains("42 seconds");
+                });
 
         assertThat(response.getHeader("Retry-After")).isEqualTo("42");
     }
@@ -102,7 +101,7 @@ class RateLimitAspectTest {
         when(rateLimit.windowSeconds()).thenReturn(60);
         when(rateLimit.permits()).thenReturn(10);
         when(redisTemplate.execute(any(DefaultRedisScript.class), anyList(), any(), any(), any()))
-            .thenThrow(new RuntimeException("Redis connection error"));
+                .thenThrow(new RuntimeException("Redis connection error"));
         when(joinPoint.proceed()).thenReturn("pass-through");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);
@@ -117,8 +116,13 @@ class RateLimitAspectTest {
         when(rateLimit.key()).thenReturn("ip-check");
         when(rateLimit.windowSeconds()).thenReturn(10);
         when(rateLimit.permits()).thenReturn(5);
-        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:198.51.100.1")), any(), any(), any()))
-            .thenReturn(List.of(1L, 4L, 0L));
+        when(redisTemplate.execute(
+                        any(DefaultRedisScript.class),
+                        eq(List.of("lightbox:ratelimit:ip-check:198.51.100.1")),
+                        any(),
+                        any(),
+                        any()))
+                .thenReturn(List.of(1L, 4L, 0L));
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);
@@ -133,8 +137,13 @@ class RateLimitAspectTest {
         when(rateLimit.key()).thenReturn("ip-check");
         when(rateLimit.windowSeconds()).thenReturn(10);
         when(rateLimit.permits()).thenReturn(5);
-        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:192.168.1.100")), any(), any(), any()))
-            .thenReturn(List.of(1L, 4L, 0L));
+        when(redisTemplate.execute(
+                        any(DefaultRedisScript.class),
+                        eq(List.of("lightbox:ratelimit:ip-check:192.168.1.100")),
+                        any(),
+                        any(),
+                        any()))
+                .thenReturn(List.of(1L, 4L, 0L));
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);
@@ -149,8 +158,13 @@ class RateLimitAspectTest {
         when(rateLimit.key()).thenReturn("ip-check");
         when(rateLimit.windowSeconds()).thenReturn(10);
         when(rateLimit.permits()).thenReturn(5);
-        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:ip-check:192.168.1.100")), any(), any(), any()))
-            .thenReturn(List.of(1L, 4L, 0L));
+        when(redisTemplate.execute(
+                        any(DefaultRedisScript.class),
+                        eq(List.of("lightbox:ratelimit:ip-check:192.168.1.100")),
+                        any(),
+                        any(),
+                        any()))
+                .thenReturn(List.of(1L, 4L, 0L));
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);
@@ -168,15 +182,19 @@ class RateLimitAspectTest {
         entity.setRole("USER");
         entity.setStatus("ACTIVE");
         LoginUser user = new LoginUser(entity);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(user, null, List.of())
-        );
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
 
         when(rateLimit.key()).thenReturn("user-check");
         when(rateLimit.windowSeconds()).thenReturn(30);
         when(rateLimit.permits()).thenReturn(15);
-        when(redisTemplate.execute(any(DefaultRedisScript.class), eq(List.of("lightbox:ratelimit:user-check:1001")), any(), any(), any()))
-            .thenReturn(List.of(1L, 14L, 0L));
+        when(redisTemplate.execute(
+                        any(DefaultRedisScript.class),
+                        eq(List.of("lightbox:ratelimit:user-check:1001")),
+                        any(),
+                        any(),
+                        any()))
+                .thenReturn(List.of(1L, 14L, 0L));
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = rateLimitAspect.around(joinPoint, rateLimit);

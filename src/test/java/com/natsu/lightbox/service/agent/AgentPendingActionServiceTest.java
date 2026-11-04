@@ -10,9 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.AgentPendingActionEntity;
 import com.natsu.lightbox.mapper.AgentPendingActionMapper;
@@ -53,7 +53,7 @@ class AgentPendingActionServiceTest {
         conversationService = mock(AgentConversationService.class);
         agentRunService = mock(AgentRunService.class);
         pendingActionService = new AgentPendingActionService(
-            pendingActionMapper, redisTemplate, objectMapper, conversationService, agentRunService);
+                pendingActionMapper, redisTemplate, objectMapper, conversationService, agentRunService);
     }
 
     private void initTableInfo(Class<?> entityType) {
@@ -65,14 +65,14 @@ class AgentPendingActionServiceTest {
     @Test
     void saveShouldPersistEntityAndStoreInRedis() throws Exception {
         AgentPendingAction action = AgentPendingAction.builder()
-            .actionId("action-1")
-            .userId(1L)
-            .conversationId(10L)
-            .runId(50L)
-            .type("create_note")
-            .title("New Note")
-            .contentMd("Content")
-            .build();
+                .actionId("action-1")
+                .userId(1L)
+                .conversationId(10L)
+                .runId(50L)
+                .type("create_note")
+                .title("New Note")
+                .contentMd("Content")
+                .build();
 
         pendingActionService.save(action);
 
@@ -83,13 +83,13 @@ class AgentPendingActionServiceTest {
     @Test
     void claimShouldReturnActionFromRedisAndMarkClaimedInDb() throws Exception {
         AgentPendingAction action = AgentPendingAction.builder()
-            .actionId("action-1")
-            .userId(1L)
-            .type("create_note")
-            .title("New Note")
-            .build();
+                .actionId("action-1")
+                .userId(1L)
+                .type("create_note")
+                .title("New Note")
+                .build();
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-1"))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+                .thenReturn(objectMapper.writeValueAsString(action));
 
         when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
 
@@ -103,11 +103,11 @@ class AgentPendingActionServiceTest {
     @Test
     void claimShouldFallbackToDatabaseWhenRedisReturnsNull() throws Exception {
         AgentPendingAction action = AgentPendingAction.builder()
-            .actionId("action-fallback")
-            .userId(1L)
-            .type("create_note")
-            .title("Fallback Note")
-            .build();
+                .actionId("action-fallback")
+                .userId(1L)
+                .type("create_note")
+                .title("Fallback Note")
+                .build();
         AgentPendingActionEntity entity = new AgentPendingActionEntity();
         entity.setId(99L);
         entity.setActionId("action-fallback");
@@ -117,7 +117,7 @@ class AgentPendingActionServiceTest {
         entity.setExpiresAt(LocalDateTime.now().plusHours(1));
 
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-fallback"))))
-            .thenReturn(null);
+                .thenReturn(null);
         when(pendingActionMapper.selectOne(any(Wrapper.class))).thenReturn(entity);
         when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
 
@@ -131,13 +131,13 @@ class AgentPendingActionServiceTest {
     @Test
     void resolvePersistedShouldUpdateDbConversationAndRun() throws Exception {
         AgentPendingAction action = AgentPendingAction.builder()
-            .actionId("action-res")
-            .userId(1L)
-            .conversationId(10L)
-            .assistantMessageId(102L)
-            .runId(50L)
-            .type("create_note")
-            .build();
+                .actionId("action-res")
+                .userId(1L)
+                .conversationId(10L)
+                .assistantMessageId(102L)
+                .runId(50L)
+                .type("create_note")
+                .build();
 
         when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
         when(agentRunService.isWaitingApproval(50L)).thenReturn(true);
@@ -150,29 +150,34 @@ class AgentPendingActionServiceTest {
 
     @Test
     void resolvingOneOfSeveralActionsMustNotFinishRun() {
-        var action=action("multi");action.setRunId(50L);
+        var action = action("multi");
+        action.setRunId(50L);
         when(agentRunService.isWaitingApproval(50L)).thenReturn(true);
-        when(pendingActionMapper.update(eq(null),any(Wrapper.class))).thenReturn(1);
+        when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
         when(pendingActionMapper.selectCount(any(Wrapper.class))).thenReturn(1L);
-        pendingActionService.resolvePersisted(1L,action,"approved");
-        verify(agentRunService,never()).transitionStatus(any(),any(),any());
+        pendingActionService.resolvePersisted(1L, action, "approved");
+        verify(agentRunService, never()).transitionStatus(any(), any(), any());
     }
 
     @Test
     void resolvingWhileModelIsStreamingMustNotPrematurelyFinishRun() {
-        var action=action("early");action.setRunId(50L);
-        when(pendingActionMapper.update(eq(null),any(Wrapper.class))).thenReturn(1);
-        pendingActionService.resolvePersisted(1L,action,"approved");
-        verify(agentRunService,never()).transitionStatus(any(),any(),any());
+        var action = action("early");
+        action.setRunId(50L);
+        when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(1);
+        pendingActionService.resolvePersisted(1L, action, "approved");
+        verify(agentRunService, never()).transitionStatus(any(), any(), any());
     }
 
     @Test
     void approvedActionReturnsPersistedResultUnderRowLock() throws Exception {
-        var action=action("done");action.setResultNoteId(99L);
-        var row=new AgentPendingActionEntity();row.setStatus("APPROVED");row.setPayloadJson(objectMapper.writeValueAsString(action));
-        when(pendingActionMapper.lockAction(1L,"done")).thenReturn(row);
-        assertThat(pendingActionService.approvedResult(1L,"done").getNoteId()).isEqualTo(99L);
-        verifyNoInteractions(conversationService,agentRunService);
+        var action = action("done");
+        action.setResultNoteId(99L);
+        var row = new AgentPendingActionEntity();
+        row.setStatus("APPROVED");
+        row.setPayloadJson(objectMapper.writeValueAsString(action));
+        when(pendingActionMapper.lockAction(1L, "done")).thenReturn(row);
+        assertThat(pendingActionService.approvedResult(1L, "done").getNoteId()).isEqualTo(99L);
+        verifyNoInteractions(conversationService, agentRunService);
     }
 
     @Test
@@ -186,7 +191,7 @@ class AgentPendingActionServiceTest {
     void cachedActionMustNotBeReturnedWhenDatabaseClaimLosesRace() throws Exception {
         AgentPendingAction action = action("action-race");
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-race"))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+                .thenReturn(objectMapper.writeValueAsString(action));
         when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenReturn(0);
 
         assertThat(pendingActionService.claim(1L, "action-race")).isNull();
@@ -198,7 +203,7 @@ class AgentPendingActionServiceTest {
     void cachedClaimMustCheckOwnerPendingStatusAndCurrentExpiryInDatabase() throws Exception {
         AgentPendingAction action = action("action-expired");
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-expired"))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+                .thenReturn(objectMapper.writeValueAsString(action));
         LocalDateTime before = LocalDateTime.now();
 
         assertThat(pendingActionService.claim(1L, "action-expired")).isNull();
@@ -206,13 +211,13 @@ class AgentPendingActionServiceTest {
         ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
         verify(pendingActionMapper).update(eq(null), captor.capture());
         LambdaUpdateWrapper<AgentPendingActionEntity> update = (LambdaUpdateWrapper) captor.getValue();
-        assertThat(update.getSqlSegment())
-            .contains("action_id =", "user_id =", "status =", "expires_at >");
+        assertThat(update.getSqlSegment()).contains("action_id =", "user_id =", "status =", "expires_at >");
         assertThat(update.getParamNameValuePairs().values())
-            .contains("action-expired", 1L, AgentPendingActionService.STATUS_PENDING);
+                .contains("action-expired", 1L, AgentPendingActionService.STATUS_PENDING);
         assertThat(update.getParamNameValuePairs().values().stream()
-            .filter(LocalDateTime.class::isInstance).map(LocalDateTime.class::cast))
-            .allMatch(time -> !time.isBefore(before));
+                        .filter(LocalDateTime.class::isInstance)
+                        .map(LocalDateTime.class::cast))
+                .allMatch(time -> !time.isBefore(before));
     }
 
     @Test
@@ -220,7 +225,7 @@ class AgentPendingActionServiceTest {
         AgentPendingAction action = action("action-foreign");
         action.setUserId(2L);
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-foreign"))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+                .thenReturn(objectMapper.writeValueAsString(action));
 
         assertThat(pendingActionService.claim(1L, "action-foreign")).isNull();
         verify(pendingActionMapper, never()).update(eq(null), any(Wrapper.class));
@@ -229,7 +234,7 @@ class AgentPendingActionServiceTest {
     @Test
     void mismatchedCachedActionIdMustNotAuthorizeAnAction() throws Exception {
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:requested"))))
-            .thenReturn(objectMapper.writeValueAsString(action("different-action")));
+                .thenReturn(objectMapper.writeValueAsString(action("different-action")));
 
         assertThat(pendingActionService.claim(1L, "requested")).isNull();
         verify(pendingActionMapper, never()).update(eq(null), any(Wrapper.class));
@@ -262,33 +267,33 @@ class AgentPendingActionServiceTest {
         CountDownLatch fallbackClaimed = new CountDownLatch(1);
         ThreadLocal<Boolean> cachedReader = ThreadLocal.withInitial(() -> false);
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:action-concurrent"))))
-            .thenAnswer(invocation -> {
-                String json = cached.getAndSet(null);
-                cachedReader.set(json != null);
-                return json;
-            });
+                .thenAnswer(invocation -> {
+                    String json = cached.getAndSet(null);
+                    cachedReader.set(json != null);
+                    return json;
+                });
         when(pendingActionMapper.selectOne(any(Wrapper.class))).thenReturn(entity(action));
-        when(pendingActionMapper.update(eq(null), any(Wrapper.class)))
-            .thenAnswer(invocation -> {
-                if (cachedReader.get()) {
-                    if (!fallbackClaimed.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                        throw new AssertionError("Database fallback did not claim in time");
-                    }
-                    return pending.compareAndSet(true, false) ? 1 : 0;
+        when(pendingActionMapper.update(eq(null), any(Wrapper.class))).thenAnswer(invocation -> {
+            if (cachedReader.get()) {
+                if (!fallbackClaimed.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new AssertionError("Database fallback did not claim in time");
                 }
-                int updated = pending.compareAndSet(true, false) ? 1 : 0;
-                fallbackClaimed.countDown();
-                return updated;
-            });
+                return pending.compareAndSet(true, false) ? 1 : 0;
+            }
+            int updated = pending.compareAndSet(true, false) ? 1 : 0;
+            fallbackClaimed.countDown();
+            return updated;
+        });
 
-        CompletableFuture<AgentPendingAction> first = CompletableFuture.supplyAsync(
-            () -> pendingActionService.claim(1L, "action-concurrent"));
-        CompletableFuture<AgentPendingAction> second = CompletableFuture.supplyAsync(
-            () -> pendingActionService.claim(1L, "action-concurrent"));
+        CompletableFuture<AgentPendingAction> first =
+                CompletableFuture.supplyAsync(() -> pendingActionService.claim(1L, "action-concurrent"));
+        CompletableFuture<AgentPendingAction> second =
+                CompletableFuture.supplyAsync(() -> pendingActionService.claim(1L, "action-concurrent"));
         AgentPendingAction firstResult = first.get(5, java.util.concurrent.TimeUnit.SECONDS);
         AgentPendingAction secondResult = second.get(5, java.util.concurrent.TimeUnit.SECONDS);
 
-        assertThat((firstResult != null ? 1 : 0) + (secondResult != null ? 1 : 0)).isEqualTo(1);
+        assertThat((firstResult != null ? 1 : 0) + (secondResult != null ? 1 : 0))
+                .isEqualTo(1);
     }
 
     @Test
@@ -301,8 +306,7 @@ class AgentPendingActionServiceTest {
         verify(pendingActionMapper).update(eq(null), captor.capture());
         LambdaUpdateWrapper<AgentPendingActionEntity> update = (LambdaUpdateWrapper) captor.getValue();
         assertThat(update.getSqlSegment()).contains("user_id =", "status =", "expires_at >");
-        assertThat(update.getParamNameValuePairs().values())
-            .contains(1L, AgentPendingActionService.STATUS_CLAIMED);
+        assertThat(update.getParamNameValuePairs().values()).contains(1L, AgentPendingActionService.STATUS_CLAIMED);
     }
 
     @Test
@@ -325,8 +329,9 @@ class AgentPendingActionServiceTest {
         action.setAssistantMessageId(20L);
         action.setRunId(30L);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pendingActionService.resolvePersisted(1L, action, "approved"))
-            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> pendingActionService.resolvePersisted(1L, action, "approved"))
+                .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
 
         verifyNoInteractions(conversationService, agentRunService);
     }
@@ -338,14 +343,23 @@ class AgentPendingActionServiceTest {
 
         ArgumentCaptor<AgentPendingActionEntity> row = ArgumentCaptor.forClass(AgentPendingActionEntity.class);
         verify(pendingActionMapper).insert(row.capture());
-        AgentPendingAction persisted = objectMapper.readValue(row.getValue().getPayloadJson(), AgentPendingAction.class);
+        AgentPendingAction persisted =
+                objectMapper.readValue(row.getValue().getPayloadJson(), AgentPendingAction.class);
         assertThat(persisted.getExpiresAt()).isNotNull().isEqualTo(action.getExpiresAt());
-        assertThat(row.getValue().getExpiresAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
-            .isEqualTo(persisted.getExpiresAt());
+        assertThat(row.getValue()
+                        .getExpiresAt()
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toInstant()
+                        .toEpochMilli())
+                .isEqualTo(persisted.getExpiresAt());
     }
 
     private AgentPendingAction action(String actionId) {
-        return AgentPendingAction.builder().actionId(actionId).userId(1L).type("create_note").build();
+        return AgentPendingAction.builder()
+                .actionId(actionId)
+                .userId(1L)
+                .type("create_note")
+                .build();
     }
 
     private AgentPendingActionEntity entity(AgentPendingAction action) throws Exception {
@@ -358,5 +372,4 @@ class AgentPendingActionServiceTest {
         entity.setPayloadJson(objectMapper.writeValueAsString(action));
         return entity;
     }
-
 }

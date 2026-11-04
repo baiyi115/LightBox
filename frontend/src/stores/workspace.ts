@@ -1,13 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type {
-  NoteDetail,
-  NoteShareResponse,
-  NoteSummary,
-  NoteTreeNode,
-  PageResponse,
-  TagResponse,
-} from '@/types/api'
+import type { NoteDetail, NoteShareResponse, NoteSummary, NoteTreeNode, PageResponse, TagResponse } from '@/types/api'
 import {
   createNote as createNoteApi,
   deleteNote as deleteNoteApi,
@@ -383,11 +376,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function restoreFromTrash(noteId: number) {
     await restoreNoteApi(noteId)
-    await Promise.all([
-      loadTrash(false, { activate: false }),
-      loadNotes(false, { activate: false }),
-      loadNoteTree(),
-    ])
+    await Promise.all([loadTrash(false, { activate: false }), loadNotes(false, { activate: false }), loadNoteTree()])
   }
 
   async function purgeFromTrash(noteId: number) {
@@ -413,10 +402,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * content version, and the local copies are patched in place so the tree and
    * the open page update without a reload.
    */
-  async function updateNoteAppearance(
-    noteId: number,
-    patch: { icon?: string | null; cover?: string | null },
-  ) {
+  async function updateNoteAppearance(noteId: number, patch: { icon?: string | null; cover?: string | null }) {
     await patchNoteMeta(noteId, patch)
     if (activeNote.value?.id === noteId) {
       activeNote.value = { ...activeNote.value, ...patch }
@@ -477,9 +463,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function toggleNotePinned(noteId: number, pinned?: boolean) {
     const summary = notes.value.find((item) => item.id === noteId)
-    const currentPinned = activeNote.value?.id === noteId
-      ? Boolean(activeNote.value.pinned)
-      : Boolean(summary?.pinned)
+    const currentPinned = activeNote.value?.id === noteId ? Boolean(activeNote.value.pinned) : Boolean(summary?.pinned)
     const nextPinned = pinned ?? !currentPinned
     await patchNoteMeta(noteId, { pinned: nextPinned })
     if (activeNote.value?.id === noteId) {

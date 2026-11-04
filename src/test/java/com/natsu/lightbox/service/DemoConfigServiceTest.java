@@ -6,9 +6,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.dto.DemoConfigUpdateRequest;
-import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.entity.DemoConfigEntity;
 import com.natsu.lightbox.mapper.DemoConfigMapper;
+import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.vo.DemoConfigResponse;
 import java.util.List;
 import java.util.Map;
@@ -49,17 +49,16 @@ class DemoConfigServiceTest {
         DemoConfigEntity entity = configEntity();
         when(demoConfigMapper.selectById(1L)).thenReturn(entity);
         DemoConfigUpdateRequest request = new DemoConfigUpdateRequest(
-            false,
-            "Demo workspace",
-            "Sessions are temporary",
-            "welcome",
-            List.of("Find deployment notes"),
-            Map.of("NOTE_EDIT", true, "AGENT", false),
-            60,
-            10,
-            5,
-            50
-        );
+                false,
+                "Demo workspace",
+                "Sessions are temporary",
+                "welcome",
+                List.of("Find deployment notes"),
+                Map.of("NOTE_EDIT", true, "AGENT", false),
+                60,
+                10,
+                5,
+                50);
 
         DemoConfigResponse response = demoConfigService.update(request, 99L);
 

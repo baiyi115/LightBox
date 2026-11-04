@@ -24,16 +24,15 @@ public class DataRetentionScheduler {
     private static final int BATCH_SIZE = 5000;
     private static final int MAX_BATCHES = 20;
 
-    private static final List<String> FINISHED_STATUSES = List.of(
-        AsyncTaskStatus.SUCCEEDED.name(), AsyncTaskStatus.SKIPPED.name());
+    private static final List<String> FINISHED_STATUSES =
+            List.of(AsyncTaskStatus.SUCCEEDED.name(), AsyncTaskStatus.SKIPPED.name());
 
     private final AsyncTaskMapper asyncTaskMapper;
     private final OperationLogMapper operationLogMapper;
     private final RetentionProperties properties;
 
-    public DataRetentionScheduler(AsyncTaskMapper asyncTaskMapper,
-                                  OperationLogMapper operationLogMapper,
-                                  RetentionProperties properties) {
+    public DataRetentionScheduler(
+            AsyncTaskMapper asyncTaskMapper, OperationLogMapper operationLogMapper, RetentionProperties properties) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.operationLogMapper = operationLogMapper;
         this.properties = properties;
@@ -56,8 +55,8 @@ public class DataRetentionScheduler {
         int batch;
         do {
             batch = operationLogMapper.delete(new LambdaQueryWrapper<OperationLogEntity>()
-                .lt(OperationLogEntity::getCreatedAt, cutoff)
-                .last("LIMIT " + BATCH_SIZE));
+                    .lt(OperationLogEntity::getCreatedAt, cutoff)
+                    .last("LIMIT " + BATCH_SIZE));
             deleted += batch;
         } while (batch == BATCH_SIZE && deleted < BATCH_SIZE * MAX_BATCHES);
         if (deleted > 0) {
@@ -71,9 +70,9 @@ public class DataRetentionScheduler {
         int batch;
         do {
             batch = asyncTaskMapper.delete(new LambdaQueryWrapper<AsyncTaskEntity>()
-                .in(AsyncTaskEntity::getStatus, statuses)
-                .lt(AsyncTaskEntity::getUpdatedAt, cutoff)
-                .last("LIMIT " + BATCH_SIZE));
+                    .in(AsyncTaskEntity::getStatus, statuses)
+                    .lt(AsyncTaskEntity::getUpdatedAt, cutoff)
+                    .last("LIMIT " + BATCH_SIZE));
             deleted += batch;
         } while (batch == BATCH_SIZE && deleted < BATCH_SIZE * MAX_BATCHES);
         if (deleted > 0) {

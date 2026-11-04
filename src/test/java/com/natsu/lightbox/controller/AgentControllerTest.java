@@ -44,10 +44,13 @@ class AgentControllerTest {
 
     @Mock
     private AgentService agentService;
+
     @Mock
     private AgentRunService agentRunService;
+
     @Mock
     private AiClient aiClient;
+
     @Mock
     private UserAiQuotaService userAiQuotaService;
 
@@ -56,15 +59,16 @@ class AgentControllerTest {
     @BeforeEach
     void setUp() {
         controller = new AgentController(
-            agentService, agentRunService, aiClient, new ObjectMapper(), Runnable::run, userAiQuotaService);
+                agentService, agentRunService, aiClient, new ObjectMapper(), Runnable::run, userAiQuotaService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -76,25 +80,31 @@ class AgentControllerTest {
     void chatShouldUseAuthenticatedUserAndPropagateSecurityContext() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         doAnswer(invocation -> {
-            Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
-            return null;
-        }).when(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
+                    Assertions.assertThat(SecurityUtils.getCurrentUserId()).isEqualTo(1L);
+                    return null;
+                })
+                .when(agentService)
+                .execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
 
         controller.chat(new AgentController.AgentChatRequest("summarize notes", 9L, "session-1", 100L, null, null));
 
-        verify(agentService).execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
-        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
+        verify(agentService)
+                .execute(eq(1L), eq("summarize notes"), eq(9L), eq("session-1"), eq(100L), any(), any(), any());
+        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication())
+                .isSameAs(authentication);
     }
 
     @Test
     void chatShouldMapRetryFlagToRetryRequest() {
         doAnswer(invocation -> null)
-            .when(agentService).execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), any(), any(), any());
+                .when(agentService)
+                .execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), any(), any(), any());
 
         controller.chat(new AgentController.AgentChatRequest("again", 9L, "session-1", null, true, 42L));
 
         ArgumentCaptor<AgentService.RetryRequest> retry = ArgumentCaptor.forClass(AgentService.RetryRequest.class);
-        verify(agentService).execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), retry.capture(), any(), any());
+        verify(agentService)
+                .execute(eq(1L), eq("again"), eq(9L), eq("session-1"), eq(null), retry.capture(), any(), any());
         Assertions.assertThat(retry.getValue().assistantMessageId()).isEqualTo(42L);
     }
 
@@ -102,29 +112,33 @@ class AgentControllerTest {
     void chatShouldCompleteSseNormallyWithErrorEventWhenAgentFails() throws Exception {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         doThrow(new IllegalStateException("upstream unavailable"))
-            .when(agentService).execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any(), any(), any());
+                .when(agentService)
+                .execute(eq(1L), eq("summarize notes"), eq(null), eq(null), eq(null), any(), any(), any());
         var mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            // Mirror Boot's production converters: the plain standalone default writes
-            // SSE strings as ISO-8859-1, which turns Chinese into literal '?' bytes.
-            .setMessageConverters(
-                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(new ObjectMapper()),
-                new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8))
-            .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
-            .build();
+                // Mirror Boot's production converters: the plain standalone default writes
+                // SSE strings as ISO-8859-1, which turns Chinese into literal '?' bytes.
+                .setMessageConverters(
+                        new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                                new ObjectMapper()),
+                        new org.springframework.http.converter.StringHttpMessageConverter(
+                                java.nio.charset.StandardCharsets.UTF_8))
+                .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
+                .build();
 
         MvcResult stream = mockMvc.perform(post("/api/agent/chat")
-                .contentType("application/json")
-                .accept("text/event-stream")
-                .content("{\"query\":\"summarize notes\"}"))
-            .andExpect(request().asyncStarted())
-            .andReturn();
+                        .contentType("application/json")
+                        .accept("text/event-stream")
+                        .content("{\"query\":\"summarize notes\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
 
         mockMvc.perform(asyncDispatch(stream))
-            .andExpect(status().isOk())
-            .andExpect(content().contentTypeCompatibleWith("text/event-stream"))
-            .andExpect(content().string(containsString("event:error")))
-            .andExpect(content().string(containsString("Agent 请求失败")));
-        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(authentication);
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/event-stream"))
+                .andExpect(content().string(containsString("event:error")))
+                .andExpect(content().string(containsString("Agent 请求失败")));
+        Assertions.assertThat(SecurityContextHolder.getContext().getAuthentication())
+                .isSameAs(authentication);
     }
 
     @Test
@@ -136,34 +150,36 @@ class AgentControllerTest {
             return "改写后的文本";
         });
         var mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setMessageConverters(
-                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(new ObjectMapper()),
-                new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8))
-            .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
-            .build();
+                .setMessageConverters(
+                        new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
+                                new ObjectMapper()),
+                        new org.springframework.http.converter.StringHttpMessageConverter(
+                                java.nio.charset.StandardCharsets.UTF_8))
+                .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
+                .build();
 
         MvcResult stream = mockMvc.perform(post("/api/agent/operate")
-                .contentType("application/json")
-                .accept("text/event-stream")
-                .content("{\"operation\":\"rewrite\",\"text\":\"draft\"}"))
-            .andExpect(request().asyncStarted())
-            .andReturn();
+                        .contentType("application/json")
+                        .accept("text/event-stream")
+                        .content("{\"operation\":\"rewrite\",\"text\":\"draft\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
 
         mockMvc.perform(asyncDispatch(stream))
-            .andExpect(status().isOk())
-            .andExpect(content().string(containsString("event:answer_delta")))
-            .andExpect(content().string(containsString("event:result")))
-            .andExpect(content().string(containsString("改写后的文本")));
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("event:answer_delta")))
+                .andExpect(content().string(containsString("event:result")))
+                .andExpect(content().string(containsString("改写后的文本")));
         verify(userAiQuotaService).consume(1L);
     }
 
     @Test
     void approveActionShouldUseAuthenticatedUser() {
         AgentActionApproveResponse expected = AgentActionApproveResponse.builder()
-            .actionId("action-1")
-            .type("update_note")
-            .noteId(100L)
-            .build();
+                .actionId("action-1")
+                .type("update_note")
+                .noteId(100L)
+                .build();
         when(agentService.approveAction(1L, "action-1")).thenReturn(expected);
 
         var response = controller.approveAction("action-1");
@@ -181,11 +197,8 @@ class AgentControllerTest {
 
     @Test
     void getRunShouldUseAuthenticatedUser() {
-        AgentRunResponse expected = AgentRunResponse.builder()
-            .id(10L)
-            .userId(1L)
-            .status("RUNNING")
-            .build();
+        AgentRunResponse expected =
+                AgentRunResponse.builder().id(10L).userId(1L).status("RUNNING").build();
         when(agentRunService.getRun(1L, 10L)).thenReturn(expected);
 
         var response = controller.getRun(10L);
@@ -196,8 +209,12 @@ class AgentControllerTest {
 
     @Test
     void getRunEventsShouldUseAuthenticatedUser() {
-        List<AgentRunEventResponse> expected = List.of(
-            AgentRunEventResponse.builder().id(1L).runId(10L).seq(1L).eventType("thinking").build());
+        List<AgentRunEventResponse> expected = List.of(AgentRunEventResponse.builder()
+                .id(1L)
+                .runId(10L)
+                .seq(1L)
+                .eventType("thinking")
+                .build());
         when(agentRunService.getEventsAfter(1L, 10L, 0L)).thenReturn(expected);
 
         var response = controller.getRunEvents(10L, 0L);
@@ -208,32 +225,35 @@ class AgentControllerTest {
 
     @Test
     void keyAgentEndpointsShouldBeAudited() throws NoSuchMethodException {
-        assertOperationLog("chat", new Class<?>[] {AgentController.AgentChatRequest.class},
-            "AGENT", "CHAT", "Agent chat");
-        assertOperationLog("operate", new Class<?>[] {AgentController.AiOperateRequest.class},
-            "AI", "OPERATE_TEXT", "AI text operation");
-        assertOperationLog("approveAction", new Class<?>[] {String.class},
-            "AGENT", "APPROVE_ACTION", "Approve agent action");
-        assertOperationLog("rejectAction", new Class<?>[] {String.class},
-            "AGENT", "REJECT_ACTION", "Reject agent action");
+        assertOperationLog(
+                "chat", new Class<?>[] {AgentController.AgentChatRequest.class}, "AGENT", "CHAT", "Agent chat");
+        assertOperationLog(
+                "operate",
+                new Class<?>[] {AgentController.AiOperateRequest.class},
+                "AI",
+                "OPERATE_TEXT",
+                "AI text operation");
+        assertOperationLog(
+                "approveAction", new Class<?>[] {String.class}, "AGENT", "APPROVE_ACTION", "Approve agent action");
+        assertOperationLog(
+                "rejectAction", new Class<?>[] {String.class}, "AGENT", "REJECT_ACTION", "Reject agent action");
         // Polled reads would flood operation_log without answering an audit question.
         assertNotAudited("getRun", Long.class);
         assertNotAudited("getRunEvents", Long.class, Long.class);
     }
 
     private void assertNotAudited(String methodName, Class<?>... parameterTypes) throws NoSuchMethodException {
-        Assertions.assertThat(AgentController.class.getMethod(methodName, parameterTypes)
-            .getAnnotation(OperationLog.class)).isNull();
+        Assertions.assertThat(AgentController.class
+                        .getMethod(methodName, parameterTypes)
+                        .getAnnotation(OperationLog.class))
+                .isNull();
     }
 
-    private void assertOperationLog(String methodName,
-                                    Class<?>[] parameterTypes,
-                                    String module,
-                                    String operationType,
-                                    String description) throws NoSuchMethodException {
-        OperationLog operationLog = AgentController.class
-            .getMethod(methodName, parameterTypes)
-            .getAnnotation(OperationLog.class);
+    private void assertOperationLog(
+            String methodName, Class<?>[] parameterTypes, String module, String operationType, String description)
+            throws NoSuchMethodException {
+        OperationLog operationLog =
+                AgentController.class.getMethod(methodName, parameterTypes).getAnnotation(OperationLog.class);
 
         Assertions.assertThat(operationLog).isNotNull();
         Assertions.assertThat(operationLog.module()).isEqualTo(module);

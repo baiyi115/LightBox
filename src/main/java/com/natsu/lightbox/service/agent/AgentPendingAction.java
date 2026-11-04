@@ -1,4 +1,5 @@
 package com.natsu.lightbox.service.agent;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

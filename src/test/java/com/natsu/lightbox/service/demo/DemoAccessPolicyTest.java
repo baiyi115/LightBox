@@ -58,8 +58,8 @@ class DemoAccessPolicyTest {
 
         policy.require(DemoCapability.NOTE_EDIT);
         assertThatThrownBy(() -> policy.require(DemoCapability.NOTE_DELETE))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("This action is disabled in the Demo");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("This action is disabled in the Demo");
     }
 
     @Test
@@ -71,8 +71,8 @@ class DemoAccessPolicyTest {
         DemoAccessPolicy policy = new DemoAccessPolicy(demoSessionMapper, new ObjectMapper());
 
         assertThatThrownBy(() -> policy.require(DemoCapability.NOTE_EDIT))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Demo session has expired");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Demo session has expired");
     }
 
     private void authenticate(String accountType, AuthTokenType tokenType, String sessionId) {
@@ -84,8 +84,9 @@ class DemoAccessPolicyTest {
         user.setAccountType(accountType);
         user.setStatus("ACTIVE");
         LoginUser loginUser = new LoginUser(user).withTokenContext(tokenType, 10L, sessionId);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     private DemoSessionEntity activeSession(String capabilitiesJson) {

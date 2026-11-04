@@ -29,10 +29,7 @@ public class SiteConfigService {
             return new SiteConfigResponse(true, null, null);
         }
         return new SiteConfigResponse(
-            Boolean.TRUE.equals(config.getRegistrationEnabled()),
-            config.getUpdatedBy(),
-            config.getUpdatedAt()
-        );
+                Boolean.TRUE.equals(config.getRegistrationEnabled()), config.getUpdatedBy(), config.getUpdatedAt());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -52,9 +49,6 @@ public class SiteConfigService {
             siteConfigMapper.updateById(config);
         }
         return new SiteConfigResponse(
-            Boolean.TRUE.equals(config.getRegistrationEnabled()),
-            config.getUpdatedBy(),
-            config.getUpdatedAt()
-        );
+                Boolean.TRUE.equals(config.getRegistrationEnabled()), config.getUpdatedBy(), config.getUpdatedAt());
     }
 }

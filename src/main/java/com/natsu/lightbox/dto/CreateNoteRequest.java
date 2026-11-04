@@ -16,7 +16,6 @@ public class CreateNoteRequest {
     @NotNull(message = "Note content cannot be null")
     private String contentMd;
 
-
     private Long parentId;
 
     private Integer sortOrder;
@@ -31,4 +30,3 @@ public class CreateNoteRequest {
     @Size(max = 255, message = "Page cover must be at most 255 characters")
     private String cover;
 }
-

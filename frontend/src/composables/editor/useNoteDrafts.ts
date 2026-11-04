@@ -87,10 +87,13 @@ export function useNoteDrafts(options: {
       window.cancelIdleCallback(draftIdleHandle)
     }
     if ('requestIdleCallback' in window) {
-      draftIdleHandle = window.requestIdleCallback(() => {
-        draftIdleHandle = null
-        persistCurrentDraft()
-      }, { timeout: 1000 })
+      draftIdleHandle = window.requestIdleCallback(
+        () => {
+          draftIdleHandle = null
+          persistCurrentDraft()
+        },
+        { timeout: 1000 },
+      )
     } else {
       persistCurrentDraft()
     }

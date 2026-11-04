@@ -14,9 +14,10 @@ public class DemoMetricsService {
     private final DemoSessionLifecycleService lifecycleService;
     private final DemoAiQuotaService aiQuotaService;
 
-    public DemoMetricsService(DemoConfigMapper demoConfigMapper,
-                              DemoSessionLifecycleService lifecycleService,
-                              DemoAiQuotaService aiQuotaService) {
+    public DemoMetricsService(
+            DemoConfigMapper demoConfigMapper,
+            DemoSessionLifecycleService lifecycleService,
+            DemoAiQuotaService aiQuotaService) {
         this.demoConfigMapper = demoConfigMapper;
         this.lifecycleService = lifecycleService;
         this.aiQuotaService = aiQuotaService;
@@ -28,14 +29,13 @@ public class DemoMetricsService {
             throw new IllegalStateException("Demo configuration is missing");
         }
         return new DemoMetricsResponse(
-            Boolean.TRUE.equals(config.getEnabled()),
-            config.getPublishedReleaseId(),
-            lifecycleService.countActiveSessions(),
-            lifecycleService.countActiveSessions("PUBLIC"),
-            lifecycleService.countActiveSessions("PREVIEW"),
-            config.getMaxActiveSessions() == null ? 0 : config.getMaxActiveSessions(),
-            config.getDailyAiQuota() == null ? 0 : config.getDailyAiQuota(),
-            aiQuotaService.dailyUsed()
-        );
+                Boolean.TRUE.equals(config.getEnabled()),
+                config.getPublishedReleaseId(),
+                lifecycleService.countActiveSessions(),
+                lifecycleService.countActiveSessions("PUBLIC"),
+                lifecycleService.countActiveSessions("PREVIEW"),
+                config.getMaxActiveSessions() == null ? 0 : config.getMaxActiveSessions(),
+                config.getDailyAiQuota() == null ? 0 : config.getDailyAiQuota(),
+                aiQuotaService.dailyUsed());
     }
 }

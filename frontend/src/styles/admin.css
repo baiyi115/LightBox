@@ -66,7 +66,9 @@
   border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .admin-stat-card:hover {
@@ -184,7 +186,9 @@
   color: var(--lb-text);
   font-size: 14px;
   font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .admin-input {
@@ -229,7 +233,9 @@
   border-radius: var(--lb-radius-md);
   background: var(--lb-surface-subtle);
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 }
 
 .admin-checkbox-card:hover {
@@ -242,7 +248,7 @@
   background: rgba(16, 185, 129, 0.04);
 }
 
-.admin-checkbox-card input[type="checkbox"] {
+.admin-checkbox-card input[type='checkbox'] {
   margin-top: 3px;
   width: 16px;
   height: 16px;

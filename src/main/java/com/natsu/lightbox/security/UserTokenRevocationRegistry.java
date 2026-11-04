@@ -24,10 +24,14 @@ public class UserTokenRevocationRegistry {
     private final JwtProperties jwtProperties;
 
     private com.natsu.lightbox.mapper.AuthRevocationMapper revocations;
+
     @org.springframework.beans.factory.annotation.Autowired
-    public UserTokenRevocationRegistry(StringRedisTemplate redis, JwtProperties properties,
+    public UserTokenRevocationRegistry(
+            StringRedisTemplate redis,
+            JwtProperties properties,
             com.natsu.lightbox.mapper.AuthRevocationMapper revocations) {
-        this(redis, properties); this.revocations = revocations;
+        this(redis, properties);
+        this.revocations = revocations;
     }
 
     public UserTokenRevocationRegistry(StringRedisTemplate stringRedisTemplate, JwtProperties jwtProperties) {
@@ -40,13 +44,20 @@ public class UserTokenRevocationRegistry {
             return;
         }
         long boundary = System.currentTimeMillis();
-        if (revocations != null) revocations.save(key(userId), boundary,
-            java.time.LocalDateTime.now().plus(jwtProperties.getAccessTokenTtl()).plusMinutes(5));
+        if (revocations != null)
+            revocations.save(
+                    key(userId),
+                    boundary,
+                    java.time.LocalDateTime.now()
+                            .plus(jwtProperties.getAccessTokenTtl())
+                            .plusMinutes(5));
         try {
-            stringRedisTemplate.opsForValue().set(
-                key(userId),
-                String.valueOf(boundary),
-                jwtProperties.getAccessTokenTtl().plus(Duration.ofMinutes(5)));
+            stringRedisTemplate
+                    .opsForValue()
+                    .set(
+                            key(userId),
+                            String.valueOf(boundary),
+                            jwtProperties.getAccessTokenTtl().plus(Duration.ofMinutes(5)));
         } catch (Exception ex) {
             log.warn("Failed to record token revocation boundary for userId={}", userId, ex);
         }

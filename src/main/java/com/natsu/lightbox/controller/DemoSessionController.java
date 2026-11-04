@@ -21,9 +21,10 @@ public class DemoSessionController {
     private final DemoSessionResetService resetService;
     private final DemoAiQuotaService quotaService;
 
-    public DemoSessionController(DemoSessionLifecycleService lifecycleService,
-                                 DemoSessionResetService resetService,
-                                 DemoAiQuotaService quotaService) {
+    public DemoSessionController(
+            DemoSessionLifecycleService lifecycleService,
+            DemoSessionResetService resetService,
+            DemoAiQuotaService quotaService) {
         this.lifecycleService = lifecycleService;
         this.resetService = resetService;
         this.quotaService = quotaService;

@@ -66,13 +66,7 @@ async function submit() {
         </label>
         <label>
           <span>邮箱</span>
-          <input
-            v-model="form.email"
-            name="email"
-            type="email"
-            placeholder="输入邮箱"
-            autocomplete="email"
-          />
+          <input v-model="form.email" name="email" type="email" placeholder="输入邮箱" autocomplete="email" />
         </label>
         <label>
           <span>密码</span>
@@ -84,7 +78,11 @@ async function submit() {
               placeholder="至少 12 位密码"
               autocomplete="new-password"
             />
-            <button type="button" :aria-label="passwordVisible ? '隐藏密码' : '显示密码'" @click="passwordVisible = !passwordVisible">
+            <button
+              type="button"
+              :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+              @click="passwordVisible = !passwordVisible"
+            >
               {{ passwordVisible ? '隐藏' : '显示' }}
             </button>
           </div>
@@ -99,7 +97,11 @@ async function submit() {
               placeholder="再次输入密码"
               autocomplete="new-password"
             />
-            <button type="button" :aria-label="confirmPasswordVisible ? '隐藏密码' : '显示密码'" @click="confirmPasswordVisible = !confirmPasswordVisible">
+            <button
+              type="button"
+              :aria-label="confirmPasswordVisible ? '隐藏密码' : '显示密码'"
+              @click="confirmPasswordVisible = !confirmPasswordVisible"
+            >
               {{ confirmPasswordVisible ? '隐藏' : '显示' }}
             </button>
           </div>
@@ -182,7 +184,9 @@ async function submit() {
   border-radius: var(--lb-radius-sm);
   font-size: 14px;
   outline: none;
-  transition: border-color var(--lb-motion-fast), box-shadow var(--lb-motion-fast);
+  transition:
+    border-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
 }
 
 .password-field {

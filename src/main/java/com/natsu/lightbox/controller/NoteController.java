@@ -1,9 +1,9 @@
 package com.natsu.lightbox.controller;
 
-import com.natsu.lightbox.common.aop.OperationLog;
-import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.dto.UpdateNoteMetaRequest;
@@ -17,10 +17,10 @@ import com.natsu.lightbox.vo.AsyncTaskResponse;
 import com.natsu.lightbox.vo.NoteAiStatusResponse;
 import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
-import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
+import com.natsu.lightbox.vo.NoteVersionResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -53,8 +53,11 @@ public class NoteController {
     private final NoteRevisionService noteRevisionService;
     private final AsyncTaskQueryService asyncTaskQueryService;
 
-    public NoteController(NoteService noteService, NoteRevisionService noteRevisionService,
-                          AsyncTaskQueryService asyncTaskQueryService, com.natsu.lightbox.service.async.NoteAiCommandService aiCommands) {
+    public NoteController(
+            NoteService noteService,
+            NoteRevisionService noteRevisionService,
+            AsyncTaskQueryService asyncTaskQueryService,
+            com.natsu.lightbox.service.async.NoteAiCommandService aiCommands) {
         this.aiCommands = aiCommands;
         this.noteService = noteService;
         this.noteRevisionService = noteRevisionService;
@@ -70,14 +73,15 @@ public class NoteController {
 
     @PutMapping("/{id}")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    public ApiResponse<NoteVersionResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
+    public ApiResponse<NoteVersionResponse> updateNote(
+            @PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
         return ApiResponse.success(noteService.updateNote(id, request));
     }
 
     @PostMapping("/{id}/move")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    public ApiResponse<Void> moveNote(@PathVariable Long id,
-                                      @RequestBody com.natsu.lightbox.dto.MoveNoteRequest request) {
+    public ApiResponse<Void> moveNote(
+            @PathVariable Long id, @RequestBody com.natsu.lightbox.dto.MoveNoteRequest request) {
         noteService.moveNote(id, request);
         return ApiResponse.success();
     }
@@ -124,16 +128,16 @@ public class NoteController {
     public ApiResponse<NoteAiStatusResponse> getNoteAiStatus(@PathVariable Long id) {
         NoteDetailResponse note = noteService.getFreshNoteDetail(id);
         return ApiResponse.success(NoteAiStatusResponse.builder()
-            .summary(note.getSummary())
-            .summaryStale(note.getSummaryStale())
-            .summaryGeneratedAt(note.getSummaryGeneratedAt())
-            .tasks(asyncTaskQueryService.listTasksByNoteId(id))
-            .build());
+                .summary(note.getSummary())
+                .summaryStale(note.getSummaryStale())
+                .summaryGeneratedAt(note.getSummaryGeneratedAt())
+                .tasks(asyncTaskQueryService.listTasksByNoteId(id))
+                .build());
     }
 
     @PostMapping("/{id}/tasks/{taskId}/retry")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @RateLimit(permits=5, windowSeconds=60, key="task-retry")
+    @RateLimit(permits = 5, windowSeconds = 60, key = "task-retry")
     public ApiResponse<Void> retryTask(@PathVariable Long id, @PathVariable Long taskId) {
         aiCommands.retry(id, taskId);
         return ApiResponse.success();
@@ -141,7 +145,7 @@ public class NoteController {
 
     @PostMapping("/{id}/ai/regenerate")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @RateLimit(permits=3, windowSeconds=60, key="ai-regenerate")
+    @RateLimit(permits = 3, windowSeconds = 60, key = "ai-regenerate")
     public ApiResponse<Void> regenerateAi(@PathVariable Long id) {
         aiCommands.regenerate(id);
         return ApiResponse.success();
@@ -172,22 +176,23 @@ public class NoteController {
     public ResponseEntity<byte[]> exportNote(@PathVariable Long id) {
         NoteService.NoteExport export = noteService.exportMarkdown(id);
         return ResponseEntity.ok()
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename(export.fileName(), StandardCharsets.UTF_8)
-                .build()
-                .toString())
-            .contentType(new MediaType("text", "markdown", StandardCharsets.UTF_8))
-            .body(export.content().getBytes(StandardCharsets.UTF_8));
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(export.fileName(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .contentType(new MediaType("text", "markdown", StandardCharsets.UTF_8))
+                .body(export.content().getBytes(StandardCharsets.UTF_8));
     }
 
     @GetMapping("/{id}/histories")
-    public ApiResponse<PageResponse<NoteRevisionResponse>> listNoteHistories(@PathVariable Long id,
-                                                                             @RequestParam(defaultValue = "1")
-                                                                             @Min(value = 1, message = "Page number must be greater than 0")
-                                                                             long pageNum,
-                                                                             @RequestParam(defaultValue = "10")
-                                                                             @Min(value = 1, message = "Page size must be greater than 0")
-                                                                             long pageSize) {
+    public ApiResponse<PageResponse<NoteRevisionResponse>> listNoteHistories(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "Page number must be greater than 0")
+                    long pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "Page size must be greater than 0")
+                    long pageSize) {
         return ApiResponse.success(noteRevisionService.listRevisions(id, pageNum, pageSize));
     }
 
@@ -211,4 +216,3 @@ public class NoteController {
         return ApiResponse.success();
     }
 }
-

@@ -29,8 +29,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @ExtendWith(MockitoExtension.class)
 class SetupServiceTest {
 
-    @Mock private UserMapper userMapper;
-    @Mock private SiteConfigMapper siteConfigMapper;
+    @Mock
+    private UserMapper userMapper;
+
+    @Mock
+    private SiteConfigMapper siteConfigMapper;
+
     private PasswordEncoder passwordEncoder;
     private SetupService setupService;
 
@@ -79,7 +83,8 @@ class SetupServiceTest {
         assertThat(saved.getRole()).isEqualTo(UserRole.ADMIN.name());
         assertThat(saved.getAccountType()).isEqualTo(UserAccountType.NORMAL.name());
         assertThat(saved.getStatus()).isEqualTo(UserStatus.ACTIVE.name());
-        assertThat(passwordEncoder.matches("password12345", saved.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches("password12345", saved.getPassword()))
+                .isTrue();
         verify(siteConfigMapper).lockById(1L);
     }
 
@@ -93,9 +98,9 @@ class SetupServiceTest {
         request.setPassword("password12345");
 
         assertThatThrownBy(() -> setupService.initializeAdmin(request))
-            .isInstanceOf(BusinessException.class)
-            .extracting(ex -> ((BusinessException) ex).getCode())
-            .isEqualTo(ResultCode.CONFLICT.getCode());
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo(ResultCode.CONFLICT.getCode());
         verify(userMapper, never()).insert(any(UserEntity.class));
     }
 
@@ -109,9 +114,9 @@ class SetupServiceTest {
         request.setPassword("password12345");
 
         assertThatThrownBy(() -> setupService.initializeAdmin(request))
-            .isInstanceOf(BusinessException.class)
-            .extracting(ex -> ((BusinessException) ex).getCode())
-            .isEqualTo(ResultCode.CONFLICT.getCode());
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo(ResultCode.CONFLICT.getCode());
         verify(userMapper, never()).insert(any(UserEntity.class));
     }
 
@@ -124,9 +129,9 @@ class SetupServiceTest {
         request.setPassword("password12345");
 
         assertThatThrownBy(() -> setupService.initializeAdmin(request))
-            .isInstanceOf(BusinessException.class)
-            .extracting(ex -> ((BusinessException) ex).getCode())
-            .isEqualTo(ResultCode.INTERNAL_SERVER_ERROR.getCode());
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo(ResultCode.INTERNAL_SERVER_ERROR.getCode());
         verify(userMapper, never()).insert(any(UserEntity.class));
     }
 }

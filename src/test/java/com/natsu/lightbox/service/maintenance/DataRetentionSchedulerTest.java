@@ -9,16 +9,16 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.entity.OperationLogEntity;
 import com.natsu.lightbox.mapper.AsyncTaskMapper;
 import com.natsu.lightbox.mapper.OperationLogMapper;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -27,8 +27,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DataRetentionSchedulerTest {
 
-    @Mock private AsyncTaskMapper asyncTaskMapper;
-    @Mock private OperationLogMapper operationLogMapper;
+    @Mock
+    private AsyncTaskMapper asyncTaskMapper;
+
+    @Mock
+    private OperationLogMapper operationLogMapper;
 
     private final RetentionProperties properties = new RetentionProperties();
     private DataRetentionScheduler scheduler;
@@ -110,9 +113,9 @@ class DataRetentionSchedulerTest {
 
     private static LocalDateTime cutoffOf(Collection<Object> values) {
         return values.stream()
-            .filter(LocalDateTime.class::isInstance)
-            .map(LocalDateTime.class::cast)
-            .findFirst()
-            .orElseThrow();
+                .filter(LocalDateTime.class::isInstance)
+                .map(LocalDateTime.class::cast)
+                .findFirst()
+                .orElseThrow();
     }
 }

@@ -28,9 +28,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @ExtendWith(MockitoExtension.class)
 class UserAiQuotaServiceTest {
 
-    @Mock private StringRedisTemplate redisTemplate;
-    @Mock private AiConfigService aiConfigService;
-    @Mock private ValueOperations<String, String> valueOperations;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private AiConfigService aiConfigService;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
 
     private UserAiQuotaService quotaService;
 
@@ -65,8 +70,8 @@ class UserAiQuotaServiceTest {
     @Test
     void unlimitedQuotaConfigShouldNotCallRedis() {
         authenticate("USER", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(0).build());
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(0).build());
 
         quotaService.consume(1L);
 
@@ -76,9 +81,10 @@ class UserAiQuotaServiceTest {
     @Test
     void shouldConsumeQuotaSuccessfullyWhenWithinLimit() {
         authenticate("USER", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(50).build());
-        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenReturn(1L);
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(50).build());
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(1L);
 
         quotaService.consume(10L);
 
@@ -88,22 +94,23 @@ class UserAiQuotaServiceTest {
     @Test
     void shouldThrowExceptionWhenQuotaIsExhausted() {
         authenticate("USER", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(50).build());
-        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenReturn(-1L);
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(50).build());
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(-1L);
 
         assertThatThrownBy(() -> quotaService.consume(10L))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("今日免费 AI 调用额度已用尽");
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("今日免费 AI 调用额度已用尽");
     }
 
     @Test
     void shouldFailOpenWhenRedisThrowsException() {
         authenticate("USER", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(50).build());
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(50).build());
         when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
-            .thenThrow(new RuntimeException("Redis timeout"));
+                .thenThrow(new RuntimeException("Redis timeout"));
 
         // Should not throw
         quotaService.consume(10L);
@@ -112,8 +119,8 @@ class UserAiQuotaServiceTest {
     @Test
     void getQuotaShouldReturnUnlimitedForAdminOrZeroLimit() {
         authenticate("ADMIN", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(50).build());
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(50).build());
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(any())).thenReturn("10");
 
@@ -127,8 +134,8 @@ class UserAiQuotaServiceTest {
     @Test
     void getQuotaShouldCalculateRemainingForNormalUser() {
         authenticate("USER", "NORMAL", AuthTokenType.USER);
-        when(aiConfigService.getEffectiveConfig()).thenReturn(
-            EffectiveAiConfig.builder().dailyFreeQuota(50).build());
+        when(aiConfigService.getEffectiveConfig())
+                .thenReturn(EffectiveAiConfig.builder().dailyFreeQuota(50).build());
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(any())).thenReturn("15");
 
@@ -149,7 +156,8 @@ class UserAiQuotaServiceTest {
         user.setAccountType(accountType);
         user.setStatus("ACTIVE");
         LoginUser loginUser = new LoginUser(user).withTokenContext(tokenType, 10L, null);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 }

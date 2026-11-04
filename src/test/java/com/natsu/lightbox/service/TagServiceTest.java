@@ -34,10 +34,13 @@ class TagServiceTest {
 
     @Mock
     private TagMapper tagMapper;
+
     @Mock
     private NoteMapper noteMapper;
+
     @Mock
     private NoteTagMapper noteTagMapper;
+
     @Mock
     private NoteCacheService cacheService;
 
@@ -51,8 +54,9 @@ class TagServiceTest {
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -62,12 +66,18 @@ class TagServiceTest {
 
     @Test
     void recommendationFromOlderVersionMustNotChangeCurrentTags() {
-        var source=new NoteEntity();source.setId(100L);source.setUserId(1L);source.setVersion(7L);
-        var latest=new NoteEntity();latest.setId(100L);latest.setUserId(1L);latest.setVersion(8L);
+        var source = new NoteEntity();
+        source.setId(100L);
+        source.setUserId(1L);
+        source.setVersion(7L);
+        var latest = new NoteEntity();
+        latest.setId(100L);
+        latest.setUserId(1L);
+        latest.setVersion(8L);
         when(noteMapper.lockForAiTags(100L)).thenReturn(latest);
-        assertThatThrownBy(() -> tagService.applyRecommendedTagsForVersion(source,List.of("AI")))
-            .isInstanceOf(com.natsu.lightbox.service.async.TaskSkippedException.class);
-        org.mockito.Mockito.verifyNoInteractions(tagMapper,noteTagMapper,cacheService);
+        assertThatThrownBy(() -> tagService.applyRecommendedTagsForVersion(source, List.of("AI")))
+                .isInstanceOf(com.natsu.lightbox.service.async.TaskSkippedException.class);
+        org.mockito.Mockito.verifyNoInteractions(tagMapper, noteTagMapper, cacheService);
     }
 
     @Test
@@ -79,8 +89,8 @@ class TagServiceTest {
         when(tagMapper.selectCount(any())).thenReturn(1L);
 
         assertThatThrownBy(() -> tagService.createTag(request))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Tag name already exists");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Tag name already exists");
     }
 
     @Test
@@ -166,8 +176,8 @@ class TagServiceTest {
         when(tagMapper.selectBatchIds(Set.of(11L, 12L))).thenReturn(List.of(ownTag, foreignTag));
 
         assertThatThrownBy(() -> tagService.deleteTags(List.of(11L, 12L)))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Tag selection is invalid");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Tag selection is invalid");
 
         verify(noteTagMapper, never()).delete(any());
         verify(tagMapper, never()).delete(any());
@@ -192,4 +202,3 @@ class TagServiceTest {
         verify(tagMapper).delete(any());
     }
 }
-

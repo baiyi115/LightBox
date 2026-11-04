@@ -1,11 +1,9 @@
 package com.natsu.lightbox.security;
 
 import com.natsu.lightbox.mapper.AuthRevocationMapper;
-
+import java.time.LocalDateTime;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-
-import java.time.LocalDateTime;
 
 @Component
 public record AuthRevocationCleanup(AuthRevocationMapper mapper) {

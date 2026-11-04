@@ -38,7 +38,6 @@ function purge(note: NoteSummary) {
 function loadMore() {
   runAsyncAction(() => workspace.loadMoreTrash(), '加载更多回收站笔记失败')
 }
-
 </script>
 
 <template>
@@ -75,13 +74,7 @@ function loadMore() {
         </div>
       </article>
 
-      <button
-        v-if="trashHasMore"
-        type="button"
-        class="trash-more"
-        :disabled="trashLoading"
-        @click="loadMore"
-      >
+      <button v-if="trashHasMore" type="button" class="trash-more" :disabled="trashLoading" @click="loadMore">
         加载更多<span>（已显示 {{ trashNotes.length }} / {{ trashTotal }}）</span>
       </button>
     </div>

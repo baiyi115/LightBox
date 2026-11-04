@@ -36,8 +36,10 @@ class NoteShareServiceTest {
 
     @Mock
     private NoteShareMapper noteShareMapper;
+
     @Mock
     private NoteMapper noteMapper;
+
     @Mock
     private TagService tagService;
 
@@ -47,7 +49,7 @@ class NoteShareServiceTest {
     static void initTableInfo() {
         if (TableInfoHelper.getTableInfo(NoteShareEntity.class) == null) {
             TableInfoHelper.initTableInfo(
-                new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteShareEntity.class);
+                    new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteShareEntity.class);
         }
     }
 
@@ -60,8 +62,9 @@ class NoteShareServiceTest {
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -103,11 +106,12 @@ class NoteShareServiceTest {
 
     @Test
     void getPublicNoteShouldRejectExpiredShare() {
-        when(noteShareMapper.selectOne(any())).thenReturn(buildShare(LocalDateTime.now().minusMinutes(1)));
+        when(noteShareMapper.selectOne(any()))
+                .thenReturn(buildShare(LocalDateTime.now().minusMinutes(1)));
 
         assertThatThrownBy(() -> noteShareService.getPublicNote("token"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Share does not exist");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Share does not exist");
     }
 
     @Test
@@ -128,8 +132,8 @@ class NoteShareServiceTest {
         when(noteMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> noteShareService.getPublicNote("token"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Share does not exist");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Share does not exist");
     }
 
     private NoteEntity buildNote() {

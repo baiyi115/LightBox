@@ -41,7 +41,6 @@ async function load() {
     loading.value = false
   }
 }
-
 </script>
 
 <template>
@@ -104,7 +103,6 @@ async function load() {
   font-size: 1em;
   line-height: 1;
 }
-
 
 .share-head {
   padding-bottom: 24px;

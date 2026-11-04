@@ -1,8 +1,8 @@
 package com.natsu.lightbox.controller;
 
+import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.common.aop.RateLimit;
-import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.dto.LoginRequest;
 import com.natsu.lightbox.dto.RegisterRequest;
 import com.natsu.lightbox.security.BearerTokens;
@@ -45,9 +45,8 @@ public class AuthController {
     @PostMapping("/logout")
     @OperationLog(module = "AUTH", operationType = "LOGOUT", description = "User logout")
     public ApiResponse<Void> logout(
-        @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         authService.logout(BearerTokens.strip(authorization));
         return ApiResponse.success();
     }
 }
-

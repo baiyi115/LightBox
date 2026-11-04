@@ -24,9 +24,8 @@ public class AgentContextBudget {
         this.aiProperties = aiProperties;
     }
 
-    public List<AgentMessage> fitRequestBudget(List<AgentMessage> messages,
-                                               AgentMessage currentUserMessage,
-                                               AgentMessage currentNoteMessage) {
+    public List<AgentMessage> fitRequestBudget(
+            List<AgentMessage> messages, AgentMessage currentUserMessage, AgentMessage currentNoteMessage) {
         int requestBudget = Math.max(MIN_REQUEST_TOKEN_BUDGET, contextConfig().getMaxRequestTokens());
         int messageBudget = Math.max(1024, requestBudget - TOOL_SCHEMA_TOKEN_RESERVE);
         List<MessageGroup> groups = groupMessages(messages);
@@ -42,7 +41,7 @@ public class AgentContextBudget {
         for (int index = 0; index < groups.size(); index++) {
             MessageGroup group = groups.get(index);
             boolean required = group.messages().stream().anyMatch(requiredMessages::contains)
-                || (index == groups.size() - 1 && group.toolExchange());
+                    || (index == groups.size() - 1 && group.toolExchange());
             if (required) {
                 selected.add(index);
                 usedTokens += estimateGroupTokens(group);
@@ -72,8 +71,8 @@ public class AgentContextBudget {
             return result;
         }
         List<AgentMessage> compacted = result.stream()
-            .map(message -> compactMessage(message, currentUserMessage, currentNoteMessage))
-            .toList();
+                .map(message -> compactMessage(message, currentUserMessage, currentNoteMessage))
+                .toList();
         if (estimateMessagesTokens(compacted) > messageBudget) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Agent context exceeds the configured request budget");
         }
@@ -113,7 +112,8 @@ public class AgentContextBudget {
                 high = middle - 1;
             }
         }
-        if (low > 0 && low < value.length()
+        if (low > 0
+                && low < value.length()
                 && Character.isHighSurrogate(value.charAt(low - 1))
                 && Character.isLowSurrogate(value.charAt(low))) {
             low--;
@@ -121,23 +121,18 @@ public class AgentContextBudget {
         return value.substring(0, low) + suffix;
     }
 
-    private AgentMessage compactMessage(AgentMessage message,
-                                        AgentMessage currentUserMessage,
-                                        AgentMessage currentNoteMessage) {
+    private AgentMessage compactMessage(
+            AgentMessage message, AgentMessage currentUserMessage, AgentMessage currentNoteMessage) {
         if (message.hasToolCalls()) {
             List<AgentToolCall> calls = message.getToolCalls().stream()
-                .map(call -> AgentToolCall.request(
-                    call.id(),
-                    call.name(),
-                    estimateTokens(call.arguments()) > 256 ? "{}" : call.arguments()))
-                .toList();
+                    .map(call -> AgentToolCall.request(
+                            call.id(), call.name(), estimateTokens(call.arguments()) > 256 ? "{}" : call.arguments()))
+                    .toList();
             return AgentMessage.assistantWithToolCalls(calls);
         }
         if ("tool".equals(message.getRole())) {
             return AgentMessage.tool(
-                message.getToolCallId(),
-                message.getToolCallName(),
-                limitToTokenBudget(message.getContent(), 768));
+                    message.getToolCallId(), message.getToolCallName(), limitToTokenBudget(message.getContent(), 768));
         }
         int contentBudget;
         if (message == currentUserMessage) {
@@ -151,10 +146,8 @@ public class AgentContextBudget {
         }
         String content = limitToTokenBudget(message.getContent(), contentBudget);
         return "assistant".equals(message.getRole())
-            ? AgentMessage.assistant(content)
-            : "system".equals(message.getRole())
-                ? AgentMessage.system(content)
-                : AgentMessage.user(content);
+                ? AgentMessage.assistant(content)
+                : "system".equals(message.getRole()) ? AgentMessage.system(content) : AgentMessage.user(content);
     }
 
     private int estimateMessagesTokens(List<AgentMessage> messages) {
@@ -163,13 +156,14 @@ public class AgentContextBudget {
 
     private List<MessageGroup> groupMessages(List<AgentMessage> messages) {
         List<MessageGroup> groups = new ArrayList<>();
-        for (int index = 0; index < messages.size();) {
+        for (int index = 0; index < messages.size(); ) {
             AgentMessage message = messages.get(index);
             if (message.hasToolCalls()) {
                 List<AgentMessage> exchange = new ArrayList<>();
                 exchange.add(message);
                 index++;
-                while (index < messages.size() && "tool".equals(messages.get(index).getRole())) {
+                while (index < messages.size()
+                        && "tool".equals(messages.get(index).getRole())) {
                     exchange.add(messages.get(index++));
                 }
                 groups.add(new MessageGroup(exchange, true));
@@ -203,7 +197,7 @@ public class AgentContextBudget {
         }
         int asciiCharacters = 0;
         int nonAsciiCharacters = 0;
-        for (int offset = 0; offset < value.length();) {
+        for (int offset = 0; offset < value.length(); ) {
             int codePoint = value.codePointAt(offset);
             if (codePoint <= 0x7f) {
                 asciiCharacters++;

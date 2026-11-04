@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import {
-  Delete,
-  DocumentCopy,
-  Odometer,
-  Refresh,
-  User,
-  View,
-} from '@element-plus/icons-vue'
+import { Delete, DocumentCopy, Odometer, Refresh, User, View } from '@element-plus/icons-vue'
 import { toast } from '@/utils/toast'
 import { getDemoMetrics, revokeAllDemoSessions } from '@/api/admin'
 import { confirmAction } from '@/composables/useConfirm'
@@ -216,7 +209,9 @@ const aiUsagePct = computed(() => {
           </div>
 
           <div class="progress-footer">
-            <span>当前使用率: <strong>{{ sessionUsagePct }}%</strong></span>
+            <span
+              >当前使用率: <strong>{{ sessionUsagePct }}%</strong></span
+            >
             <span v-if="sessionUsagePct >= 90" class="text-danger">负载接近上限，新访客可能被限流</span>
             <span v-else class="text-muted">容量运行平稳</span>
           </div>
@@ -246,7 +241,9 @@ const aiUsagePct = computed(() => {
           </div>
 
           <div class="progress-footer">
-            <span>今日已用: <strong>{{ aiUsagePct }}%</strong></span>
+            <span
+              >今日已用: <strong>{{ aiUsagePct }}%</strong></span
+            >
             <span v-if="aiUsagePct >= 90" class="text-danger">全站今日免费额度即将耗尽</span>
             <span v-else class="text-muted">每日 00:00 自动重置</span>
           </div>

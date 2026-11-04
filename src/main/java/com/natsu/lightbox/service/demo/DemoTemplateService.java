@@ -29,10 +29,11 @@ public class DemoTemplateService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
-    public DemoTemplateService(DemoConfigMapper demoConfigMapper,
-                               UserMapper userMapper,
-                               PasswordEncoder passwordEncoder,
-                               JwtTokenProvider jwtTokenProvider) {
+    public DemoTemplateService(
+            DemoConfigMapper demoConfigMapper,
+            UserMapper userMapper,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider) {
         this.demoConfigMapper = demoConfigMapper;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
@@ -60,7 +61,7 @@ public class DemoTemplateService {
 
         LocalDateTime expiresAt = LocalDateTime.now().plus(TEMPLATE_TOKEN_TTL);
         String token = jwtTokenProvider.generateToken(
-            new LoginUser(templateUser), AuthTokenType.TEMPLATE, TEMPLATE_TOKEN_TTL, actorUserId, null);
+                new LoginUser(templateUser), AuthTokenType.TEMPLATE, TEMPLATE_TOKEN_TTL, actorUserId, null);
         return new DemoWorkspaceTokenResponse(token, "Bearer", templateUser.getId(), expiresAt);
     }
 

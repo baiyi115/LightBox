@@ -19,12 +19,13 @@ public class NoteMutationSideEffects {
     private final ResourceManifestStore resourceManifests;
     private final VectorSearchService vectorSearchService;
 
-    public NoteMutationSideEffects(AsyncTaskEnqueuer asyncTaskEnqueuer,
-                                   AfterCommitExecutor afterCommitExecutor,
-                                   NoteCacheService cacheService,
-                                   DemoAccessPolicy demoAccessPolicy,
-                                   ResourceManifestStore resourceManifests,
-                                   VectorSearchService vectorSearchService) {
+    public NoteMutationSideEffects(
+            AsyncTaskEnqueuer asyncTaskEnqueuer,
+            AfterCommitExecutor afterCommitExecutor,
+            NoteCacheService cacheService,
+            DemoAccessPolicy demoAccessPolicy,
+            ResourceManifestStore resourceManifests,
+            VectorSearchService vectorSearchService) {
         this.asyncTaskEnqueuer = asyncTaskEnqueuer;
         this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
@@ -53,8 +54,7 @@ public class NoteMutationSideEffects {
 
     public void afterDelete(Long noteId, Long userId) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
-            afterCommitExecutor.execute("vector-delete-note",
-                () -> vectorSearchService.deleteNote(userId, noteId));
+            afterCommitExecutor.execute("vector-delete-note", () -> vectorSearchService.deleteNote(userId, noteId));
         }
         cacheService.evictNoteLists(userId);
     }

@@ -34,19 +34,16 @@ class LocalStorageImageServiceTest {
     @BeforeEach
     void setUp() {
         properties = new LocalStorageProperties(
-            tempDir.resolve("uploads").toString(),
-            "/api/public/files",
-            "note-images",
-            5 * 1024 * 1024
-        );
+                tempDir.resolve("uploads").toString(), "/api/public/files", "note-images", 5 * 1024 * 1024);
         imageService = new ImageService(new LocalObjectStorage(properties));
 
         UserEntity user = new UserEntity();
         user.setId(42L);
         user.setUsername("testuser");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @Test
@@ -55,10 +52,13 @@ class LocalStorageImageServiceTest {
         String own = "note-images/42/aa/test.png", foreign = "note-images/99/aa/test.png";
         String release = "note-images/42/releases/v1/test.png";
         for (String key : List.of(own, foreign, release)) {
-            Files.createDirectories(root.resolve(key).getParent()); Files.write(root.resolve(key), new byte[] {1});
+            Files.createDirectories(root.resolve(key).getParent());
+            Files.write(root.resolve(key), new byte[] {1});
         }
         imageService.deleteOwnedObjects(42L, List.of(own, foreign, release, "note-images/42/../99/aa/test.png"));
-        assertThat(root.resolve(own)).doesNotExist(); assertThat(root.resolve(foreign)).exists(); assertThat(root.resolve(release)).exists();
+        assertThat(root.resolve(own)).doesNotExist();
+        assertThat(root.resolve(foreign)).exists();
+        assertThat(root.resolve(release)).exists();
     }
 
     @AfterEach
@@ -79,12 +79,8 @@ class LocalStorageImageServiceTest {
 
     @Test
     void uploadNoteImageShouldCreateFileWithSha256Sharding() throws Exception {
-        byte[] validPng = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02, 0x03
-        };
-        MockMultipartFile file = new MockMultipartFile(
-            "file", "screenshot.png", "image/png", validPng
-        );
+        byte[] validPng = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02, 0x03};
+        MockMultipartFile file = new MockMultipartFile("file", "screenshot.png", "image/png", validPng);
 
         ImageUploadResponse response = imageService.uploadNoteImage(file);
 
@@ -109,12 +105,8 @@ class LocalStorageImageServiceTest {
 
     @Test
     void openPublicImageShouldReadFromDisk() throws Exception {
-        byte[] validPng = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22
-        };
-        MockMultipartFile file = new MockMultipartFile(
-            "file", "cat.png", "image/png", validPng
-        );
+        byte[] validPng = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22};
+        MockMultipartFile file = new MockMultipartFile("file", "cat.png", "image/png", validPng);
 
         ImageUploadResponse upload = imageService.uploadNoteImage(file);
         StoredImage stored = imageService.openPublicImage(upload.getObjectKey());
@@ -130,29 +122,25 @@ class LocalStorageImageServiceTest {
     @Test
     void openPublicImageShouldRejectPathTraversal() {
         assertThatThrownBy(() -> imageService.openPublicImage("note-images/../../etc/passwd"))
-            .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
     void deleteUserImagesShouldIsolateOtherUsers() throws Exception {
-        byte[] png = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00
-        };
+        byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
 
         // Upload for user 42
-        ImageUploadResponse upload42 = imageService.uploadNoteImage(
-            new MockMultipartFile("file", "user42.png", "image/png", png)
-        );
+        ImageUploadResponse upload42 =
+                imageService.uploadNoteImage(new MockMultipartFile("file", "user42.png", "image/png", png));
 
         // Upload for user 99
         UserEntity user99 = new UserEntity();
         user99.setId(99L);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(new LoginUser(user99), null, List.of()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken(new LoginUser(user99), null, List.of()));
 
-        ImageUploadResponse upload99 = imageService.uploadNoteImage(
-            new MockMultipartFile("file", "user99.png", "image/png", png)
-        );
+        ImageUploadResponse upload99 =
+                imageService.uploadNoteImage(new MockMultipartFile("file", "user99.png", "image/png", png));
 
         // Delete user 42's images
         imageService.deleteUserImages(42L);
@@ -166,12 +154,9 @@ class LocalStorageImageServiceTest {
 
     @Test
     void copyByPrefixShouldDuplicateFilesUnderNewUser() throws Exception {
-        byte[] png = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x55
-        };
-        ImageUploadResponse upload = imageService.uploadNoteImage(
-            new MockMultipartFile("file", "template.png", "image/png", png)
-        );
+        byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x55};
+        ImageUploadResponse upload =
+                imageService.uploadNoteImage(new MockMultipartFile("file", "template.png", "image/png", png));
 
         var copied = imageService.copyByPrefix("note-images/42/", "note-images/88/");
         assertThat(copied).isNotEmpty();

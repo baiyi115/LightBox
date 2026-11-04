@@ -19,18 +19,28 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoSessionLifecycleServiceTest {
 
-    @Mock private DemoAccessPolicy accessPolicy;
-    @Mock private DemoSessionMapper demoSessionMapper;
-    @Mock private DemoWorkspaceDataCleaner dataCleaner;
-    @Mock private DemoWorkspaceResourceCleaner resourceCleaner;
+    @Mock
+    private DemoAccessPolicy accessPolicy;
+
+    @Mock
+    private DemoSessionMapper demoSessionMapper;
+
+    @Mock
+    private DemoWorkspaceDataCleaner dataCleaner;
+
+    @Mock
+    private DemoWorkspaceResourceCleaner resourceCleaner;
 
     private DemoSessionLifecycleService lifecycleService;
 
     @BeforeEach
     void setUp() {
         lifecycleService = new DemoSessionLifecycleService(
-            accessPolicy, demoSessionMapper, dataCleaner, resourceCleaner,
-            new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
+                accessPolicy,
+                demoSessionMapper,
+                dataCleaner,
+                resourceCleaner,
+                new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
     @Test
@@ -38,10 +48,12 @@ class DemoSessionLifecycleServiceTest {
         DemoSessionEntity session = session("session-1");
         when(accessPolicy.requireActiveSession()).thenReturn(session);
 
-        when(demoSessionMapper.touchActive(org.mockito.ArgumentMatchers.eq(session.getId()),org.mockito.ArgumentMatchers.any())).thenReturn(1);
+        when(demoSessionMapper.touchActive(
+                        org.mockito.ArgumentMatchers.eq(session.getId()), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(1);
         var response = lifecycleService.heartbeat();
 
-        verify(demoSessionMapper).touchActive(session.getId(),session.getLastSeenAt());
+        verify(demoSessionMapper).touchActive(session.getId(), session.getLastSeenAt());
         assertThat(response.sessionId()).isEqualTo("session-1");
         assertThat(session.getLastSeenAt()).isNotNull();
     }
@@ -87,10 +99,12 @@ class DemoSessionLifecycleServiceTest {
 
     @Test
     void heartbeatLosingToCleanupMustNotResurrectSession() {
-        DemoSessionEntity session = new DemoSessionEntity();session.setId("closing");
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId("closing");
         when(accessPolicy.requireActiveSession()).thenReturn(session);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> lifecycleService.heartbeat())
-            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
-        org.mockito.Mockito.verify(demoSessionMapper,org.mockito.Mockito.never()).updateById(org.mockito.ArgumentMatchers.any(DemoSessionEntity.class));
+                .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
+        org.mockito.Mockito.verify(demoSessionMapper, org.mockito.Mockito.never())
+                .updateById(org.mockito.ArgumentMatchers.any(DemoSessionEntity.class));
     }
 }

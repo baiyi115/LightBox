@@ -1,6 +1,8 @@
 package com.natsu.lightbox.service.async;
 
 import com.natsu.lightbox.common.AfterCommitExecutor;
+import java.time.Duration;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
@@ -8,9 +10,6 @@ import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.messaging.support.GenericMessage;
 import org.springframework.stereotype.Component;
-
-import java.time.Duration;
-import java.util.Map;
 
 /**
  * Publishes a notification after an outbox row is committed.
@@ -29,16 +28,18 @@ public class AsyncTaskMqProducer {
     public static final String TASK_ID_HEADER = "taskId";
     private static final long SEND_TIMEOUT_MILLIS = 3000;
     /** Broker default messageDelayLevel table, in seconds; level n is DELAY_LEVEL_SECONDS[n - 1]. */
-    private static final long[] DELAY_LEVEL_SECONDS =
-        {1, 5, 10, 30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 1200, 1800, 3600, 7200};
+    private static final long[] DELAY_LEVEL_SECONDS = {
+        1, 5, 10, 30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 1200, 1800, 3600, 7200
+    };
 
     private final RocketMQTemplate rocketMQTemplate;
     private final AsyncTaskMqProperties properties;
     private final AfterCommitExecutor afterCommitExecutor;
 
-    public AsyncTaskMqProducer(RocketMQTemplate rocketMQTemplate,
-                               AsyncTaskMqProperties properties,
-                               AfterCommitExecutor afterCommitExecutor) {
+    public AsyncTaskMqProducer(
+            RocketMQTemplate rocketMQTemplate,
+            AsyncTaskMqProperties properties,
+            AfterCommitExecutor afterCommitExecutor) {
         this.rocketMQTemplate = rocketMQTemplate;
         this.properties = properties;
         this.afterCommitExecutor = afterCommitExecutor;
@@ -81,23 +82,25 @@ public class AsyncTaskMqProducer {
 
     private void send(Long taskId, int delayLevel) {
         try {
-            rocketMQTemplate.asyncSend(properties.getTopic(),
-                new GenericMessage<>(String.valueOf(taskId), Map.of(TASK_ID_HEADER, taskId)),
-                new SendCallback() {
-                    @Override
-                    public void onSuccess(SendResult sendResult) {
-                        log.debug("MQ notification sent for task id={}, msgId={}",
-                            taskId, sendResult.getMsgId());
-                    }
+            rocketMQTemplate.asyncSend(
+                    properties.getTopic(),
+                    new GenericMessage<>(String.valueOf(taskId), Map.of(TASK_ID_HEADER, taskId)),
+                    new SendCallback() {
+                        @Override
+                        public void onSuccess(SendResult sendResult) {
+                            log.debug("MQ notification sent for task id={}, msgId={}", taskId, sendResult.getMsgId());
+                        }
 
-                    @Override
-                    public void onException(Throwable ex) {
-                        // Notification loss is tolerated by design: the
-                        // Worker's polling floor still picks the task up.
-                        log.warn("MQ notification failed for task id={} (Worker polling will cover it)",
-                            taskId, ex);
-                    }
-                }, SEND_TIMEOUT_MILLIS, delayLevel);
+                        @Override
+                        public void onException(Throwable ex) {
+                            // Notification loss is tolerated by design: the
+                            // Worker's polling floor still picks the task up.
+                            log.warn(
+                                    "MQ notification failed for task id={} (Worker polling will cover it)", taskId, ex);
+                        }
+                    },
+                    SEND_TIMEOUT_MILLIS,
+                    delayLevel);
         } catch (Exception ex) {
             log.warn("MQ send threw for task id={} (Worker polling will cover it)", taskId, ex);
         }

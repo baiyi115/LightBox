@@ -44,11 +44,12 @@ public class NoteCacheService {
     private final boolean cacheEnabled;
     private final ConcurrentMap<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
 
-    public NoteCacheService(StringRedisTemplate redisTemplate,
-                            ObjectMapper objectMapper,
-                            AfterCommitExecutor afterCommitExecutor,
-                            LightboxMetrics metrics,
-                            @Value("${lightbox.cache.enabled:true}") boolean cacheEnabled) {
+    public NoteCacheService(
+            StringRedisTemplate redisTemplate,
+            ObjectMapper objectMapper,
+            AfterCommitExecutor afterCommitExecutor,
+            LightboxMetrics metrics,
+            @Value("${lightbox.cache.enabled:true}") boolean cacheEnabled) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.afterCommitExecutor = afterCommitExecutor;
@@ -60,8 +61,8 @@ public class NoteCacheService {
      * Returns a cached list page, loading it on a miss. Concurrent misses on the
      * same key share one load (singleflight); Redis failures fall back to the loader.
      */
-    public <T> T getOrLoadNoteList(Long userId, String surface, NoteQueryRequest request,
-                                   TypeReference<T> typeRef, Supplier<T> loader) {
+    public <T> T getOrLoadNoteList(
+            Long userId, String surface, NoteQueryRequest request, TypeReference<T> typeRef, Supplier<T> loader) {
         // The kill switch bypasses Redis AND the singleflight lock: a locked
         // no-op cache would serialize same-key loads and measure lock
         // contention instead of the origin path (used for A/B load tests).
@@ -101,8 +102,8 @@ public class NoteCacheService {
      * pre-commit rows under the new version.
      */
     public void evictNoteLists(Long userId) {
-        afterCommitExecutor.execute("cache-evict-note-list",
-            () -> redisTemplate.opsForValue().increment(NOTE_LIST_VERSION_KEY + userId));
+        afterCommitExecutor.execute(
+                "cache-evict-note-list", () -> redisTemplate.opsForValue().increment(NOTE_LIST_VERSION_KEY + userId));
     }
 
     public void evict(String... keys) {
@@ -117,9 +118,9 @@ public class NoteCacheService {
     public void evictByPrefix(String prefix) {
         try {
             ScanOptions options = ScanOptions.scanOptions()
-                .match(prefix + "*")
-                .count(PREFIX_EVICT_SCAN_COUNT)
-                .build();
+                    .match(prefix + "*")
+                    .count(PREFIX_EVICT_SCAN_COUNT)
+                    .build();
             try (Cursor<String> cursor = redisTemplate.scan(options)) {
                 List<String> batch = new ArrayList<>(PREFIX_EVICT_SCAN_COUNT);
                 while (cursor.hasNext()) {
@@ -137,10 +138,10 @@ public class NoteCacheService {
 
     static String noteListKey(Long userId, String version, String surface, NoteQueryRequest request) {
         return NOTE_LIST_KEY + userId + ":v" + version + ":" + surface
-            + ":page=" + request.getPageNum()
-            + ":size=" + request.getPageSize()
-            + ":tag=" + normalizePart(request.getTagId())
-            + ":pinned=" + normalizePart(request.getPinned());
+                + ":page=" + request.getPageNum()
+                + ":size=" + request.getPageSize()
+                + ":tag=" + normalizePart(request.getTagId())
+                + ":pinned=" + normalizePart(request.getPinned());
     }
 
     private String readListVersion(Long userId) {
@@ -187,7 +188,8 @@ public class NoteCacheService {
     /** Spreads expiry so pages cached together do not all miss at once. */
     private static Duration jitter(Duration baseTtl) {
         long baseMillis = baseTtl.toMillis();
-        long offset = (long) (baseMillis * JITTER_RATIO * ThreadLocalRandom.current().nextDouble(-1, 1));
+        long offset =
+                (long) (baseMillis * JITTER_RATIO * ThreadLocalRandom.current().nextDouble(-1, 1));
         return Duration.ofMillis(baseMillis + offset);
     }
 }

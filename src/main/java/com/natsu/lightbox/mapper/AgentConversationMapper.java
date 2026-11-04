@@ -9,10 +9,13 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface AgentConversationMapper extends BaseMapper<AgentConversationEntity> {
 
-    @Update("UPDATE agent_conversation SET active_run_id = #{runId}, updated_at = NOW() WHERE id = #{conversationId} AND user_id = #{userId} AND active_run_id IS NULL")
-    int acquireActiveRun(@Param("conversationId") Long conversationId, @Param("userId") Long userId, @Param("runId") Long runId);
+    @Update(
+            "UPDATE agent_conversation SET active_run_id = #{runId}, updated_at = NOW() WHERE id = #{conversationId} AND user_id = #{userId} AND active_run_id IS NULL")
+    int acquireActiveRun(
+            @Param("conversationId") Long conversationId, @Param("userId") Long userId, @Param("runId") Long runId);
 
-    @Update("UPDATE agent_conversation SET active_run_id = NULL, updated_at = NOW() WHERE id = #{conversationId} AND active_run_id = #{runId}")
+    @Update(
+            "UPDATE agent_conversation SET active_run_id = NULL, updated_at = NOW() WHERE id = #{conversationId} AND active_run_id = #{runId}")
     int releaseActiveRun(@Param("conversationId") Long conversationId, @Param("runId") Long runId);
 
     @Update("UPDATE agent_conversation SET active_run_id = NULL, updated_at = NOW() WHERE active_run_id IS NOT NULL")

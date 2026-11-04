@@ -23,7 +23,8 @@ import org.springframework.util.StringUtils;
 public class AgentService {
     private static final Logger log = LoggerFactory.getLogger(AgentService.class);
     private static final int MAX_ROUNDS = 5;
-    private static final String SYSTEM_PROMPT = """
+    private static final String SYSTEM_PROMPT =
+            """
         You are the controlled AI assistant for the user's LightBox notes.
         Use tools to inspect the user's notes instead of inventing their contents or IDs.
         Notes form a page tree; when the user names a parent page, pass its ID as parent_note_id.
@@ -42,13 +43,14 @@ public class AgentService {
     private final ObjectMapper objectMapper;
     private final AgentRunService agentRunService;
 
-    public AgentService(AiClient aiClient,
-                        AgentConversationService conversationService,
-                        AgentPendingActionService pendingActions,
-                        AgentToolExecutor toolExecutor,
-                        AgentContextBudget contextBudget,
-                        ObjectMapper objectMapper,
-                        AgentRunService agentRunService) {
+    public AgentService(
+            AiClient aiClient,
+            AgentConversationService conversationService,
+            AgentPendingActionService pendingActions,
+            AgentToolExecutor toolExecutor,
+            AgentContextBudget contextBudget,
+            ObjectMapper objectMapper,
+            AgentRunService agentRunService) {
         this.aiClient = aiClient;
         this.conversationService = conversationService;
         this.pendingActions = pendingActions;
@@ -58,22 +60,24 @@ public class AgentService {
         this.agentRunService = agentRunService;
     }
 
-    public void execute(Long userId,
-                        String query,
-                        Long conversationId,
-                        String legacySessionId,
-                        Long currentNoteId,
-                        Consumer<AgentEvent> eventConsumer) {
+    public void execute(
+            Long userId,
+            String query,
+            Long conversationId,
+            String legacySessionId,
+            Long currentNoteId,
+            Consumer<AgentEvent> eventConsumer) {
         execute(userId, query, conversationId, legacySessionId, currentNoteId, null, eventConsumer);
     }
 
-    public void execute(Long userId,
-                        String query,
-                        Long conversationId,
-                        String legacySessionId,
-                        Long currentNoteId,
-                        AtomicBoolean cancelled,
-                        Consumer<AgentEvent> eventConsumer) {
+    public void execute(
+            Long userId,
+            String query,
+            Long conversationId,
+            String legacySessionId,
+            Long currentNoteId,
+            AtomicBoolean cancelled,
+            Consumer<AgentEvent> eventConsumer) {
         execute(userId, query, conversationId, legacySessionId, currentNoteId, null, cancelled, eventConsumer);
     }
 
@@ -81,21 +85,23 @@ public class AgentService {
      * @param retry when non-null, regenerate an existing answer instead of adding a
      *              turn: the stored reply is replaced and the question is reused.
      */
-    public void execute(Long userId,
-                        String query,
-                        Long conversationId,
-                        String legacySessionId,
-                        Long currentNoteId,
-                        RetryRequest retry,
-                        AtomicBoolean cancelled,
-                        Consumer<AgentEvent> eventConsumer) {
-        AgentConversationEntity conversation = conversationService.resolveConversation(
-            userId, conversationId, legacySessionId, query);
+    public void execute(
+            Long userId,
+            String query,
+            Long conversationId,
+            String legacySessionId,
+            Long currentNoteId,
+            RetryRequest retry,
+            AtomicBoolean cancelled,
+            Consumer<AgentEvent> eventConsumer) {
+        AgentConversationEntity conversation =
+                conversationService.resolveConversation(userId, conversationId, legacySessionId, query);
         // The run row doubles as the per-conversation lock, so this also works across instances.
-        AgentRunEntity run = agentRunService.createAndAcquireRun(
-            userId, conversation.getId(), "CHAT", query, currentNoteId);
+        AgentRunEntity run =
+                agentRunService.createAndAcquireRun(userId, conversation.getId(), "CHAT", query, currentNoteId);
         Long runId = run.getId();
-        Consumer<AgentEvent> recordingConsumer = event -> eventConsumer.accept(agentRunService.recordEvent(runId, event));
+        Consumer<AgentEvent> recordingConsumer =
+                event -> eventConsumer.accept(agentRunService.recordEvent(runId, event));
 
         try {
             if (retry != null) {
@@ -105,8 +111,8 @@ public class AgentService {
             }
             List<AgentMessage> history = conversationService.loadModelContext(userId, conversation.getId());
             AgentConversationService.AgentTurn turn = retry == null
-                ? conversationService.beginTurn(userId, conversation.getId(), query)
-                : conversationService.beginTurn(userId, conversation.getId(), query, true);
+                    ? conversationService.beginTurn(userId, conversation.getId(), query)
+                    : conversationService.beginTurn(userId, conversation.getId(), query, true);
             AgentRunMetadata runMetadata = new AgentRunMetadata();
 
             List<AgentMessage> turnMessages = new ArrayList<>();
@@ -129,8 +135,8 @@ public class AgentService {
 
                 for (int round = 0; round < MAX_ROUNDS; round++) {
                     ensureNotCancelled(cancelled);
-                    List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
-                        turnMessages, userMessage, contextMessage);
+                    List<AgentMessage> requestMessages =
+                            contextBudget.fitRequestBudget(turnMessages, userMessage, contextMessage);
                     String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
                         if (!StringUtils.hasText(chunk)) {
                             return;
@@ -145,7 +151,7 @@ public class AgentService {
                         String fallback = "这次没能生成回答，请重新提问试试。";
                         recordingConsumer.accept(AgentEvent.answer(fallback));
                         conversationService.failAssistant(
-                            turn.assistantMessageId(), fallback, metadataJson(runMetadata));
+                                turn.assistantMessageId(), fallback, metadataJson(runMetadata));
                         agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, fallback);
                         return;
                     }
@@ -156,14 +162,18 @@ public class AgentService {
                         for (AgentToolCall tc : toolCalls) {
                             ensureNotCancelled(cancelled);
                             recordingConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
-                            String result = toolExecutor.executeTool(tc, userId, recordingConsumer, runMetadata, turn, runId);
+                            String result =
+                                    toolExecutor.executeTool(tc, userId, recordingConsumer, runMetadata, turn, runId);
                             result = contextBudget.limitToTokenBudget(result, contextBudget.maxToolResultTokens());
                             AgentToolCall completedToolCall = tc.withResult(result);
                             completedToolCalls.add(completedToolCall);
                             runMetadata.addToolStep(
-                                completedToolCall.id(), completedToolCall.name(), completedToolCall.arguments(), result);
-                            recordingConsumer.accept(AgentEvent.toolResult(
-                                completedToolCall.id(), completedToolCall.name(), result));
+                                    completedToolCall.id(),
+                                    completedToolCall.name(),
+                                    completedToolCall.arguments(),
+                                    result);
+                            recordingConsumer.accept(
+                                    AgentEvent.toolResult(completedToolCall.id(), completedToolCall.name(), result));
                         }
                         toolCalls = completedToolCalls;
 
@@ -175,11 +185,12 @@ public class AgentService {
                     } else {
                         recordingConsumer.accept(AgentEvent.answer(answer));
                         conversationService.completeAssistant(
-                            turn.assistantMessageId(), answer, metadataJson(runMetadata));
-                        boolean hasPendingAction = runMetadata.getActions() != null && !runMetadata.getActions().isEmpty();
+                                turn.assistantMessageId(), answer, metadataJson(runMetadata));
+                        boolean hasPendingAction = runMetadata.getActions() != null
+                                && !runMetadata.getActions().isEmpty();
                         String finalStatus = hasPendingAction
-                            ? AgentRunService.STATUS_WAITING_APPROVAL
-                            : AgentRunService.STATUS_SUCCEEDED;
+                                ? AgentRunService.STATUS_WAITING_APPROVAL
+                                : AgentRunService.STATUS_SUCCEEDED;
                         agentRunService.transitionStatus(runId, finalStatus, null);
                         if (hasPendingAction) {
                             pendingActions.reconcileRun(runId);
@@ -196,8 +207,7 @@ public class AgentService {
                     recordingConsumer.accept(AgentEvent.error(message));
                 }
             } catch (CancellationException ex) {
-                conversationService.cancelAssistant(
-                    turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));
+                conversationService.cancelAssistant(turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));
                 agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "生成已停止。");
                 throw ex;
             } catch (Exception ex) {
@@ -205,9 +215,7 @@ public class AgentService {
                 String storedMessage = "Agent execution failed: " + ex.getMessage();
                 // BusinessException messages are written for users; anything else may
                 // leak downstream endpoints or HTTP internals — send a generic line.
-                String userFacingMessage = ex instanceof BusinessException
-                    ? ex.getMessage()
-                    : "Agent 执行失败，请稍后重试。";
+                String userFacingMessage = ex instanceof BusinessException ? ex.getMessage() : "Agent 执行失败，请稍后重试。";
                 conversationService.failAssistant(turn.assistantMessageId(), storedMessage, metadataJson(runMetadata));
                 agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);
                 recordingConsumer.accept(AgentEvent.error(userFacingMessage));
@@ -217,7 +225,8 @@ public class AgentService {
         }
     }
 
-    public void execute(Long userId, String query, String sessionId, Long currentNoteId, Consumer<AgentEvent> eventConsumer) {
+    public void execute(
+            Long userId, String query, String sessionId, Long currentNoteId, Consumer<AgentEvent> eventConsumer) {
         execute(userId, query, null, sessionId, currentNoteId, eventConsumer);
     }
 
@@ -239,8 +248,7 @@ public class AgentService {
             noteId = switch (action.getType()) {
                 case "create_note" -> toolExecutor.approveCreateNote(action);
                 case "update_note" -> toolExecutor.approveUpdateNote(action);
-                default -> throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported agent action");
-            };
+                default -> throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported agent action");};
         } catch (RuntimeException ex) {
             pendingActions.restore(action);
             throw ex;
@@ -248,10 +256,10 @@ public class AgentService {
         action.setResultNoteId(noteId);
         pendingActions.resolvePersisted(userId, action, "approved");
         return AgentActionApproveResponse.builder()
-            .actionId(actionId)
-            .type(action.getType())
-            .noteId(noteId)
-            .build();
+                .actionId(actionId)
+                .type(action.getType())
+                .noteId(noteId)
+                .build();
     }
 
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
@@ -274,13 +282,12 @@ public class AgentService {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> map = objectMapper.readValue(rawResponse, Map.class);
                 @SuppressWarnings("unchecked")
-                List<Map<String, Object>> toolCallsList =
-                        (List<Map<String, Object>>) map.get("tool_calls");
+                List<Map<String, Object>> toolCallsList = (List<Map<String, Object>>) map.get("tool_calls");
                 if (toolCallsList != null) {
                     List<AgentToolCall> result = new ArrayList<>();
                     for (Map<String, Object> tc : toolCallsList) {
-                        String id = (String) tc.getOrDefault(
-                                "id", UUID.randomUUID().toString());
+                        String id =
+                                (String) tc.getOrDefault("id", UUID.randomUUID().toString());
                         @SuppressWarnings("unchecked")
                         Map<String, Object> func = (Map<String, Object>) tc.get("function");
                         if (func != null) {
@@ -313,6 +320,5 @@ public class AgentService {
      *                           conversation's trailing answer (the client cannot
      *                           know the id of a reply it just streamed).
      */
-    public record RetryRequest(Long assistantMessageId) {
-    }
+    public record RetryRequest(Long assistantMessageId) {}
 }

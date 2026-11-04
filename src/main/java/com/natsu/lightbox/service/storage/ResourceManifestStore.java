@@ -5,15 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.ResourceManifestEntity;
 import com.natsu.lightbox.mapper.ResourceManifestMapper;
 import com.natsu.lightbox.service.async.*;
-
+import java.time.LocalDateTime;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
-
-import java.time.LocalDateTime;
-import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -22,8 +19,7 @@ public class ResourceManifestStore {
     private final AsyncTaskEnqueuer enqueuer;
     private final ObjectMapper json;
 
-    private ResourceManifestEntity create(
-            Long userId, Collection<String> keys, String kind, String status) {
+    private ResourceManifestEntity create(Long userId, Collection<String> keys, String kind, String status) {
         try {
             var record = new ResourceManifestEntity();
             record.setUserId(userId);
@@ -68,14 +64,10 @@ public class ResourceManifestStore {
     @Scheduled(fixedDelay = 3600000)
     @Transactional
     public void reclaimStaging() {
-        var expired =
-                manifests.selectList(
-                        new LambdaQueryWrapper<ResourceManifestEntity>()
-                                .eq(ResourceManifestEntity::getStatus, "STAGING")
-                                .lt(
-                                        ResourceManifestEntity::getCreatedAt,
-                                        LocalDateTime.now().minusDays(1))
-                                .last("LIMIT 100"));
+        var expired = manifests.selectList(new LambdaQueryWrapper<ResourceManifestEntity>()
+                .eq(ResourceManifestEntity::getStatus, "STAGING")
+                .lt(ResourceManifestEntity::getCreatedAt, LocalDateTime.now().minusDays(1))
+                .last("LIMIT 100"));
         for (var manifest : expired) {
             manifest.setStatus("CLEANUP");
             manifests.updateById(manifest);

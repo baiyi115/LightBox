@@ -25,21 +25,25 @@ public abstract class AuthenticatedWebTest {
 
     @Autowired
     protected MockMvc mockMvc;
+
     @Autowired
     protected JwtTokenProvider tokenProvider;
 
     @MockitoBean
     protected LightBoxUserDetailsService userDetailsService;
+
     @MockitoBean
     protected TokenBlacklist tokenBlacklist;
+
     @MockitoBean
     protected UserTokenRevocationRegistry tokenRevocationRegistry;
+
     @MockitoBean
     protected DemoSessionMapper demoSessionMapper;
 
     protected void primeAuthHappyPath() {
         when(userDetailsService.loadUserByUsername(anyString()))
-            .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
+                .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
         when(tokenBlacklist.isRevoked(any())).thenReturn(false);
         when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(false);
     }

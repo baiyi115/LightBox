@@ -106,7 +106,6 @@ async function restore(revision: NoteRevision) {
   }
 }
 
-
 function cleanSummary(value?: string | null) {
   const cleaned = cleanText(value)
   return cleaned.length > 80 ? `${cleaned.slice(0, 80)}...` : cleaned
@@ -185,7 +184,10 @@ function summarizeCodeBlock(code: string) {
         <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="load">重试</button>
       </div>
 
-      <div v-else-if="!loading && !activeNote && revisions.length === 0" class="history-empty lb-empty-state lb-empty-state--compact">
+      <div
+        v-else-if="!loading && !activeNote && revisions.length === 0"
+        class="history-empty lb-empty-state lb-empty-state--compact"
+      >
         <strong>暂无历史版本</strong>
         <p>开始编辑后会自动保留版本。</p>
       </div>
@@ -238,7 +240,13 @@ function summarizeCodeBlock(code: string) {
             <p class="revision-preview__text">
               {{ selected.contentMd == null ? '正在加载内容...' : cleanPreview(selected) }}
             </p>
-            <TextDiff v-if="selected.contentMd != null" :before="selected.contentMd" :after="activeNote?.contentMd || ''" before-label="历史版本" after-label="当前版本" />
+            <TextDiff
+              v-if="selected.contentMd != null"
+              :before="selected.contentMd"
+              :after="activeNote?.contentMd || ''"
+              before-label="历史版本"
+              after-label="当前版本"
+            />
             <div class="preview-actions">
               <button type="button" class="restore-action" @click="restore(selected)">
                 <el-icon><RefreshLeft /></el-icon>
@@ -252,7 +260,9 @@ function summarizeCodeBlock(code: string) {
       <nav v-if="totalPages > 1" class="history-pager" aria-label="历史版本分页">
         <button type="button" :disabled="pageNum <= 1 || loading" @click="changePage(pageNum - 1)">上一页</button>
         <span>{{ pageNum }} / {{ totalPages }}</span>
-        <button type="button" :disabled="pageNum >= totalPages || loading" @click="changePage(pageNum + 1)">下一页</button>
+        <button type="button" :disabled="pageNum >= totalPages || loading" @click="changePage(pageNum + 1)">
+          下一页
+        </button>
       </nav>
     </div>
   </section>

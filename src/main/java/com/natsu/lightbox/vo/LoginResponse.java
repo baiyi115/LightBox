@@ -11,4 +11,3 @@ public class LoginResponse {
     private String tokenType;
     private UserProfileResponse user;
 }
-

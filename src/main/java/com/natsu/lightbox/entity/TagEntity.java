@@ -19,4 +19,3 @@ public class TagEntity {
     private String name;
     private String color;
 }
-

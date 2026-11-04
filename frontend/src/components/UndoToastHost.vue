@@ -89,7 +89,9 @@ function dismiss() {
 
 .undo-toast-enter-active,
 .undo-toast-leave-active {
-  transition: opacity var(--lb-motion-fast), transform var(--lb-motion-fast);
+  transition:
+    opacity var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .undo-toast-enter-from,

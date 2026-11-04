@@ -8,8 +8,7 @@ public final class BearerTokens {
 
     private static final String PREFIX = "Bearer ";
 
-    private BearerTokens() {
-    }
+    private BearerTokens() {}
 
     /**
      * Returns the token following the {@code "Bearer "} prefix, or {@code null} when the

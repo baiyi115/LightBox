@@ -8,14 +8,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
-
+import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.*;
 import org.springframework.data.redis.core.script.RedisScript;
-
-import java.util.*;
 
 class RedisVectorSearchServiceTest {
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
@@ -64,10 +62,7 @@ class RedisVectorSearchServiceTest {
         verify(redis)
                 .execute(
                         any(RedisScript.class),
-                        eq(
-                                List.of(
-                                        "lightbox:vec:snapshot:1:100:model-a",
-                                        "lightbox:vec:user_notes:1")),
+                        eq(List.of("lightbox:vec:snapshot:1:100:model-a", "lightbox:vec:user_notes:1")),
                         payload.capture(),
                         eq("4"),
                         eq("100"));
@@ -95,12 +90,10 @@ class RedisVectorSearchServiceTest {
 
     @Test
     void sourceChangingDuringEmbeddingIsNotPublished() {
-        when(embeddings.embedBatch(anyList()))
-                .thenAnswer(
-                        call -> {
-                            source.setContentPlain("Changed");
-                            return List.of(List.of(1f, 0f));
-                        });
+        when(embeddings.embedBatch(anyList())).thenAnswer(call -> {
+            source.setContentPlain("Changed");
+            return List.of(List.of(1f, 0f));
+        });
         service.indexNote(1L, 100L, "Title", "Body");
         verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
@@ -108,8 +101,7 @@ class RedisVectorSearchServiceTest {
     @Test
     void partialEmbeddingResponseFailsInsteadOfPublishingIncompleteIndex() {
         when(embeddings.embedBatch(anyList())).thenReturn(List.of());
-        assertThatThrownBy(() -> service.indexNote(1L, 100L, "Title", "Body"))
-                .hasMessageContaining("missing vectors");
+        assertThatThrownBy(() -> service.indexNote(1L, 100L, "Title", "Body")).hasMessageContaining("missing vectors");
     }
 
     private void recall(String payload) {

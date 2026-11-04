@@ -5,12 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import com.natsu.lightbox.mapper.*;
 import com.natsu.lightbox.service.ImageService;
-
-import lombok.RequiredArgsConstructor;
-
-import org.springframework.stereotype.Component;
-
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
@@ -26,14 +23,12 @@ public class ResourceCleanupHandler implements AsyncTaskHandler {
 
     public void handle(AsyncTaskEntity task) throws Exception {
         var manifest = manifests.selectById(task.getAggregateId());
-        if (manifest == null
-                || "DELETED".equals(manifest.getStatus())
-                || !"CLEANUP".equals(manifest.getStatus())) return;
+        if (manifest == null || "DELETED".equals(manifest.getStatus()) || !"CLEANUP".equals(manifest.getStatus()))
+            return;
         if (!java.util.Objects.equals(task.getUserId(), manifest.getUserId()))
             throw new IllegalStateException("Task owner does not match resource manifest");
         String prefix = images.imagePrefix() + "/" + manifest.getUserId() + "/";
-        List<String> keys =
-                json.readValue(manifest.getKeysJson(), new TypeReference<List<String>>() {});
+        List<String> keys = json.readValue(manifest.getKeysJson(), new TypeReference<List<String>>() {});
         for (String key : keys) {
             if (key == null || !key.startsWith(prefix) || key.contains("..") || key.contains("\\"))
                 throw new IllegalStateException("Invalid manifest owner");

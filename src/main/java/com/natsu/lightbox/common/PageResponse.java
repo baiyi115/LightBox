@@ -17,4 +17,3 @@ public class PageResponse<T> {
     private long total;
     private List<T> records;
 }
-

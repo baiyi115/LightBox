@@ -10,4 +10,3 @@ public class BindNoteTagsRequest {
     @NotEmpty(message = "Tag id list cannot be empty")
     private List<Long> tagIds;
 }
-

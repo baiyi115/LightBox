@@ -2,8 +2,7 @@ package com.natsu.lightbox.service.ai;
 
 public final class AiPrompts {
 
-    private AiPrompts() {
-    }
+    private AiPrompts() {}
 
     public static String tag(String title, String contentPlain) {
         return """
@@ -17,7 +16,8 @@ public final class AiPrompts {
 
             Content:
             %s
-            """.formatted(title, contentPlain);
+            """
+                .formatted(title, contentPlain);
     }
 
     public static String summarize(String title, String contentPlain) {
@@ -31,21 +31,17 @@ public final class AiPrompts {
 
             Content:
             %s
-            """.formatted(title, contentPlain);
+            """
+                .formatted(title, contentPlain);
     }
 
     public static String operateSystemPrompt(String operation) {
         return switch (operation) {
-            case "rewrite" ->
-                "You are a professional text editor. Rewrite text to be clearer and more engaging. Preserve original meaning and language. Output ONLY the rewritten text.";
-            case "translate" ->
-                "You are a professional translator. Translate text accurately. Output ONLY the translated text.";
-            case "expand" ->
-                "You are a creative writer. Expand text with more detail and examples while keeping the same tone and language. Output ONLY the expanded text.";
-            case "continue" ->
-                "You are a creative writer. Continue writing from where the text leaves off, same style and language. Output ONLY the continuation.";
-            case "summarize" ->
-                "You are a professional editor. Summarize the text into a concise paragraph capturing its key points. Keep the same language. Output ONLY the summary.";
+            case "rewrite" -> "You are a professional text editor. Rewrite text to be clearer and more engaging. Preserve original meaning and language. Output ONLY the rewritten text.";
+            case "translate" -> "You are a professional translator. Translate text accurately. Output ONLY the translated text.";
+            case "expand" -> "You are a creative writer. Expand text with more detail and examples while keeping the same tone and language. Output ONLY the expanded text.";
+            case "continue" -> "You are a creative writer. Continue writing from where the text leaves off, same style and language. Output ONLY the continuation.";
+            case "summarize" -> "You are a professional editor. Summarize the text into a concise paragraph capturing its key points. Keep the same language. Output ONLY the summary.";
             default -> throw new IllegalArgumentException("Unknown operation: " + operation);
         };
     }
@@ -68,7 +64,8 @@ public final class AiPrompts {
 
             Text:
             %s
-            """.formatted(selectedText);
+            """
+                .formatted(selectedText);
     }
 
     public static String translateSelection(String selectedText, String targetLang) {
@@ -78,7 +75,8 @@ public final class AiPrompts {
 
             Text:
             %s
-            """.formatted(targetLang, selectedText);
+            """
+                .formatted(targetLang, selectedText);
     }
 
     public static String expandSelection(String selectedText) {
@@ -88,7 +86,8 @@ public final class AiPrompts {
 
             Text:
             %s
-            """.formatted(selectedText);
+            """
+                .formatted(selectedText);
     }
 
     public static String continueWriting(String selectedText) {
@@ -98,7 +97,8 @@ public final class AiPrompts {
 
             Text:
             %s
-            """.formatted(selectedText);
+            """
+                .formatted(selectedText);
     }
 
     public static String summarizeSelection(String selectedText) {
@@ -108,6 +108,7 @@ public final class AiPrompts {
 
             Text:
             %s
-            """.formatted(selectedText);
+            """
+                .formatted(selectedText);
     }
 }

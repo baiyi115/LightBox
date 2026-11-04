@@ -34,7 +34,7 @@ public class MinioObjectStorage implements ObjectStorage {
 
     private static final Logger log = LoggerFactory.getLogger(MinioObjectStorage.class);
     private static final Set<String> SERVABLE_CONTENT_TYPES =
-        Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
+            Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
 
     private final MinioClient client;
     private final MinioProperties properties;
@@ -69,12 +69,10 @@ public class MinioObjectStorage implements ObjectStorage {
     public void put(String objectKey, byte[] bytes, String contentType) {
         ensureBucketExists();
         try (InputStream inputStream = new ByteArrayInputStream(bytes)) {
-            client.putObject(PutObjectArgs.builder()
-                .bucket(properties.bucket())
-                .object(objectKey)
-                .stream(inputStream, bytes.length, -1)
-                .contentType(contentType)
-                .build());
+            client.putObject(PutObjectArgs.builder().bucket(properties.bucket()).object(objectKey).stream(
+                            inputStream, bytes.length, -1)
+                    .contentType(contentType)
+                    .build());
         } catch (Exception ex) {
             throw new BusinessException(ResultCode.INTERNAL_SERVER_ERROR, "Failed to upload image");
         }
@@ -84,16 +82,16 @@ public class MinioObjectStorage implements ObjectStorage {
     public StoredImage open(String objectKey) {
         try {
             StatObjectResponse stat = client.statObject(StatObjectArgs.builder()
-                .bucket(properties.bucket())
-                .object(objectKey)
-                .build());
+                    .bucket(properties.bucket())
+                    .object(objectKey)
+                    .build());
             if (!SERVABLE_CONTENT_TYPES.contains(stat.contentType())) {
                 throw notFound();
             }
             GetObjectResponse stream = client.getObject(GetObjectArgs.builder()
-                .bucket(properties.bucket())
-                .object(objectKey)
-                .build());
+                    .bucket(properties.bucket())
+                    .object(objectKey)
+                    .build());
             return new StoredImage(stream, stat.contentType(), stat.size());
         } catch (BusinessException ex) {
             throw ex;
@@ -119,10 +117,10 @@ public class MinioObjectStorage implements ObjectStorage {
         List<String> keys = new ArrayList<>();
         try {
             Iterable<Result<Item>> objects = client.listObjects(ListObjectsArgs.builder()
-                .bucket(properties.bucket())
-                .prefix(ObjectStorage.normalizePrefix(prefix))
-                .recursive(true)
-                .build());
+                    .bucket(properties.bucket())
+                    .prefix(ObjectStorage.normalizePrefix(prefix))
+                    .recursive(true)
+                    .build());
             for (Result<Item> result : objects) {
                 Item item = result.get();
                 if (item != null && !item.isDir() && StringUtils.hasText(item.objectName())) {
@@ -176,9 +174,9 @@ public class MinioObjectStorage implements ObjectStorage {
     public void deleteStrict(String objectKey) {
         try {
             client.removeObject(io.minio.RemoveObjectArgs.builder()
-                .bucket(properties.bucket())
-                .object(objectKey)
-                .build());
+                    .bucket(properties.bucket())
+                    .object(objectKey)
+                    .build());
         } catch (Exception ex) {
             throw new IllegalStateException("Image deletion failed", ex);
         }
@@ -199,19 +197,17 @@ public class MinioObjectStorage implements ObjectStorage {
                 }
                 String targetKey = to + sourceKey.substring(from.length());
                 try (GetObjectResponse stream = client.getObject(GetObjectArgs.builder()
-                    .bucket(properties.bucket())
-                    .object(sourceKey)
-                    .build())) {
-                    StatObjectResponse stat = client.statObject(StatObjectArgs.builder()
                         .bucket(properties.bucket())
                         .object(sourceKey)
-                        .build());
-                    client.putObject(PutObjectArgs.builder()
-                        .bucket(properties.bucket())
-                        .object(targetKey)
-                        .stream(stream, stat.size(), -1)
-                        .contentType(stat.contentType())
-                        .build());
+                        .build())) {
+                    StatObjectResponse stat = client.statObject(StatObjectArgs.builder()
+                            .bucket(properties.bucket())
+                            .object(sourceKey)
+                            .build());
+                    client.putObject(PutObjectArgs.builder().bucket(properties.bucket()).object(targetKey).stream(
+                                    stream, stat.size(), -1)
+                            .contentType(stat.contentType())
+                            .build());
                     copied.put(sourceKey, targetKey);
                 }
             }
@@ -226,12 +222,10 @@ public class MinioObjectStorage implements ObjectStorage {
         try {
             StoredImage source = open(sourceKey);
             try (InputStream input = source.inputStream()) {
-                client.putObject(PutObjectArgs.builder()
-                    .bucket(properties.bucket())
-                    .object(targetKey)
-                    .stream(input, source.contentLength(), -1)
-                    .contentType(source.contentType())
-                    .build());
+                client.putObject(PutObjectArgs.builder().bucket(properties.bucket()).object(targetKey).stream(
+                                input, source.contentLength(), -1)
+                        .contentType(source.contentType())
+                        .build());
             }
         } catch (Exception ex) {
             throw new IllegalStateException("Image copy failed", ex);
@@ -243,13 +237,11 @@ public class MinioObjectStorage implements ObjectStorage {
             return;
         }
         try {
-            boolean exists = client.bucketExists(BucketExistsArgs.builder()
-                .bucket(properties.bucket())
-                .build());
+            boolean exists = client.bucketExists(
+                    BucketExistsArgs.builder().bucket(properties.bucket()).build());
             if (!exists) {
-                client.makeBucket(MakeBucketArgs.builder()
-                    .bucket(properties.bucket())
-                    .build());
+                client.makeBucket(
+                        MakeBucketArgs.builder().bucket(properties.bucket()).build());
             }
             bucketReady.set(true);
         } catch (BusinessException ex) {
@@ -264,9 +256,9 @@ public class MinioObjectStorage implements ObjectStorage {
             return;
         }
         Iterable<Result<DeleteError>> results = client.removeObjects(RemoveObjectsArgs.builder()
-            .bucket(properties.bucket())
-            .objects(List.copyOf(objects))
-            .build());
+                .bucket(properties.bucket())
+                .objects(List.copyOf(objects))
+                .build());
         for (Result<DeleteError> result : results) {
             result.get();
         }

@@ -16,7 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class PublicSetupControllerTest {
 
-    @Mock private SetupService setupService;
+    @Mock
+    private SetupService setupService;
 
     @Test
     void statusReturnsNeedsSetup() {
@@ -32,7 +33,11 @@ class PublicSetupControllerTest {
         request.setEmail("a@b.com");
         request.setPassword("password12345");
         UserProfileResponse profile = UserProfileResponse.builder()
-            .id(1L).username("admin").email("a@b.com").role("ADMIN").build();
+                .id(1L)
+                .username("admin")
+                .email("a@b.com")
+                .role("ADMIN")
+                .build();
         when(setupService.initializeAdmin(request)).thenReturn(profile);
 
         assertThat(controller().createAdmin(request).getData()).isSameAs(profile);

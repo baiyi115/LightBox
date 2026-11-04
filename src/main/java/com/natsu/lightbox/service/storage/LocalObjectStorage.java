@@ -27,7 +27,7 @@ public class LocalObjectStorage implements ObjectStorage {
 
     private static final Logger log = LoggerFactory.getLogger(LocalObjectStorage.class);
     private static final Set<String> SERVABLE_CONTENT_TYPES =
-        Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
+            Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
 
     private final LocalStorageProperties properties;
 
@@ -81,7 +81,7 @@ public class LocalObjectStorage implements ObjectStorage {
         }
         try {
             return new StoredImage(
-                Files.newInputStream(target, StandardOpenOption.READ), contentType, Files.size(target));
+                    Files.newInputStream(target, StandardOpenOption.READ), contentType, Files.size(target));
         } catch (IOException ex) {
             throw notFound();
         }
@@ -108,8 +108,8 @@ public class LocalObjectStorage implements ObjectStorage {
         }
         List<String> keys = new ArrayList<>();
         try (Stream<Path> stream = Files.walk(prefixDir)) {
-            stream.filter(Files::isRegularFile).forEach(path ->
-                keys.add(root.relativize(path).toString().replace('\\', '/')));
+            stream.filter(Files::isRegularFile)
+                    .forEach(path -> keys.add(root.relativize(path).toString().replace('\\', '/')));
         } catch (IOException ex) {
             if (strict) {
                 throw new IllegalStateException("Cannot enumerate resource manifest", ex);
@@ -151,7 +151,8 @@ public class LocalObjectStorage implements ObjectStorage {
                 continue;
             }
             try {
-                Path target = root.resolve(ObjectStorage.normalizePrefix(key).replaceAll("/$", "")).normalize();
+                Path target = root.resolve(ObjectStorage.normalizePrefix(key).replaceAll("/$", ""))
+                        .normalize();
                 if (target.startsWith(root) && Files.isRegularFile(target)) {
                     Files.deleteIfExists(target);
                 }

@@ -1,15 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  Check,
-  CopyDocument,
-  EditPen,
-  Key,
-  Promotion,
-  Refresh,
-  RefreshRight,
-} from '@element-plus/icons-vue'
+import { Check, CopyDocument, EditPen, Key, Promotion, Refresh, RefreshRight } from '@element-plus/icons-vue'
 import { toast } from '@/utils/toast'
 import {
   createPreviewCode,
@@ -148,12 +140,7 @@ async function copyChecksum(hash: string) {
         <p>在隔离的模板工作区中编写演示笔记，发布生产不可变版本快照，或生成带权限的演示体验预览码。</p>
       </div>
       <div class="admin-header__actions">
-        <button
-          type="button"
-          class="admin-btn admin-btn--secondary"
-          :disabled="loading || busy"
-          @click="reload"
-        >
+        <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || busy" @click="reload">
           <el-icon><Refresh /></el-icon>
           <span>刷新历史</span>
         </button>
@@ -167,30 +154,15 @@ async function copyChecksum(hash: string) {
         <p class="admin-card-desc">进入专属工作区设计笔记内容，或即时把模板固化并发布上线。</p>
       </div>
       <div class="toolbar-buttons">
-        <button
-          type="button"
-          class="admin-btn admin-btn--secondary"
-          :disabled="busy"
-          @click="openTemplate"
-        >
+        <button type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="openTemplate">
           <el-icon><EditPen /></el-icon>
           <span>打开模板工作区</span>
         </button>
-        <button
-          type="button"
-          class="admin-btn admin-btn--secondary"
-          :disabled="busy"
-          @click="makePreviewCode"
-        >
+        <button type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="makePreviewCode">
           <el-icon><Key /></el-icon>
           <span>生成管理预览码</span>
         </button>
-        <button
-          type="button"
-          class="admin-btn admin-btn--primary"
-          :disabled="busy"
-          @click="publish"
-        >
+        <button type="button" class="admin-btn admin-btn--primary" :disabled="busy" @click="publish">
           <el-icon><Promotion /></el-icon>
           <span>发布当前模板为新版本</span>
         </button>
@@ -240,11 +212,11 @@ async function copyChecksum(hash: string) {
         <table class="admin-table">
           <thead>
             <tr>
-              <th style="width: 100px;">版本</th>
-              <th style="width: 130px;">当前状态</th>
+              <th style="width: 100px">版本</th>
+              <th style="width: 130px">当前状态</th>
               <th>快照 SHA256 校验和</th>
-              <th style="width: 180px;">生效/发布时间</th>
-              <th style="width: 120px; text-align: right;">操作</th>
+              <th style="width: 180px">生效/发布时间</th>
+              <th style="width: 120px; text-align: right">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -279,7 +251,7 @@ async function copyChecksum(hash: string) {
                   {{ item.publishedAt ? formatTime(item.publishedAt) : formatTime(item.createdAt) }}
                 </span>
               </td>
-              <td style="text-align: right;">
+              <td style="text-align: right">
                 <button
                   v-if="item.status !== 'PUBLISHED'"
                   type="button"

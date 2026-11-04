@@ -1,7 +1,7 @@
 package com.natsu.lightbox.controller;
 
-import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.common.ApiResponse;
+import com.natsu.lightbox.common.aop.OperationLog;
 import com.natsu.lightbox.dto.BatchDeleteTagsRequest;
 import com.natsu.lightbox.dto.BindNoteTagsRequest;
 import com.natsu.lightbox.dto.CreateTagRequest;
@@ -91,4 +91,3 @@ public class TagController {
         return ApiResponse.success();
     }
 }
-

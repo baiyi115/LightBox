@@ -1,11 +1,5 @@
 import { request } from './http'
-import type {
-  DemoQuota,
-  DemoResetResult,
-  DemoSessionCreate,
-  DemoSessionStatus,
-  PublicDemoStatus,
-} from '@/types/api'
+import type { DemoQuota, DemoResetResult, DemoSessionCreate, DemoSessionStatus, PublicDemoStatus } from '@/types/api'
 
 export function getPublicDemoStatus() {
   return request<PublicDemoStatus>({ url: '/public/demo/status', method: 'get' })

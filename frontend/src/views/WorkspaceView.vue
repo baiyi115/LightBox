@@ -52,7 +52,8 @@ const editorSaveStatus = ref<'saved' | 'saving' | 'dirty' | 'error'>('saved')
 const inspectorFocusSection = ref<'share' | null>(null)
 const inspectorFocusRequest = ref(0)
 const contextPanel = computed<Exclude<WorkspacePanel, 'notes'> | null>(() =>
-  activePanel.value && activePanel.value !== 'notes' ? activePanel.value : null)
+  activePanel.value && activePanel.value !== 'notes' ? activePanel.value : null,
+)
 const sidePanelVisible = computed(() => agentVisible.value || contextPanel.value != null)
 const sidePanelWidth = computed(() => {
   if (agentVisible.value) return agentWidth.value
@@ -109,11 +110,7 @@ watch(
 watch(activeNoteId, (noteId) => {
   if (!workspaceInitialized.value) return
   const routeNoteId = parseRouteNoteId()
-  const homeName = route.meta.demo
-    ? 'demo-workspace'
-    : route.meta.template
-      ? 'admin-template'
-      : 'workspace'
+  const homeName = route.meta.demo ? 'demo-workspace' : route.meta.template ? 'admin-template' : 'workspace'
   const noteName = route.meta.demo
     ? 'demo-workspace-note'
     : route.meta.template
@@ -189,6 +186,16 @@ async function toggleNoteSwitcher() {
 
 function openListPanel() {
   activePanel.value = 'notes'
+}
+
+function openNotesFromSidebar() {
+  openListPanel()
+  mobileSidebarOpen.value = false
+}
+
+function openTrashFromSidebar() {
+  openTrashPanelSafely()
+  mobileSidebarOpen.value = false
 }
 
 async function openTrashPanel() {
@@ -399,10 +406,12 @@ function openTagManager() {
 }
 
 function flushEditorBeforePanelChange() {
-  return editorRef.value?.flushPendingSave(true).catch((error) => {
-    reportAsyncActionError(error, '保存当前笔记失败')
-    return false
-  }) ?? Promise.resolve(true)
+  return (
+    editorRef.value?.flushPendingSave(true).catch((error) => {
+      reportAsyncActionError(error, '保存当前笔记失败')
+      return false
+    }) ?? Promise.resolve(true)
+  )
 }
 
 async function onHistoryRestored() {
@@ -496,7 +505,12 @@ function openTrashPanelSafely() {
 function handleWindowPointerDown(event: PointerEvent) {
   if (activePanel.value !== 'notes') return
   const target = event.target as Element | null
-  if (target?.closest('.workspace-popover, .toolbar-list-button, .toolbar-share-button, .toolbar-share-status, .toolbar-inspector-button, .toolbar-history-button')) return
+  if (
+    target?.closest(
+      '.workspace-popover, .toolbar-list-button, .toolbar-share-button, .toolbar-share-status, .toolbar-inspector-button, .toolbar-history-button',
+    )
+  )
+    return
   closeActivePanel()
 }
 </script>
@@ -515,7 +529,11 @@ function handleWindowPointerDown(event: PointerEvent) {
       <div class="runtime-banner__text">
         <strong>{{ bannerText }}</strong>
         <span v-if="expiresAt">到期 {{ formatTime(expiresAt) }}</span>
-        <span v-if="quota">AI 配额 会话 {{ quota.sessionRemaining }}/{{ quota.sessionLimit }} · 日 {{ quota.dailyRemaining }}/{{ quota.dailyLimit }}</span>
+        <span v-if="quota"
+          >AI 配额 会话 {{ quota.sessionRemaining }}/{{ quota.sessionLimit }} · 日 {{ quota.dailyRemaining }}/{{
+            quota.dailyLimit
+          }}</span
+        >
       </div>
       <div class="runtime-banner__actions">
         <button v-if="canResetDemo" type="button" @click="resetDemoWorkspace">重置</button>
@@ -537,8 +555,8 @@ function handleWindowPointerDown(event: PointerEvent) {
       <WorkspaceSidebar
         @search="openSearch"
         @ai="openAi"
-        @notes="openListPanel(); mobileSidebarOpen = false"
-        @trash="openTrashPanelSafely(); mobileSidebarOpen = false"
+        @notes="openNotesFromSidebar"
+        @trash="openTrashFromSidebar"
         @manage-tags="openTagManager"
         @collapse="toggleSidebarCollapsed"
       />
@@ -622,11 +640,7 @@ function handleWindowPointerDown(event: PointerEvent) {
               @close="closeActivePanel"
               @restored="onHistoryRestored"
             />
-            <TrashList
-              v-else-if="contextPanel === 'trash'"
-              @close="closeActivePanel"
-              @restored="closeActivePanel"
-            />
+            <TrashList v-else-if="contextPanel === 'trash'" @close="closeActivePanel" @restored="closeActivePanel" />
           </div>
         </Transition>
       </aside>
@@ -721,7 +735,6 @@ function handleWindowPointerDown(event: PointerEvent) {
   /* Keep editor geometry stable: reserve overlay width so body does not reflow into a third grid column. */
   padding-right: var(--side-panel-width);
 }
-
 
 .workspace-sidebar-host {
   min-width: 0;

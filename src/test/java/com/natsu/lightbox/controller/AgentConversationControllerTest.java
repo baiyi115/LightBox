@@ -33,8 +33,9 @@ class AgentConversationControllerTest {
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -44,14 +45,12 @@ class AgentConversationControllerTest {
 
     @Test
     void createConversationShouldUseAuthenticatedUser() {
-        AgentConversationResponse expected = AgentConversationResponse.builder()
-            .id(10L)
-            .title("Planning")
-            .build();
+        AgentConversationResponse expected =
+                AgentConversationResponse.builder().id(10L).title("Planning").build();
         when(conversationService.createConversation(7L, "Planning")).thenReturn(expected);
 
-        var response = controller.createConversation(
-            new AgentConversationController.CreateConversationRequest("Planning"));
+        var response =
+                controller.createConversation(new AgentConversationController.CreateConversationRequest("Planning"));
 
         assertThat(response.getData()).isSameAs(expected);
         verify(conversationService).createConversation(7L, "Planning");
@@ -60,11 +59,11 @@ class AgentConversationControllerTest {
     @Test
     void listMessagesShouldUseAuthenticatedUser() {
         PageResponse<AgentMessageResponse> expected = PageResponse.<AgentMessageResponse>builder()
-            .pageNum(1)
-            .pageSize(50)
-            .total(0)
-            .records(List.of())
-            .build();
+                .pageNum(1)
+                .pageSize(50)
+                .total(0)
+                .records(List.of())
+                .build();
         when(conversationService.listMessages(7L, 10L, 1, 50)).thenReturn(expected);
 
         var response = controller.listMessages(10L, 1, 50);

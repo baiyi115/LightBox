@@ -1,24 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type {
-  DemoCapabilities,
-  DemoQuota,
-  DemoSessionCreate,
-  RuntimeMode,
-  TokenScope,
-} from '@/types/api'
-import {
-  clearToken,
-  getToken,
-  setToken,
-  setTokenScope,
-} from '@/api/http'
-import {
-  closeDemoSession,
-  getDemoQuota,
-  heartbeatDemoSession,
-  resetDemoSession,
-} from '@/api/demo'
+import type { DemoCapabilities, DemoQuota, DemoSessionCreate, RuntimeMode, TokenScope } from '@/types/api'
+import { clearToken, getToken, setToken, setTokenScope } from '@/api/http'
+import { closeDemoSession, getDemoQuota, heartbeatDemoSession, resetDemoSession } from '@/api/demo'
 
 const DEMO_META_KEY = 'lightbox_demo_meta'
 const TEMPLATE_META_KEY = 'lightbox_template_meta'

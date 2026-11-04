@@ -24,10 +24,7 @@ setAuthExpiredRedirect(() => {
 })
 
 const app = createApp(App)
-const elementComponents = [
-  ElConfigProvider,
-  ElIcon,
-]
+const elementComponents = [ElConfigProvider, ElIcon]
 
 app.use(createPinia())
 app.use(router)

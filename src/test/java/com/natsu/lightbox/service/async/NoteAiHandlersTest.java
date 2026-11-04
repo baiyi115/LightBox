@@ -59,7 +59,7 @@ class NoteAiHandlersTest {
     @Test
     void supersededContentIsSkippedWithoutAModelCall() {
         assertThatThrownBy(() -> summaryHandler.handle(task("older-fingerprint", "{}")))
-            .isInstanceOf(TaskSkippedException.class);
+                .isInstanceOf(TaskSkippedException.class);
         verify(summaries, never()).generateSummary(any());
     }
 
@@ -69,7 +69,7 @@ class NoteAiHandlersTest {
         note.setSummaryFingerprint(ContentFingerprint.of(note));
 
         assertThatThrownBy(() -> summaryHandler.handle(task(ContentFingerprint.of(note), "{}")))
-            .isInstanceOf(TaskSkippedException.class);
+                .isInstanceOf(TaskSkippedException.class);
         // MySQL hands JSON columns back re-serialised, with spaces.
         summaryHandler.handle(task(ContentFingerprint.of(note), "{\"force\": true}"));
         verify(summaries).generateSummary(note);
@@ -115,7 +115,13 @@ class NoteAiHandlersTest {
     }
 
     private static AsyncTaskEntity task(String fingerprint, String payload) {
-        return AsyncTaskEntity.builder().id(1L).aggregateType("NOTE").aggregateId(10L).userId(1L)
-            .fingerprint(fingerprint).payloadJson(payload).build();
+        return AsyncTaskEntity.builder()
+                .id(1L)
+                .aggregateType("NOTE")
+                .aggregateId(10L)
+                .userId(1L)
+                .fingerprint(fingerprint)
+                .payloadJson(payload)
+                .build();
     }
 }

@@ -8,7 +8,8 @@ class MarkdownUtilsTest {
 
     @Test
     void toPlainTextShouldRemoveMarkdownSyntax() {
-        String markdown = """
+        String markdown =
+                """
             # Title
             This is **bold** text with a [link](https://example.com)
             and `code`.
@@ -25,7 +26,8 @@ class MarkdownUtilsTest {
 
     @Test
     void toPlainTextShouldCleanMarkdownTables() {
-        String markdown = """
+        String markdown =
+                """
             | 列 A | 列 B |
             | --- | --- |
             | 内容 | 值 |
@@ -40,4 +42,3 @@ class MarkdownUtilsTest {
         assertThat(plainText).doesNotContain("---");
     }
 }
-

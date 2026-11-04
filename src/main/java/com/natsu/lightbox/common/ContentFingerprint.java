@@ -17,8 +17,7 @@ public final class ContentFingerprint {
     /** U+0001 never appears in typed text, so ("ab", "c") and ("a", "bc") differ. */
     private static final char SEPARATOR = '\u0001';
 
-    private ContentFingerprint() {
-    }
+    private ContentFingerprint() {}
 
     public static String of(String title, String contentPlain) {
         String raw = Objects.toString(title, "") + SEPARATOR + Objects.toString(contentPlain, "");

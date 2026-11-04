@@ -7,8 +7,7 @@ import java.util.List;
  */
 public final class VectorMath {
 
-    private VectorMath() {
-    }
+    private VectorMath() {}
 
     public static double cosineSimilarity(List<Float> v1, List<Float> v2) {
         if (v1 == null || v2 == null || v1.isEmpty() || v1.size() != v2.size()) {

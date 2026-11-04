@@ -25,7 +25,7 @@ public class AiRateLimiter {
         this.aiProperties = aiProperties;
         this.tokenBucketScript = new DefaultRedisScript<>();
         this.tokenBucketScript.setScriptSource(
-            new ResourceScriptSource(new ClassPathResource("scripts/token_bucket_rate_limit.lua")));
+                new ResourceScriptSource(new ClassPathResource("scripts/token_bucket_rate_limit.lua")));
         this.tokenBucketScript.setResultType(List.class);
     }
 
@@ -37,12 +37,12 @@ public class AiRateLimiter {
         long now = System.currentTimeMillis();
         try {
             List<Long> result = redisTemplate.execute(
-                tokenBucketScript,
-                Collections.singletonList(BUCKET_KEY),
-                String.valueOf(config.getCapacity()),
-                String.valueOf(config.getRefillPerSecond()),
-                String.valueOf(now),
-                "1");
+                    tokenBucketScript,
+                    Collections.singletonList(BUCKET_KEY),
+                    String.valueOf(config.getCapacity()),
+                    String.valueOf(config.getRefillPerSecond()),
+                    String.valueOf(now),
+                    "1");
             return result == null || result.get(0) == 1L;
         } catch (Exception ex) {
             // Fail open: never let a Redis hiccup stall the AI pipeline.

@@ -27,9 +27,14 @@ import org.springframework.data.redis.core.script.RedisScript;
 @ExtendWith(MockitoExtension.class)
 class DemoPreviewCodeServiceTest {
 
-    @Mock private StringRedisTemplate redisTemplate;
-    @Mock private ValueOperations<String, String> valueOperations;
-    @Mock private DemoSessionService demoSessionService;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private DemoSessionService demoSessionService;
 
     private DemoPreviewCodeService previewCodeService;
 
@@ -45,17 +50,15 @@ class DemoPreviewCodeServiceTest {
         var response = previewCodeService.create(7L);
 
         assertThat(response.code()).isNotBlank();
-        verify(valueOperations).set(startsWith("lightbox:demo:preview:"),
-            eq("7"), any(Duration.class));
+        verify(valueOperations).set(startsWith("lightbox:demo:preview:"), eq("7"), any(Duration.class));
     }
 
     @Test
     void exchangeShouldAtomicallyConsumeCodeAndCreatePreviewSession() {
         DemoSessionResponse session = new DemoSessionResponse(
-            "session", "token", "Bearer", LocalDateTime.now().plusMinutes(30),
-            null, 5, Map.of());
+                "session", "token", "Bearer", LocalDateTime.now().plusMinutes(30), null, 5, Map.of());
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("lightbox:demo:preview:code"))))
-            .thenReturn("7");
+                .thenReturn("7");
         when(demoSessionService.createPreviewSession(7L, "127.0.0.1")).thenReturn(session);
 
         assertThat(previewCodeService.exchange("code", "127.0.0.1")).isSameAs(session);
@@ -66,7 +69,7 @@ class DemoPreviewCodeServiceTest {
         when(redisTemplate.execute(any(RedisScript.class), anyList())).thenReturn(null);
 
         assertThatThrownBy(() -> previewCodeService.exchange("expired", "127.0.0.1"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Preview code is invalid or expired");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Preview code is invalid or expired");
     }
 }

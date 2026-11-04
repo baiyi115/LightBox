@@ -26,22 +26,21 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "lightbox.async-task.mq.enabled", havingValue = "true")
 @RocketMQMessageListener(
-    // The registrar resolves annotation placeholders against the Environment
-    // when the listener container starts (SmartLifecycle phase), so this can
-    // mirror the same property the starter's RocketMQProperties uses —
-    // including values injected by DynamicPropertySource in tests.
-    nameServer = "${rocketmq.name-server:}",
-    topic = "${lightbox.async-task.mq.topic:lightbox-async-task}",
-    consumerGroup = "${lightbox.async-task.mq.consumer-group:lightbox-async-task-consumer}")
+        // The registrar resolves annotation placeholders against the Environment
+        // when the listener container starts (SmartLifecycle phase), so this can
+        // mirror the same property the starter's RocketMQProperties uses —
+        // including values injected by DynamicPropertySource in tests.
+        nameServer = "${rocketmq.name-server:}",
+        topic = "${lightbox.async-task.mq.topic:lightbox-async-task}",
+        consumerGroup = "${lightbox.async-task.mq.consumer-group:lightbox-async-task-consumer}")
 public class AsyncTaskMqConsumer implements RocketMQListener<String> {
 
     private final AsyncTaskMapper asyncTaskMapper;
     private final AsyncTaskWorker asyncTaskWorker;
     private final AsyncTaskMqProperties properties;
 
-    public AsyncTaskMqConsumer(AsyncTaskMapper asyncTaskMapper,
-                               AsyncTaskWorker asyncTaskWorker,
-                               AsyncTaskMqProperties properties) {
+    public AsyncTaskMqConsumer(
+            AsyncTaskMapper asyncTaskMapper, AsyncTaskWorker asyncTaskWorker, AsyncTaskMqProperties properties) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.asyncTaskWorker = asyncTaskWorker;
         this.properties = properties;

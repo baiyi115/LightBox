@@ -25,8 +25,8 @@ class JwtPropertiesTest {
 
         var violations = validator.validate(properties);
 
-        assertThat(violations).anySatisfy(violation ->
-            assertThat(violation.getMessage()).isEqualTo("JWT secret must be at least 32 bytes"));
+        assertThat(violations).anySatisfy(violation -> assertThat(violation.getMessage())
+                .isEqualTo("JWT secret must be at least 32 bytes"));
     }
 
     @Test

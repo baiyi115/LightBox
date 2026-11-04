@@ -9,13 +9,13 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -44,10 +44,9 @@ public class GlobalExceptionHandler {
         // Violation messages from our own annotations are user-facing; the raw
         // ex.getMessage() would also expose method names and parameter paths.
         String message = ex.getConstraintViolations().stream()
-            .map(ConstraintViolation::getMessage)
-            .collect(Collectors.joining("; "));
-        return response(ResultCode.BAD_REQUEST,
-            message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message);
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.joining("; "));
+        return response(ResultCode.BAD_REQUEST, message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -64,7 +63,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<ApiResponse<Void>> handleMissingServletRequestPartException(
-        MissingServletRequestPartException ex) {
+            MissingServletRequestPartException ex) {
         // An absent required part (e.g. uploading without the "file" field) is
         // a client mistake; without this handler it fell through to the 500
         // catch-all.
@@ -77,7 +76,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleHttpRequestMethodNotSupportedException(HttpRequestMethodNotSupportedException ex) {
+    public ResponseEntity<ApiResponse<Void>> handleHttpRequestMethodNotSupportedException(
+            HttpRequestMethodNotSupportedException ex) {
         return response(ResultCode.METHOD_NOT_ALLOWED, "Method not allowed");
     }
 
@@ -88,9 +88,7 @@ public class GlobalExceptionHandler {
     }
 
     private String fieldErrorMessage(List<FieldError> fieldErrors) {
-        String message = fieldErrors.stream()
-            .map(FieldError::getDefaultMessage)
-            .collect(Collectors.joining("; "));
+        String message = fieldErrors.stream().map(FieldError::getDefaultMessage).collect(Collectors.joining("; "));
         return message.isBlank() ? ResultCode.BAD_REQUEST.getMessage() : message;
     }
 

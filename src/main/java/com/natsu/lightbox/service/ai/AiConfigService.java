@@ -28,8 +28,7 @@ public class AiConfigService {
     private final AiConfigMapper aiConfigMapper;
     private final AiProperties aiProperties;
 
-    public AiConfigService(AiConfigMapper aiConfigMapper,
-                           AiProperties aiProperties) {
+    public AiConfigService(AiConfigMapper aiConfigMapper, AiProperties aiProperties) {
         this.aiConfigMapper = aiConfigMapper;
         this.aiProperties = aiProperties;
     }
@@ -37,53 +36,56 @@ public class AiConfigService {
     public EffectiveAiConfig getEffectiveConfig() {
         AiConfigEntity entity = aiConfigMapper.selectById(CONFIG_ID);
 
-        boolean enabled = (entity != null && entity.getEnabled() != null)
-            ? entity.getEnabled()
-            : aiProperties.isEnabled();
+        boolean enabled =
+                (entity != null && entity.getEnabled() != null) ? entity.getEnabled() : aiProperties.isEnabled();
 
         String baseUrl = (entity != null && StringUtils.hasText(entity.getBaseUrl()))
-            ? entity.getBaseUrl().trim()
-            : (aiProperties.getBaseUrl() != null ? aiProperties.getBaseUrl().trim() : "");
+                ? entity.getBaseUrl().trim()
+                : (aiProperties.getBaseUrl() != null ? aiProperties.getBaseUrl().trim() : "");
 
         String apiKey = (entity != null && StringUtils.hasText(entity.getApiKey()))
-            ? entity.getApiKey().trim()
-            : (aiProperties.getApiKey() != null ? aiProperties.getApiKey().trim() : "");
+                ? entity.getApiKey().trim()
+                : (aiProperties.getApiKey() != null ? aiProperties.getApiKey().trim() : "");
 
         String model = (entity != null && StringUtils.hasText(entity.getModel()))
-            ? entity.getModel().trim()
-            : (aiProperties.getModel() != null ? aiProperties.getModel().trim() : "");
+                ? entity.getModel().trim()
+                : (aiProperties.getModel() != null ? aiProperties.getModel().trim() : "");
 
         String embeddingModel = (entity != null && StringUtils.hasText(entity.getEmbeddingModel()))
-            ? entity.getEmbeddingModel().trim()
-            : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel().trim() : "text-embedding-3-small");
+                ? entity.getEmbeddingModel().trim()
+                : (StringUtils.hasText(aiProperties.getEmbeddingModel())
+                        ? aiProperties.getEmbeddingModel().trim()
+                        : "text-embedding-3-small");
 
         String embeddingBaseUrl = (entity != null && StringUtils.hasText(entity.getEmbeddingBaseUrl()))
-            ? entity.getEmbeddingBaseUrl().trim()
-            : (StringUtils.hasText(aiProperties.getEmbeddingBaseUrl()) ? aiProperties.getEmbeddingBaseUrl().trim() : null);
+                ? entity.getEmbeddingBaseUrl().trim()
+                : (StringUtils.hasText(aiProperties.getEmbeddingBaseUrl())
+                        ? aiProperties.getEmbeddingBaseUrl().trim()
+                        : null);
 
         String embeddingApiKey = (entity != null && StringUtils.hasText(entity.getEmbeddingApiKey()))
-            ? entity.getEmbeddingApiKey().trim()
-            : (StringUtils.hasText(aiProperties.getEmbeddingApiKey()) ? aiProperties.getEmbeddingApiKey().trim() : null);
+                ? entity.getEmbeddingApiKey().trim()
+                : (StringUtils.hasText(aiProperties.getEmbeddingApiKey())
+                        ? aiProperties.getEmbeddingApiKey().trim()
+                        : null);
 
         boolean vectorSearchEnabled = (entity != null && entity.getVectorSearchEnabled() != null)
-            ? entity.getVectorSearchEnabled()
-            : aiProperties.isVectorSearchEnabled();
+                ? entity.getVectorSearchEnabled()
+                : aiProperties.isVectorSearchEnabled();
 
-        int dailyFreeQuota = (entity != null && entity.getDailyFreeQuota() != null)
-            ? entity.getDailyFreeQuota()
-            : 50;
+        int dailyFreeQuota = (entity != null && entity.getDailyFreeQuota() != null) ? entity.getDailyFreeQuota() : 50;
 
         return EffectiveAiConfig.builder()
-            .baseUrl(baseUrl)
-            .apiKey(apiKey)
-            .model(model)
-            .embeddingModel(embeddingModel)
-            .embeddingBaseUrl(embeddingBaseUrl)
-            .embeddingApiKey(embeddingApiKey)
-            .vectorSearchEnabled(vectorSearchEnabled)
-            .enabled(enabled)
-            .dailyFreeQuota(dailyFreeQuota)
-            .build();
+                .baseUrl(baseUrl)
+                .apiKey(apiKey)
+                .model(model)
+                .embeddingModel(embeddingModel)
+                .embeddingBaseUrl(embeddingBaseUrl)
+                .embeddingApiKey(embeddingApiKey)
+                .vectorSearchEnabled(vectorSearchEnabled)
+                .enabled(enabled)
+                .dailyFreeQuota(dailyFreeQuota)
+                .build();
     }
 
     public boolean isAiEnabled() {
@@ -97,31 +99,39 @@ public class AiConfigService {
         String baseUrl = entity != null && entity.getBaseUrl() != null ? entity.getBaseUrl() : "";
         String apiKey = entity != null ? maskApiKey(entity.getApiKey()) : "";
         String model = entity != null && entity.getModel() != null ? entity.getModel() : "";
-        String embeddingModel = entity != null && entity.getEmbeddingModel() != null ? entity.getEmbeddingModel() : effective.getEmbeddingModel();
-        String embeddingBaseUrl = entity != null && entity.getEmbeddingBaseUrl() != null ? entity.getEmbeddingBaseUrl() : (effective.getEmbeddingBaseUrl() != null ? effective.getEmbeddingBaseUrl() : "");
+        String embeddingModel = entity != null && entity.getEmbeddingModel() != null
+                ? entity.getEmbeddingModel()
+                : effective.getEmbeddingModel();
+        String embeddingBaseUrl = entity != null && entity.getEmbeddingBaseUrl() != null
+                ? entity.getEmbeddingBaseUrl()
+                : (effective.getEmbeddingBaseUrl() != null ? effective.getEmbeddingBaseUrl() : "");
         String embeddingApiKey = entity != null ? maskApiKey(entity.getEmbeddingApiKey()) : "";
         Boolean hasEmbeddingApiKey = entity != null && StringUtils.hasText(entity.getEmbeddingApiKey());
-        Boolean vectorSearchEnabled = entity != null && entity.getVectorSearchEnabled() != null ? entity.getVectorSearchEnabled() : effective.isVectorSearchEnabled();
+        Boolean vectorSearchEnabled = entity != null && entity.getVectorSearchEnabled() != null
+                ? entity.getVectorSearchEnabled()
+                : effective.isVectorSearchEnabled();
         Boolean enabled = entity != null && entity.getEnabled() != null ? entity.getEnabled() : effective.isEnabled();
-        Integer dailyFreeQuota = entity != null && entity.getDailyFreeQuota() != null ? entity.getDailyFreeQuota() : effective.getDailyFreeQuota();
+        Integer dailyFreeQuota = entity != null && entity.getDailyFreeQuota() != null
+                ? entity.getDailyFreeQuota()
+                : effective.getDailyFreeQuota();
         Long updatedBy = entity != null ? entity.getUpdatedBy() : null;
         LocalDateTime updatedAt = entity != null ? entity.getUpdatedAt() : null;
 
         return AdminAiConfigResponse.builder()
-            .baseUrl(baseUrl)
-            .apiKey(apiKey)
-            .model(model)
-            .embeddingModel(embeddingModel)
-            .embeddingBaseUrl(embeddingBaseUrl)
-            .embeddingApiKey(embeddingApiKey)
-            .hasEmbeddingApiKey(hasEmbeddingApiKey)
-            .vectorSearchEnabled(vectorSearchEnabled)
-            .enabled(enabled)
-            .dailyFreeQuota(dailyFreeQuota)
-            .configured(effective.isConfigured())
-            .updatedBy(updatedBy)
-            .updatedAt(updatedAt)
-            .build();
+                .baseUrl(baseUrl)
+                .apiKey(apiKey)
+                .model(model)
+                .embeddingModel(embeddingModel)
+                .embeddingBaseUrl(embeddingBaseUrl)
+                .embeddingApiKey(embeddingApiKey)
+                .hasEmbeddingApiKey(hasEmbeddingApiKey)
+                .vectorSearchEnabled(vectorSearchEnabled)
+                .enabled(enabled)
+                .dailyFreeQuota(dailyFreeQuota)
+                .configured(effective.isConfigured())
+                .updatedBy(updatedBy)
+                .updatedAt(updatedAt)
+                .build();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -130,17 +140,17 @@ public class AiConfigService {
         AiConfigEntity entity = aiConfigMapper.selectById(CONFIG_ID);
         if (entity == null) {
             entity = AiConfigEntity.builder()
-                .id(CONFIG_ID)
-                .baseUrl("")
-                .apiKey("")
-                .model("")
-                .embeddingModel("text-embedding-3-small")
-                .embeddingBaseUrl("")
-                .embeddingApiKey("")
-                .vectorSearchEnabled(true)
-                .enabled(true)
-                .dailyFreeQuota(50)
-                .build();
+                    .id(CONFIG_ID)
+                    .baseUrl("")
+                    .apiKey("")
+                    .model("")
+                    .embeddingModel("text-embedding-3-small")
+                    .embeddingBaseUrl("")
+                    .embeddingApiKey("")
+                    .vectorSearchEnabled(true)
+                    .enabled(true)
+                    .dailyFreeQuota(50)
+                    .build();
         }
 
         if (request.getBaseUrl() != null) {
@@ -195,21 +205,23 @@ public class AiConfigService {
         EffectiveAiConfig effective = getEffectiveConfig();
 
         String targetBaseUrl = request != null && request.getBaseUrl() != null
-            ? request.getBaseUrl().trim()
-            : (effective != null ? effective.getBaseUrl() : "");
+                ? request.getBaseUrl().trim()
+                : (effective != null ? effective.getBaseUrl() : "");
 
         String targetApiKey = effective != null ? effective.getApiKey() : "";
         if (request != null && request.getApiKey() != null && !isMasked(request.getApiKey())) {
             targetApiKey = request.getApiKey().trim();
         }
 
-        boolean isEmbeddingTest = request != null && ("embedding".equalsIgnoreCase(request.getTestType())
-            || (!StringUtils.hasText(request.getModel()) && StringUtils.hasText(request.getEmbeddingModel())));
+        boolean isEmbeddingTest = request != null
+                && ("embedding".equalsIgnoreCase(request.getTestType())
+                        || (!StringUtils.hasText(request.getModel())
+                                && StringUtils.hasText(request.getEmbeddingModel())));
 
         if (isEmbeddingTest) {
             String targetEmbeddingModel = request != null && request.getEmbeddingModel() != null
-                ? request.getEmbeddingModel().trim()
-                : (effective != null ? effective.getEmbeddingModel() : "");
+                    ? request.getEmbeddingModel().trim()
+                    : (effective != null ? effective.getEmbeddingModel() : "");
 
             // Embedding tests fall back to the stored embedding settings before
             // the chat ones: reaching for the chat endpoint/credentials turned a
@@ -226,7 +238,9 @@ public class AiConfigService {
             }
 
             String targetEmbeddingApiKey = "";
-            if (request != null && StringUtils.hasText(request.getEmbeddingApiKey()) && !isMasked(request.getEmbeddingApiKey())) {
+            if (request != null
+                    && StringUtils.hasText(request.getEmbeddingApiKey())
+                    && !isMasked(request.getEmbeddingApiKey())) {
                 targetEmbeddingApiKey = request.getEmbeddingApiKey().trim();
             } else if (effective != null && StringUtils.hasText(effective.getEffectiveEmbeddingApiKey())) {
                 targetEmbeddingApiKey = effective.getEffectiveEmbeddingApiKey();
@@ -234,13 +248,15 @@ public class AiConfigService {
                 targetEmbeddingApiKey = targetApiKey;
             }
 
-            if (!StringUtils.hasText(targetEmbeddingBaseUrl) || !StringUtils.hasText(targetEmbeddingApiKey) || !StringUtils.hasText(targetEmbeddingModel)) {
+            if (!StringUtils.hasText(targetEmbeddingBaseUrl)
+                    || !StringUtils.hasText(targetEmbeddingApiKey)
+                    || !StringUtils.hasText(targetEmbeddingModel)) {
                 return AdminAiConfigTestResponse.builder()
-                    .success(false)
-                    .model(targetEmbeddingModel)
-                    .message("Embedding 基础地址 (Base URL)、API Key 或模型名称未配置完整")
-                    .latencyMs(null)
-                    .build();
+                        .success(false)
+                        .model(targetEmbeddingModel)
+                        .message("Embedding 基础地址 (Base URL)、API Key 或模型名称未配置完整")
+                        .latencyMs(null)
+                        .build();
             }
 
             String endpoint = OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(targetEmbeddingBaseUrl);
@@ -248,25 +264,27 @@ public class AiConfigService {
             requestFactory.setConnectTimeout(5000);
             requestFactory.setReadTimeout(10000);
 
-            RestClient testClient = RestClient.builder().requestFactory(requestFactory).build();
+            RestClient testClient =
+                    RestClient.builder().requestFactory(requestFactory).build();
             long start = System.currentTimeMillis();
             try {
-                Map<String, Object> body = Map.of(
-                    "model", targetEmbeddingModel,
-                    "input", "ping"
-                );
+                Map<String, Object> body = Map.of("model", targetEmbeddingModel, "input", "ping");
 
-                JsonNode response = testClient.post()
-                    .uri(endpoint)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetEmbeddingApiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(JsonNode.class);
+                JsonNode response = testClient
+                        .post()
+                        .uri(endpoint)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetEmbeddingApiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body)
+                        .retrieve()
+                        .body(JsonNode.class);
 
                 long latencyMs = System.currentTimeMillis() - start;
                 Integer dimension = null;
-                if (response != null && response.has("data") && response.get("data").isArray() && !response.get("data").isEmpty()) {
+                if (response != null
+                        && response.has("data")
+                        && response.get("data").isArray()
+                        && !response.get("data").isEmpty()) {
                     JsonNode embeddingNode = response.get("data").get(0).get("embedding");
                     if (embeddingNode != null && embeddingNode.isArray()) {
                         dimension = embeddingNode.size();
@@ -274,12 +292,12 @@ public class AiConfigService {
                 }
 
                 return AdminAiConfigTestResponse.builder()
-                    .success(true)
-                    .model(targetEmbeddingModel)
-                    .dimension(dimension)
-                    .message(dimension != null ? "Embedding 连接成功 (向量维度: " + dimension + ")" : "Embedding 连接成功")
-                    .latencyMs(latencyMs)
-                    .build();
+                        .success(true)
+                        .model(targetEmbeddingModel)
+                        .dimension(dimension)
+                        .message(dimension != null ? "Embedding 连接成功 (向量维度: " + dimension + ")" : "Embedding 连接成功")
+                        .latencyMs(latencyMs)
+                        .build();
             } catch (Exception ex) {
                 long latencyMs = System.currentTimeMillis() - start;
                 String msg = ex.getMessage();
@@ -288,25 +306,27 @@ public class AiConfigService {
                 }
                 log.warn("Embedding connection test failed: {}", msg);
                 return AdminAiConfigTestResponse.builder()
-                    .success(false)
-                    .model(targetEmbeddingModel)
-                    .message("Embedding 连接失败: " + (msg != null ? msg : "未知网络或响应异常"))
-                    .latencyMs(latencyMs)
-                    .build();
+                        .success(false)
+                        .model(targetEmbeddingModel)
+                        .message("Embedding 连接失败: " + (msg != null ? msg : "未知网络或响应异常"))
+                        .latencyMs(latencyMs)
+                        .build();
             }
         }
 
         String targetModel = request != null && request.getModel() != null
-            ? request.getModel().trim()
-            : (effective != null ? effective.getModel() : "");
+                ? request.getModel().trim()
+                : (effective != null ? effective.getModel() : "");
 
-        if (!StringUtils.hasText(targetBaseUrl) || !StringUtils.hasText(targetApiKey) || !StringUtils.hasText(targetModel)) {
+        if (!StringUtils.hasText(targetBaseUrl)
+                || !StringUtils.hasText(targetApiKey)
+                || !StringUtils.hasText(targetModel)) {
             return AdminAiConfigTestResponse.builder()
-                .success(false)
-                .model(targetModel)
-                .message("Base URL、API Key 或模型名称未配置完整")
-                .latencyMs(null)
-                .build();
+                    .success(false)
+                    .model(targetModel)
+                    .message("Base URL、API Key 或模型名称未配置完整")
+                    .latencyMs(null)
+                    .build();
         }
 
         String endpoint = resolveEndpoint(targetBaseUrl);
@@ -315,33 +335,35 @@ public class AiConfigService {
         requestFactory.setConnectTimeout(5000);
         requestFactory.setReadTimeout(10000);
 
-        RestClient testClient = RestClient.builder()
-            .requestFactory(requestFactory)
-            .build();
+        RestClient testClient =
+                RestClient.builder().requestFactory(requestFactory).build();
 
         long start = System.currentTimeMillis();
         try {
             Map<String, Object> body = Map.of(
-                "model", targetModel,
-                "messages", List.of(Map.of("role", "user", "content", "ping")),
-                "max_tokens", 5
-            );
+                    "model",
+                    targetModel,
+                    "messages",
+                    List.of(Map.of("role", "user", "content", "ping")),
+                    "max_tokens",
+                    5);
 
-            testClient.post()
-                .uri(endpoint)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetApiKey)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .retrieve()
-                .body(JsonNode.class);
+            testClient
+                    .post()
+                    .uri(endpoint)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + targetApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(JsonNode.class);
 
             long latencyMs = System.currentTimeMillis() - start;
             return AdminAiConfigTestResponse.builder()
-                .success(true)
-                .model(targetModel)
-                .message("连接成功")
-                .latencyMs(latencyMs)
-                .build();
+                    .success(true)
+                    .model(targetModel)
+                    .message("连接成功")
+                    .latencyMs(latencyMs)
+                    .build();
         } catch (Exception ex) {
             long latencyMs = System.currentTimeMillis() - start;
             String msg = ex.getMessage();
@@ -350,11 +372,11 @@ public class AiConfigService {
             }
             log.warn("AI connection test failed: {}", msg);
             return AdminAiConfigTestResponse.builder()
-                .success(false)
-                .model(targetModel)
-                .message("连接失败: " + (msg != null ? msg : "未知网络或响应异常"))
-                .latencyMs(latencyMs)
-                .build();
+                    .success(false)
+                    .model(targetModel)
+                    .message("连接失败: " + (msg != null ? msg : "未知网络或响应异常"))
+                    .latencyMs(latencyMs)
+                    .build();
         }
     }
 

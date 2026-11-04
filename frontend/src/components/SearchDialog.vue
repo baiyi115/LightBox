@@ -1,27 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import {
-  Clock,
-  Close,
-  Delete,
-  Document,
-  MagicStick,
-  Plus,
-  Search,
-  StarFilled,
-} from '@element-plus/icons-vue'
+import { Clock, Close, Delete, Document, MagicStick, Plus, Search, StarFilled } from '@element-plus/icons-vue'
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { NoteSearchItem, NoteSummary } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
 import { formatShortTime } from '@/utils/formatTime'
 
-const props = withDefaults(defineProps<{
-  modelValue: boolean
-  recentNotes?: NoteSummary[]
-}>(), {
-  recentNotes: () => [],
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    recentNotes?: NoteSummary[]
+  }>(),
+  {
+    recentNotes: () => [],
+  },
+)
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'open-note', noteId: number): void
@@ -203,20 +197,31 @@ function safeHighlightHtml(value: string) {
 }
 
 function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char] || char)
+  return value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char] || char,
+  )
 }
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="visible" class="search-mask" @click.self="close" @keydown.esc.stop.prevent="close">
-      <section ref="dialogRef" class="search-dialog" role="dialog" aria-modal="true" aria-label="搜索知识库" tabindex="-1">
+      <section
+        ref="dialogRef"
+        class="search-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="搜索知识库"
+        tabindex="-1"
+      >
         <header class="search-dialog__header">
           <el-icon><Search /></el-icon>
           <input
@@ -241,7 +246,8 @@ function escapeHtml(value: string) {
             <button type="button" class="ai-trigger-btn" @click="askAgent">
               <el-icon class="ai-spark-icon"><MagicStick /></el-icon>
               <span class="ai-trigger-text">
-                向 AI 提问：“<strong>{{ keyword.trim() }}</strong>”
+                向 AI 提问：“<strong>{{ keyword.trim() }}</strong
+                >”
               </span>
               <kbd class="ai-trigger-kbd">Ctrl ↵</kbd>
             </button>
@@ -254,7 +260,9 @@ function escapeHtml(value: string) {
           <div v-else-if="searchError" class="search-status lb-error-state" role="status">
             <strong>搜索失败</strong>
             <p>{{ searchError }}</p>
-            <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="runSearch()">重试</button>
+            <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="runSearch()">
+              重试
+            </button>
           </div>
           <div v-else-if="searchResults.length" class="search-groups">
             <section v-if="searchResults.length">
@@ -303,13 +311,10 @@ function escapeHtml(value: string) {
               </button>
             </section>
             <section v-if="recentNotes.length" class="command-section">
-              <div class="command-section__label"><el-icon><Clock /></el-icon>最近页面</div>
-              <button
-                v-for="note in recentNotes"
-                :key="note.id"
-                type="button"
-                @click="openNote(note.id)"
-              >
+              <div class="command-section__label">
+                <el-icon><Clock /></el-icon>最近页面
+              </div>
+              <button v-for="note in recentNotes" :key="note.id" type="button" @click="openNote(note.id)">
                 <span class="search-result__mark" aria-hidden="true">
                   <el-icon v-if="note.pinned"><StarFilled /></el-icon>
                   <el-icon v-else><Clock /></el-icon>
@@ -414,7 +419,6 @@ kbd {
   gap: 8px;
 }
 
-
 .search-result {
   width: 100%;
   display: grid;
@@ -438,7 +442,6 @@ kbd {
   font-size: 15px;
   line-height: 1;
 }
-
 
 .search-result__body {
   min-width: 0;
@@ -576,7 +579,9 @@ kbd {
   font-size: 13.5px;
   cursor: pointer;
   text-align: left;
-  transition: background-color var(--lb-motion-fast), border-color var(--lb-motion-fast);
+  transition:
+    background-color var(--lb-motion-fast),
+    border-color var(--lb-motion-fast);
 }
 
 .ai-trigger-btn:hover {

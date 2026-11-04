@@ -7,7 +7,8 @@ import org.apache.ibatis.annotations.Update;
 
 public interface DemoSessionMapper extends BaseMapper<DemoSessionEntity> {
 
-    @Update("UPDATE demo_session SET status = 'CLEANING', cleaning_until=DATE_ADD(NOW(3), INTERVAL 5 MINUTE) WHERE id = #{id} AND (status = 'ACTIVE' OR (status='CLEANING' AND cleaning_until < NOW(3)))")
+    @Update(
+            "UPDATE demo_session SET status = 'CLEANING', cleaning_until=DATE_ADD(NOW(3), INTERVAL 5 MINUTE) WHERE id = #{id} AND (status = 'ACTIVE' OR (status='CLEANING' AND cleaning_until < NOW(3)))")
     int claimForCleanup(@Param("id") String id);
 
     @org.apache.ibatis.annotations.Select("SELECT * FROM demo_session WHERE id=#{id} FOR UPDATE")

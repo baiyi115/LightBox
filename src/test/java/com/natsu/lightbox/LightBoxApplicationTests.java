@@ -21,8 +21,7 @@ class LightBoxApplicationTests {
 
     @Test
     void allMultiConstructorSpringBeansMustHaveAutowiredAnnotation() throws Exception {
-        ClassPathScanningCandidateComponentProvider scanner =
-            new ClassPathScanningCandidateComponentProvider(false);
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Component.class));
 
         List<String> invalidBeans = new ArrayList<>();
@@ -38,8 +37,8 @@ class LightBoxApplicationTests {
                     }
                 }
                 if (autowiredCount != 1) {
-                    invalidBeans.add(clazz.getName() + " has " + constructors.length
-                        + " public constructors but " + autowiredCount + " have @Autowired");
+                    invalidBeans.add(clazz.getName() + " has " + constructors.length + " public constructors but "
+                            + autowiredCount + " have @Autowired");
                 }
             }
         }
@@ -47,4 +46,3 @@ class LightBoxApplicationTests {
         assertThat(invalidBeans).isEmpty();
     }
 }
-

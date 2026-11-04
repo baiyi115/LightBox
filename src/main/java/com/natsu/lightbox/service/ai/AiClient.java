@@ -16,5 +16,4 @@ public interface AiClient {
     String transformTextStream(String systemPrompt, String userMessage, Consumer<String> onChunk);
 
     String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk);
-
 }

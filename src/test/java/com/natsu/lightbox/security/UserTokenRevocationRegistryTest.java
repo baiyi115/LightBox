@@ -23,8 +23,10 @@ class UserTokenRevocationRegistryTest {
 
     @Mock
     private StringRedisTemplate stringRedisTemplate;
+
     @Mock
     private ValueOperations<String, String> valueOperations;
+
     @Mock
     private JwtProperties jwtProperties;
 
@@ -76,7 +78,7 @@ class UserTokenRevocationRegistryTest {
 
         registry.revokeTokensIssuedBefore(1L);
 
-        org.mockito.Mockito.verify(valueOperations).set(eq(KEY), anyString(),
-            eq(Duration.ofHours(12).plus(Duration.ofMinutes(5))));
+        org.mockito.Mockito.verify(valueOperations)
+                .set(eq(KEY), anyString(), eq(Duration.ofHours(12).plus(Duration.ofMinutes(5))));
     }
 }

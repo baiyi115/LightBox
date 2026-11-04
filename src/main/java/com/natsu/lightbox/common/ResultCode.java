@@ -4,7 +4,6 @@ import lombok.Getter;
 
 @Getter
 public enum ResultCode {
-
     SUCCESS(0, "Success"),
     BAD_REQUEST(400, "Bad request"),
     UNAUTHORIZED(401, "Unauthorized"),
@@ -25,4 +24,3 @@ public enum ResultCode {
         this.message = message;
     }
 }
-

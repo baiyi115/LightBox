@@ -9,9 +9,7 @@ import com.natsu.lightbox.service.ai.AiConfigService;
 import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.demo.DemoCapability;
-
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +25,7 @@ public class NoteAiCommandService {
 
     private NoteEntity requireNote(Long noteId) {
         policy.require(DemoCapability.NOTE_EDIT);
-        if (policy.isIsolatedWorkspace())
-            throw new BusinessException(ResultCode.FORBIDDEN, "演示工作区不生成后台 AI 任务");
+        if (policy.isIsolatedWorkspace()) throw new BusinessException(ResultCode.FORBIDDEN, "演示工作区不生成后台 AI 任务");
         NoteEntity note = notes.selectById(noteId);
         if (note == null
                 || note.getDeletedAt() != null

@@ -1,25 +1,11 @@
 <script setup lang="ts">
 import VectorIndexMaintenance from '@/components/VectorIndexMaintenance.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import {
-  Check,
-  Close,
-  Cpu,
-  Hide,
-  Lightning,
-  Refresh,
-  Search,
-  Timer,
-  View,
-} from '@element-plus/icons-vue'
+import { Check, Close, Cpu, Hide, Lightning, Refresh, Search, Timer, View } from '@element-plus/icons-vue'
 import { toast } from '@/utils/toast'
 import { getAiConfig, testAiConfig, updateAiConfig } from '@/api/admin'
 import { isHandledError } from '@/utils/handledError'
-import type {
-  AdminAiConfig,
-  AdminAiConfigTestResponse,
-  AdminAiConfigUpdate,
-} from '@/types/api'
+import type { AdminAiConfig, AdminAiConfigTestResponse, AdminAiConfigUpdate } from '@/types/api'
 
 const loading = ref(true)
 const saving = ref(false)
@@ -106,8 +92,10 @@ async function handleSave() {
       apiKey: form.apiKey?.trim() ? form.apiKey.trim() : undefined,
       model: form.model.trim(),
       embeddingModel: form.embeddingModel?.trim() ? form.embeddingModel.trim() : 'text-embedding-3-small',
-      embeddingBaseUrl: useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : '',
-      embeddingApiKey: useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
+      embeddingBaseUrl:
+        useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : '',
+      embeddingApiKey:
+        useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
       vectorSearchEnabled: form.vectorSearchEnabled,
       enabled: form.enabled,
       dailyFreeQuota: Math.max(0, Number(form.dailyFreeQuota) || 0),
@@ -164,9 +152,10 @@ async function handleTestChat() {
 }
 
 async function handleTestEmbedding() {
-  const effectiveBaseUrl = (useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim())
-    ? form.embeddingBaseUrl.trim()
-    : form.baseUrl.trim()
+  const effectiveBaseUrl =
+    useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim()
+      ? form.embeddingBaseUrl.trim()
+      : form.baseUrl.trim()
 
   if (!effectiveBaseUrl) {
     toast.warning('请先输入 Base URL 再进行测试')
@@ -184,8 +173,10 @@ async function handleTestEmbedding() {
       baseUrl: form.baseUrl.trim(),
       apiKey: form.apiKey?.trim() ? form.apiKey.trim() : undefined,
       embeddingModel: form.embeddingModel.trim(),
-      embeddingBaseUrl: useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : undefined,
-      embeddingApiKey: useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
+      embeddingBaseUrl:
+        useCustomEmbeddingEndpoint.value && form.embeddingBaseUrl?.trim() ? form.embeddingBaseUrl.trim() : undefined,
+      embeddingApiKey:
+        useCustomEmbeddingEndpoint.value && form.embeddingApiKey?.trim() ? form.embeddingApiKey.trim() : undefined,
       testType: 'embedding',
     })
     embeddingTestResult.value = res
@@ -220,21 +211,11 @@ async function handleTestEmbedding() {
         <p>管理全站公共大模型接入、Embedding 向量服务、RRF 混合召回与用户每日配额。</p>
       </div>
       <div class="admin-header__actions">
-        <button
-          type="button"
-          class="admin-btn admin-btn--secondary"
-          :disabled="loading || saving"
-          @click="loadConfig"
-        >
+        <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || saving" @click="loadConfig">
           <el-icon><Refresh /></el-icon>
           <span>重新加载</span>
         </button>
-        <button
-          type="button"
-          class="admin-btn admin-btn--primary"
-          :disabled="loading || saving"
-          @click="handleSave"
-        >
+        <button type="button" class="admin-btn admin-btn--primary" :disabled="loading || saving" @click="handleSave">
           <el-icon><Check /></el-icon>
           <span>{{ saving ? '保存中…' : '保存全部配置' }}</span>
         </button>
@@ -313,15 +294,8 @@ async function handleTestEmbedding() {
             <label>
               <span>API 服务根地址 (Base URL)<em class="admin-required">*</em></span>
             </label>
-            <input
-              v-model="form.baseUrl"
-              type="text"
-              class="admin-input"
-              placeholder="https://api.openai.com/v1"
-            />
-            <span class="admin-hint">
-              OpenAI 兼容接口基地址，包含版本号路径（例如 <code>/v1</code>）。
-            </span>
+            <input v-model="form.baseUrl" type="text" class="admin-input" placeholder="https://api.openai.com/v1" />
+            <span class="admin-hint"> OpenAI 兼容接口基地址，包含版本号路径（例如 <code>/v1</code>）。 </span>
           </div>
 
           <div class="admin-form-group">
@@ -339,11 +313,7 @@ async function handleTestEmbedding() {
                 :placeholder="hasApiKeyConfigured ? '留空表示保持当前存储的密钥不变' : '请输入 API 密钥 (例如 sk-...)'"
                 autocomplete="off"
               />
-              <button
-                type="button"
-                class="admin-btn admin-btn--secondary"
-                @click="showApiKey = !showApiKey"
-              >
+              <button type="button" class="admin-btn admin-btn--secondary" @click="showApiKey = !showApiKey">
                 {{ showApiKey ? '隐藏' : '显示' }}
               </button>
             </div>
@@ -354,12 +324,7 @@ async function handleTestEmbedding() {
             <label>
               <span>对话模型名称 (Chat Model)<em class="admin-required">*</em></span>
             </label>
-            <input
-              v-model="form.model"
-              type="text"
-              class="admin-input"
-              placeholder="gpt-4o-mini 或 deepseek-chat"
-            />
+            <input v-model="form.model" type="text" class="admin-input" placeholder="gpt-4o-mini 或 deepseek-chat" />
             <span class="admin-hint">用于用户问答、Agent 思考推理及正文生成的模型名称。</span>
           </div>
 
@@ -434,12 +399,17 @@ async function handleTestEmbedding() {
           </div>
 
           <!-- Independent Custom Embedding Endpoint Toggle -->
-          <label class="admin-checkbox-card admin-checkbox-card--nested" :class="{ 'is-active': useCustomEmbeddingEndpoint }">
+          <label
+            class="admin-checkbox-card admin-checkbox-card--nested"
+            :class="{ 'is-active': useCustomEmbeddingEndpoint }"
+          >
             <input v-model="useCustomEmbeddingEndpoint" type="checkbox" />
             <div class="admin-checkbox-card__body">
               <strong>使用独立的 Embedding 端点与 API Key (按需配置)</strong>
               <small>
-                主对话服务（如 DeepSeek 官方 API）不提供向量接口时，开启此项可将 Embedding 请求路由到独立的提供商（如硅基流动 SiliconFlow、通义千问 DashScope 或本地 Ollama）。未勾选时默认继承上方的通用 Base URL 与 API Key。
+                主对话服务（如 DeepSeek 官方 API）不提供向量接口时，开启此项可将 Embedding
+                请求路由到独立的提供商（如硅基流动 SiliconFlow、通义千问 DashScope 或本地
+                Ollama）。未勾选时默认继承上方的通用 Base URL 与 API Key。
               </small>
             </div>
           </label>
@@ -455,9 +425,7 @@ async function handleTestEmbedding() {
                 class="admin-input"
                 placeholder="例如: https://api.siliconflow.cn/v1 或 http://localhost:11434/v1 (留空则继承主地址)"
               />
-              <span class="admin-hint">
-                向量服务提供商的基础 API 地址，留空则默认回退使用主 Base URL。
-              </span>
+              <span class="admin-hint"> 向量服务提供商的基础 API 地址，留空则默认回退使用主 Base URL。 </span>
             </div>
 
             <div class="admin-form-group">
@@ -469,7 +437,11 @@ async function handleTestEmbedding() {
                   v-model="form.embeddingApiKey"
                   :type="showEmbeddingApiKey ? 'text' : 'password'"
                   class="admin-input"
-                  :placeholder="hasEmbeddingApiKeyConfigured ? `已配置独立密钥 (${maskedEmbeddingApiKey})，留空保持不变` : '请输入独立向量提供商的 API Key (本地 Ollama 可不填)'"
+                  :placeholder="
+                    hasEmbeddingApiKeyConfigured
+                      ? `已配置独立密钥 (${maskedEmbeddingApiKey})，留空保持不变`
+                      : '请输入独立向量提供商的 API Key (本地 Ollama 可不填)'
+                  "
                   autocomplete="new-password"
                 />
                 <button
@@ -555,19 +527,15 @@ async function handleTestEmbedding() {
               placeholder="0 表示不限制"
             />
             <span class="admin-hint">
-              设置为 <code>0</code> 表示无限制。设置为具体正整数（如 <code>50</code>）时，每个注册用户每日最多可发起该次数的 AI 请求，每日零点自动刷新。
+              设置为 <code>0</code> 表示无限制。设置为具体正整数（如
+              <code>50</code>）时，每个注册用户每日最多可发起该次数的 AI 请求，每日零点自动刷新。
             </span>
           </div>
 
           <div class="admin-divider" />
 
           <div class="submit-footer">
-            <button
-              type="button"
-              class="admin-btn admin-btn--primary"
-              :disabled="saving"
-              @click="handleSave"
-            >
+            <button type="button" class="admin-btn admin-btn--primary" :disabled="saving" @click="handleSave">
               <el-icon><Check /></el-icon>
               <span>{{ saving ? '正在保存全部配置…' : '保存全部配置' }}</span>
             </button>

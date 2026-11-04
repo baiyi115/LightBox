@@ -34,12 +34,23 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 @ExtendWith(MockitoExtension.class)
 class DemoSessionServiceTest {
 
-    @Mock private DemoConfigMapper demoConfigMapper;
-    @Mock private DemoReleaseMapper demoReleaseMapper;
-    @Mock private DemoSessionMapper demoSessionMapper;
-    @Mock private UserMapper userMapper;
-    @Mock private DemoWorkspaceCloner workspaceCloner;
-    @Mock private DemoSnapshotAssembler snapshotAssembler;
+    @Mock
+    private DemoConfigMapper demoConfigMapper;
+
+    @Mock
+    private DemoReleaseMapper demoReleaseMapper;
+
+    @Mock
+    private DemoSessionMapper demoSessionMapper;
+
+    @Mock
+    private UserMapper userMapper;
+
+    @Mock
+    private DemoWorkspaceCloner workspaceCloner;
+
+    @Mock
+    private DemoSnapshotAssembler snapshotAssembler;
 
     private ObjectMapper objectMapper;
     private DemoSnapshotCodec snapshotCodec;
@@ -54,9 +65,16 @@ class DemoSessionServiceTest {
         properties.setSecret("lightboxtestsecretkeylightboxtestsecretkey123456");
         jwtTokenProvider = new JwtTokenProvider(properties);
         demoSessionService = new DemoSessionService(
-            demoConfigMapper, demoReleaseMapper, demoSessionMapper, userMapper,
-            workspaceCloner, snapshotAssembler, snapshotCodec, objectMapper,
-            new BCryptPasswordEncoder(), jwtTokenProvider);
+                demoConfigMapper,
+                demoReleaseMapper,
+                demoSessionMapper,
+                userMapper,
+                workspaceCloner,
+                snapshotAssembler,
+                snapshotCodec,
+                objectMapper,
+                new BCryptPasswordEncoder(),
+                jwtTokenProvider);
     }
 
     @Test
@@ -73,8 +91,8 @@ class DemoSessionServiceTest {
             user.setId(100L);
             return 1;
         });
-        when(workspaceCloner.clone(snapshot, 100L)).thenReturn(
-            new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
+        when(workspaceCloner.clone(snapshot, 100L))
+                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
 
         DemoSessionResponse response = demoSessionService.createPublicSession("127.0.0.1");
 
@@ -99,8 +117,8 @@ class DemoSessionServiceTest {
         when(demoSessionMapper.selectCount(any())).thenReturn(2L);
 
         assertThatThrownBy(() -> demoSessionService.createPublicSession("127.0.0.1"))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Demo is currently at capacity");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Demo is currently at capacity");
     }
 
     @Test
@@ -112,10 +130,9 @@ class DemoSessionServiceTest {
         when(demoReleaseMapper.selectById(5L)).thenReturn(release);
 
         assertThatThrownBy(() -> demoSessionService.createPublicSession("127.0.0.1"))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessage("Demo release checksum mismatch");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Demo release checksum mismatch");
     }
-
 
     @Test
     void createPublicSessionShouldAllowMissingDefaultNoteKey() {
@@ -132,8 +149,8 @@ class DemoSessionServiceTest {
             user.setId(100L);
             return 1;
         });
-        when(workspaceCloner.clone(snapshot, 100L)).thenReturn(
-            new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
+        when(workspaceCloner.clone(snapshot, 100L))
+                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
 
         DemoSessionResponse response = demoSessionService.createPublicSession("127.0.0.1");
 
@@ -155,8 +172,8 @@ class DemoSessionServiceTest {
             user.setId(100L);
             return 1;
         });
-        when(workspaceCloner.clone(snapshot, 100L)).thenReturn(
-            new DemoCloneResult(Map.of(), Map.of(), Map.of(), Map.of()));
+        when(workspaceCloner.clone(snapshot, 100L))
+                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of(), Map.of()));
 
         DemoSessionResponse response = demoSessionService.createPreviewSession(7L, "127.0.0.1");
 
@@ -191,7 +208,7 @@ class DemoSessionServiceTest {
     }
 
     private DemoWorkspaceSnapshot emptySnapshot() {
-        return new DemoWorkspaceSnapshot(1, List.of(), List.of(), List.of(), List.of(),
-            List.of(), List.of(), List.of(), List.of());
+        return new DemoWorkspaceSnapshot(
+                1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 }

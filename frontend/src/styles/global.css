@@ -421,7 +421,6 @@ a {
   height: 1em;
 }
 
-
 /* Shared side-panel chrome (inspector / history / trash / agent shell) */
 .lb-side-panel-header {
   min-height: var(--lb-panel-header-height);
@@ -485,7 +484,6 @@ a {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
-
 
 /* Shared feedback surfaces */
 .lb-empty-state,
@@ -556,7 +554,9 @@ a {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--lb-motion-fast), opacity var(--lb-motion-fast);
+  transition:
+    background-color var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
 }
 
 .lb-empty-state__action:hover,

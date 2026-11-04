@@ -40,25 +40,38 @@ const { isDark, toggleTheme } = useTheme()
 const { tags, activeTagId, activeSurface } = storeToRefs(workspace)
 const { mode } = storeToRefs(runtime)
 const canUseAgent = computed(() => runtime.can('AGENT'))
-const canImportArchive = computed(() =>
-  runtime.can('NOTE_EDIT') && runtime.can('TAG_MANAGE') && runtime.can('IMAGE_UPLOAD'))
+const canImportArchive = computed(
+  () => runtime.can('NOTE_EDIT') && runtime.can('TAG_MANAGE') && runtime.can('IMAGE_UPLOAD'),
+)
 const canManageTags = computed(() => runtime.can('TAG_MANAGE'))
 const sidebarEl = ref<HTMLElement>()
 const accountMenuOpen = ref(false)
 const archiveInput = ref<HTMLInputElement>()
 const archiveBusy = ref(false)
 async function importArchive(event: Event) {
-  const input = event.target as HTMLInputElement, file = input.files?.[0]
+  const input = event.target as HTMLInputElement,
+    file = input.files?.[0]
   if (!file || archiveBusy.value) return
   archiveBusy.value = true
-  try { const result = await importWorkspaceArchive(file); await workspace.refreshAll(); toast.success(`已导入 ${Object.keys(result.notes).length} 篇笔记、${result.images} 张图片`); for (const warning of result.warnings) toast.warning(warning) }
-  finally { input.value = ''; archiveBusy.value = false }
+  try {
+    const result = await importWorkspaceArchive(file)
+    await workspace.refreshAll()
+    toast.success(`已导入 ${Object.keys(result.notes).length} 篇笔记、${result.images} 张图片`)
+    for (const warning of result.warnings) toast.warning(warning)
+  } finally {
+    input.value = ''
+    archiveBusy.value = false
+  }
 }
 function exportArchive() {
   runAsyncAction(async () => {
     if (archiveBusy.value) return
     archiveBusy.value = true
-    try { await downloadWorkspaceArchive() } finally { archiveBusy.value = false }
+    try {
+      await downloadWorkspaceArchive()
+    } finally {
+      archiveBusy.value = false
+    }
   }, '导出失败')
 }
 const userInitial = computed(() => (auth.user?.username?.slice(0, 1) || 'L').toUpperCase())
@@ -126,7 +139,13 @@ onBeforeUnmount(() => {
   <aside ref="sidebarEl" class="workspace-sidebar">
     <div class="sidebar-top">
       <div class="sidebar-identity-row">
-        <button type="button" class="brand-mark" aria-label="账户菜单" :aria-expanded="accountMenuOpen" @click.stop="toggleAccountMenu">
+        <button
+          type="button"
+          class="brand-mark"
+          aria-label="账户菜单"
+          :aria-expanded="accountMenuOpen"
+          @click.stop="toggleAccountMenu"
+        >
           <span class="brand-mark__logo">{{ userInitial }}</span>
           <span>
             <strong>LightBox</strong>
@@ -161,9 +180,31 @@ onBeforeUnmount(() => {
         >
           管理控制台
         </router-link>
-        <input ref="archiveInput" type="file" accept=".md,.zip" hidden @change="runAsyncAction(() => importArchive($event), '导入失败')" />
-        <button v-if="canImportArchive" type="button" class="account-menu__item" :disabled="archiveBusy" @click="archiveInput?.click()">{{ archiveBusy ? '正在处理归档…' : '导入 Markdown / ZIP' }}</button>
-        <button type="button" class="account-menu__item" :disabled="archiveBusy" title="导出服务端已保存的页面、标签与图片" @click="exportArchive">导出工作区 ZIP</button>
+        <input
+          ref="archiveInput"
+          type="file"
+          accept=".md,.zip"
+          hidden
+          @change="runAsyncAction(() => importArchive($event), '导入失败')"
+        />
+        <button
+          v-if="canImportArchive"
+          type="button"
+          class="account-menu__item"
+          :disabled="archiveBusy"
+          @click="archiveInput?.click()"
+        >
+          {{ archiveBusy ? '正在处理归档…' : '导入 Markdown / ZIP' }}
+        </button>
+        <button
+          type="button"
+          class="account-menu__item"
+          :disabled="archiveBusy"
+          title="导出服务端已保存的页面、标签与图片"
+          @click="exportArchive"
+        >
+          导出工作区 ZIP
+        </button>
         <button type="button" class="account-menu__item danger" @click="logout">
           <el-icon><SwitchButton /></el-icon>
           {{ mode === 'DEMO' ? '结束演示' : mode === 'TEMPLATE' ? '退出模板' : '退出登录' }}
@@ -218,7 +259,6 @@ onBeforeUnmount(() => {
         </button>
         <p v-if="tags.length === 0" class="sidebar-empty">还没有标签</p>
       </section>
-
     </div>
 
     <div class="sidebar-bottom">

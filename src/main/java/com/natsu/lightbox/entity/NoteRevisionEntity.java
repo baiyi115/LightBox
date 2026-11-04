@@ -31,7 +31,6 @@ public class NoteRevisionEntity {
     @TableField("content_plain")
     private String contentPlain;
 
-
     @TableField("parent_id")
     private Long parentId;
 

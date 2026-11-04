@@ -13,8 +13,7 @@ import java.time.Duration;
  */
 public final class AuthTestFixtures {
 
-    private AuthTestFixtures() {
-    }
+    private AuthTestFixtures() {}
 
     public static final String TEST_JWT_SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 
@@ -46,7 +45,6 @@ public final class AuthTestFixtures {
     }
 
     public static String bearerToken(JwtTokenProvider provider, LoginUser loginUser) {
-        return provider.generateToken(loginUser, AuthTokenType.USER, Duration.ofHours(1),
-            loginUser.getUserId(), null);
+        return provider.generateToken(loginUser, AuthTokenType.USER, Duration.ofHours(1), loginUser.getUserId(), null);
     }
 }

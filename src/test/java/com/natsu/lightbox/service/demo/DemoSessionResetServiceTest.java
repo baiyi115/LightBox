@@ -21,24 +21,51 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoSessionResetServiceTest {
 
-    @Mock private DemoAccessPolicy accessPolicy;
-    @Mock private DemoConfigMapper demoConfigMapper;
-    @Mock private DemoReleaseMapper demoReleaseMapper;
-    @Mock private DemoSessionMapper demoSessionMapper;
-    @Mock private DemoSnapshotAssembler snapshotAssembler;
-    @Mock private DemoSnapshotCodec snapshotCodec;
-    @Mock private DemoWorkspaceDataCleaner dataCleaner;
-    @Mock private DemoWorkspaceResourceCleaner resourceCleaner;
-    @Mock private DemoWorkspaceCloner workspaceCloner;
-    @Mock private DemoResources resources;
+    @Mock
+    private DemoAccessPolicy accessPolicy;
+
+    @Mock
+    private DemoConfigMapper demoConfigMapper;
+
+    @Mock
+    private DemoReleaseMapper demoReleaseMapper;
+
+    @Mock
+    private DemoSessionMapper demoSessionMapper;
+
+    @Mock
+    private DemoSnapshotAssembler snapshotAssembler;
+
+    @Mock
+    private DemoSnapshotCodec snapshotCodec;
+
+    @Mock
+    private DemoWorkspaceDataCleaner dataCleaner;
+
+    @Mock
+    private DemoWorkspaceResourceCleaner resourceCleaner;
+
+    @Mock
+    private DemoWorkspaceCloner workspaceCloner;
+
+    @Mock
+    private DemoResources resources;
 
     private DemoSessionResetService resetService;
 
     @BeforeEach
     void setUp() {
         resetService = new DemoSessionResetService(
-            accessPolicy, demoConfigMapper, demoReleaseMapper, demoSessionMapper,
-            snapshotAssembler, snapshotCodec, dataCleaner, resources, workspaceCloner, resourceCleaner);
+                accessPolicy,
+                demoConfigMapper,
+                demoReleaseMapper,
+                demoSessionMapper,
+                snapshotAssembler,
+                snapshotCodec,
+                dataCleaner,
+                resources,
+                workspaceCloner,
+                resourceCleaner);
     }
 
     @Test
@@ -58,13 +85,13 @@ class DemoSessionResetServiceTest {
         release.setSnapshotJson("snapshot");
         release.setChecksum("checksum");
         DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
-            1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         when(accessPolicy.requireActiveSession()).thenReturn(session);
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(demoReleaseMapper.selectById(5L)).thenReturn(release);
         when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
-        when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
-            new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
+        when(workspaceCloner.clone(snapshot, 10L))
+                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
 
         var response = resetService.reset();
 
@@ -92,13 +119,13 @@ class DemoSessionResetServiceTest {
         release.setSnapshotJson("snapshot");
         release.setChecksum("checksum");
         DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
-            1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         when(accessPolicy.requireActiveSession()).thenReturn(session);
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(demoReleaseMapper.selectById(5L)).thenReturn(release);
         when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
-        when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
-            new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
+        when(workspaceCloner.clone(snapshot, 10L))
+                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
 
         var response = resetService.reset();
 

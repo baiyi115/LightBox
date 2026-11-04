@@ -35,16 +35,17 @@ public class DemoWorkspaceCloner {
     private final DemoResources resources;
     private final NoteLinkService noteLinkService;
 
-    public DemoWorkspaceCloner(NoteMapper noteMapper,
-                               TagMapper tagMapper,
-                               NoteTagMapper noteTagMapper,
-                               NoteRevisionMapper noteRevisionMapper,
-                               NoteShareMapper noteShareMapper,
-                               AgentConversationMapper conversationMapper,
-                               AgentMessageMapper messageMapper,
-                               DemoReferenceRewriter referenceRewriter,
-                               DemoResources resources,
-                               NoteLinkService noteLinkService) {
+    public DemoWorkspaceCloner(
+            NoteMapper noteMapper,
+            TagMapper tagMapper,
+            NoteTagMapper noteTagMapper,
+            NoteRevisionMapper noteRevisionMapper,
+            NoteShareMapper noteShareMapper,
+            AgentConversationMapper conversationMapper,
+            AgentMessageMapper messageMapper,
+            DemoReferenceRewriter referenceRewriter,
+            DemoResources resources,
+            NoteLinkService noteLinkService) {
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
@@ -71,7 +72,7 @@ public class DemoWorkspaceCloner {
         // Notes are inserted directly, so resolve their wiki links once here.
         noteLinkService.rebuildForUser(userId);
         return new DemoCloneResult(
-            Map.copyOf(folderIds), Map.copyOf(tagIds), Map.copyOf(noteIds), Map.copyOf(conversationIds));
+                Map.copyOf(folderIds), Map.copyOf(tagIds), Map.copyOf(noteIds), Map.copyOf(conversationIds));
     }
 
     /**
@@ -132,10 +133,8 @@ public class DemoWorkspaceCloner {
         return ids;
     }
 
-    private void restoreHierarchy(DemoWorkspaceSnapshot snapshot,
-                                  Map<String, Long> noteIds,
-                                  Map<String, Long> folderIds,
-                                  Long userId) {
+    private void restoreHierarchy(
+            DemoWorkspaceSnapshot snapshot, Map<String, Long> noteIds, Map<String, Long> folderIds, Long userId) {
         for (DemoWorkspaceSnapshot.FolderItem item : snapshot.folders()) {
             Long parentId = folderIds.get(item.parentKey());
             if (parentId == null) {
@@ -156,17 +155,13 @@ public class DemoWorkspaceCloner {
     }
 
     /** A v1 note hung off a folder; that folder's page is the note's parent now. */
-    private Long pageParent(String parentKey,
-                            String folderKey,
-                            Map<String, Long> noteIds,
-                            Map<String, Long> folderIds) {
+    private Long pageParent(
+            String parentKey, String folderKey, Map<String, Long> noteIds, Map<String, Long> folderIds) {
         Long parentId = noteIds.get(parentKey);
         return parentId != null ? parentId : folderIds.get(folderKey);
     }
 
-    private void insertNoteTags(DemoWorkspaceSnapshot snapshot,
-                                Map<String, Long> noteIds,
-                                Map<String, Long> tagIds) {
+    private void insertNoteTags(DemoWorkspaceSnapshot snapshot, Map<String, Long> noteIds, Map<String, Long> tagIds) {
         for (DemoWorkspaceSnapshot.NoteTagItem item : snapshot.noteTags()) {
             Long noteId = noteIds.get(item.noteKey());
             Long tagId = tagIds.get(item.tagKey());
@@ -180,10 +175,8 @@ public class DemoWorkspaceCloner {
         }
     }
 
-    private void insertRevisions(DemoWorkspaceSnapshot snapshot,
-                                 Long userId,
-                                 Map<String, Long> noteIds,
-                                 Map<String, Long> folderIds) {
+    private void insertRevisions(
+            DemoWorkspaceSnapshot snapshot, Long userId, Map<String, Long> noteIds, Map<String, Long> folderIds) {
         for (DemoWorkspaceSnapshot.RevisionItem item : snapshot.revisions()) {
             Long noteId = noteIds.get(item.noteKey());
             if (noteId == null) {
@@ -239,10 +232,8 @@ public class DemoWorkspaceCloner {
         return ids;
     }
 
-    private void insertMessages(DemoWorkspaceSnapshot snapshot,
-                                Map<String, Long> conversationIds,
-                                Map<String, Long> noteIds,
-                                Long userId) {
+    private void insertMessages(
+            DemoWorkspaceSnapshot snapshot, Map<String, Long> conversationIds, Map<String, Long> noteIds, Long userId) {
         for (DemoWorkspaceSnapshot.MessageItem item : snapshot.messages()) {
             Long conversationId = conversationIds.get(item.conversationKey());
             if (conversationId == null) {

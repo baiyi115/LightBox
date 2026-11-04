@@ -19,7 +19,6 @@ public class UpdateNoteRequest {
     @NotNull(message = "Note content cannot be null")
     private String contentMd;
 
-
     private Long parentId;
 
     private Integer sortOrder;

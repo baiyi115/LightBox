@@ -42,15 +42,10 @@ function buildDiff(before: string[], after: string[]): DiffLine[] {
     return prefixSuffixDiff(before, after)
   }
   // dp[i][j] = LCS length of before[i:] and after[j:].
-  const dp: Uint32Array[] = Array.from(
-    { length: before.length + 1 },
-    () => new Uint32Array(after.length + 1),
-  )
+  const dp: Uint32Array[] = Array.from({ length: before.length + 1 }, () => new Uint32Array(after.length + 1))
   for (let i = before.length - 1; i >= 0; i -= 1) {
     for (let j = after.length - 1; j >= 0; j -= 1) {
-      dp[i][j] = before[i] === after[j]
-        ? dp[i + 1][j + 1] + 1
-        : Math.max(dp[i + 1][j], dp[i][j + 1])
+      dp[i][j] = before[i] === after[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
     }
   }
 
@@ -152,12 +147,9 @@ function foldContext(lines: DiffLine[]): DiffRow[] {
     <p v-if="!diff.length" class="text-diff__empty">内容一致</p>
     <div v-else class="text-diff__body" role="table" aria-label="逐行内容差异">
       <template v-for="(row, index) in rows" :key="index">
-        <button
-          v-if="row.type === 'gap'"
-          type="button"
-          class="text-diff__gap"
-          @click.prevent="expanded = true"
-        >… 展开 {{ row.count }} 行未修改</button>
+        <button v-if="row.type === 'gap'" type="button" class="text-diff__gap" @click.prevent="expanded = true">
+          … 展开 {{ row.count }} 行未修改
+        </button>
         <div v-else class="text-diff__row" :class="`text-diff__row--${row.type}`" role="row">
           <span class="text-diff__gutter">{{ row.beforeLine ?? '' }}</span>
           <span class="text-diff__gutter">{{ row.afterLine ?? '' }}</span>

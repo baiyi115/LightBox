@@ -3,7 +3,6 @@ package com.natsu.lightbox.service.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +20,11 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     private final AiProperties aiProperties;
     private final ObjectMapper objectMapper;
 
-    public OpenAiCompatibleEmbeddingClient(RestClient restClient,
-                                           AiConfigService aiConfigService,
-                                           AiProperties aiProperties,
-                                           ObjectMapper objectMapper) {
+    public OpenAiCompatibleEmbeddingClient(
+            RestClient restClient,
+            AiConfigService aiConfigService,
+            AiProperties aiProperties,
+            ObjectMapper objectMapper) {
         this.restClient = restClient;
         this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
@@ -35,7 +35,8 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     public String indexSignature() {
         EffectiveAiConfig config = resolveConfig();
         String identity = config.getEffectiveEmbeddingBaseUrl() + "|" + config.getEmbeddingModel();
-        return org.springframework.util.DigestUtils.md5DigestAsHex(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return org.springframework.util.DigestUtils.md5DigestAsHex(
+                identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Override
@@ -45,7 +46,7 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             return false;
         }
         return StringUtils.hasText(config.getEffectiveEmbeddingBaseUrl())
-            && StringUtils.hasText(config.getEffectiveEmbeddingApiKey());
+                && StringUtils.hasText(config.getEffectiveEmbeddingApiKey());
     }
 
     @Override
@@ -65,8 +66,10 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
 
         EffectiveAiConfig config = resolveConfig();
         String embeddingModel = (config != null && StringUtils.hasText(config.getEmbeddingModel()))
-            ? config.getEmbeddingModel()
-            : (StringUtils.hasText(aiProperties.getEmbeddingModel()) ? aiProperties.getEmbeddingModel() : "text-embedding-3-small");
+                ? config.getEmbeddingModel()
+                : (StringUtils.hasText(aiProperties.getEmbeddingModel())
+                        ? aiProperties.getEmbeddingModel()
+                        : "text-embedding-3-small");
 
         String baseUrl = config != null ? config.getEffectiveEmbeddingBaseUrl() : aiProperties.getBaseUrl();
         String apiKey = config != null ? config.getEffectiveEmbeddingApiKey() : aiProperties.getApiKey();
@@ -76,13 +79,14 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         body.put("input", texts.size() == 1 ? texts.get(0) : texts);
 
         try {
-            JsonNode response = restClient.post()
-                .uri(endpoint)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .retrieve()
-                .body(JsonNode.class);
+            JsonNode response = restClient
+                    .post()
+                    .uri(endpoint)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(JsonNode.class);
 
             if (response == null || !response.has("data")) {
                 log.warn("Embedding API response has no data node");
@@ -145,14 +149,14 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             }
         }
         return EffectiveAiConfig.builder()
-            .baseUrl(aiProperties.getBaseUrl())
-            .apiKey(aiProperties.getApiKey())
-            .model(aiProperties.getModel())
-            .embeddingModel(aiProperties.getEmbeddingModel())
-            .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
-            .embeddingApiKey(aiProperties.getEmbeddingApiKey())
-            .vectorSearchEnabled(aiProperties.isVectorSearchEnabled())
-            .enabled(aiProperties.isEnabled())
-            .build();
+                .baseUrl(aiProperties.getBaseUrl())
+                .apiKey(aiProperties.getApiKey())
+                .model(aiProperties.getModel())
+                .embeddingModel(aiProperties.getEmbeddingModel())
+                .embeddingBaseUrl(aiProperties.getEmbeddingBaseUrl())
+                .embeddingApiKey(aiProperties.getEmbeddingApiKey())
+                .vectorSearchEnabled(aiProperties.isVectorSearchEnabled())
+                .enabled(aiProperties.isEnabled())
+                .build();
     }
 }

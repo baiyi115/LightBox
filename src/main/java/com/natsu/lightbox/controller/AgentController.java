@@ -9,11 +9,11 @@ import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentEvent;
 import com.natsu.lightbox.service.agent.AgentRunService;
 import com.natsu.lightbox.service.agent.AgentService;
-import com.natsu.lightbox.service.demo.DemoCapability;
-import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiPrompts;
 import com.natsu.lightbox.service.ai.UserAiQuotaService;
+import com.natsu.lightbox.service.demo.DemoCapability;
+import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import com.natsu.lightbox.vo.AgentRunEventResponse;
 import com.natsu.lightbox.vo.AgentRunResponse;
@@ -66,12 +66,13 @@ public class AgentController {
         return thread;
     });
 
-    public AgentController(AgentService agentService,
-                           AgentRunService agentRunService,
-                           AiClient aiClient,
-                           ObjectMapper objectMapper,
-                           @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
-                           UserAiQuotaService userAiQuotaService) {
+    public AgentController(
+            AgentService agentService,
+            AgentRunService agentRunService,
+            AiClient aiClient,
+            ObjectMapper objectMapper,
+            @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
+            UserAiQuotaService userAiQuotaService) {
         this.agentService = agentService;
         this.agentRunService = agentRunService;
         this.aiClient = aiClient;
@@ -106,9 +107,15 @@ public class AgentController {
                 SecurityContext previousContext = SecurityContextHolder.getContext();
                 try {
                     SecurityContextHolder.setContext(taskContext);
-                    agentService.execute(userId, request.query, request.conversationId, request.sessionId,
-                        request.currentNoteId, retryRequest(request), clientDisconnected,
-                        event -> sendEvent(emitter, event.type(), event));
+                    agentService.execute(
+                            userId,
+                            request.query,
+                            request.conversationId,
+                            request.sessionId,
+                            request.currentNoteId,
+                            retryRequest(request),
+                            clientDisconnected,
+                            event -> sendEvent(emitter, event.type(), event));
                     emitter.complete();
                 } catch (CancellationException ex) {
                     log.debug("Agent chat connection closed for userId={}", userId);
@@ -148,7 +155,8 @@ public class AgentController {
             aiTaskExecutor.execute(() -> {
                 try {
                     String systemPrompt = AiPrompts.operateSystemPrompt(request.operation);
-                    String userPrompt = AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
+                    String userPrompt =
+                            AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
                     String transformed = aiClient.transformTextStream(systemPrompt, userPrompt, chunk -> {
                         if (!clientDisconnected.get()) {
                             sendEvent(emitter, "answer_delta", Map.of("type", "delta", "text", chunk));
@@ -209,8 +217,8 @@ public class AgentController {
 
     @RequireDemoCapability(DemoCapability.AGENT)
     @GetMapping("/runs/{runId}/events")
-    public ApiResponse<List<AgentRunEventResponse>> getRunEvents(@PathVariable Long runId,
-                                                                 @RequestParam(value = "afterSeq", required = false) Long afterSeq) {
+    public ApiResponse<List<AgentRunEventResponse>> getRunEvents(
+            @PathVariable Long runId, @RequestParam(value = "afterSeq", required = false) Long afterSeq) {
         Long userId = SecurityUtils.getCurrentUserId();
         return ApiResponse.success(agentRunService.getEventsAfter(userId, runId, afterSeq));
     }
@@ -221,13 +229,17 @@ public class AgentController {
      * so clients ignore it.
      */
     private ScheduledFuture<?> startHeartbeat(SseEmitter emitter) {
-        return heartbeatScheduler.scheduleAtFixedRate(() -> {
-            try {
-                emitter.send(SseEmitter.event().comment("keep-alive"));
-            } catch (Exception ignored) {
-                // Client is likely gone; the next real send or onError callback surfaces it.
-            }
-        }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        return heartbeatScheduler.scheduleAtFixedRate(
+                () -> {
+                    try {
+                        emitter.send(SseEmitter.event().comment("keep-alive"));
+                    } catch (Exception ignored) {
+                        // Client is likely gone; the next real send or onError callback surfaces it.
+                    }
+                },
+                HEARTBEAT_INTERVAL_SECONDS,
+                HEARTBEAT_INTERVAL_SECONDS,
+                TimeUnit.SECONDS);
     }
 
     private AgentService.RetryRequest retryRequest(AgentChatRequest request) {
@@ -237,10 +249,10 @@ public class AgentController {
         return new AgentService.RetryRequest(request.retryMessageId());
     }
 
-    private void sendEvent(SseEmitter emitter, String eventName, Object payload) {        try {
-            SseEmitter.SseEventBuilder builder = SseEmitter.event()
-                .name(eventName)
-                .data(objectMapper.writeValueAsString(payload));
+    private void sendEvent(SseEmitter emitter, String eventName, Object payload) {
+        try {
+            SseEmitter.SseEventBuilder builder =
+                    SseEmitter.event().name(eventName).data(objectMapper.writeValueAsString(payload));
             if (payload instanceof AgentEvent agentEvent && agentEvent.seq() != null) {
                 builder.id(String.valueOf(agentEvent.seq()));
             }
@@ -263,18 +275,13 @@ public class AgentController {
     }
 
     public record AgentChatRequest(
-        @NotBlank @Size(max = 3000) String query,
-        Long conversationId,
-        String sessionId,
-        Long currentNoteId,
-        /** Regenerate the stored question's answer instead of adding a new turn. */
-        Boolean retry,
-        Long retryMessageId
-    ) {}
+            @NotBlank @Size(max = 3000) String query,
+            Long conversationId,
+            String sessionId,
+            Long currentNoteId,
+            /** Regenerate the stored question's answer instead of adding a new turn. */
+            Boolean retry,
+            Long retryMessageId) {}
 
-    public record AiOperateRequest(
-        @NotBlank String operation,
-        @NotBlank String text,
-        String targetLang
-    ) {}
+    public record AiOperateRequest(@NotBlank String operation, @NotBlank String text, String targetLang) {}
 }

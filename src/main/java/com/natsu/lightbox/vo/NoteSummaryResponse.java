@@ -23,4 +23,3 @@ public class NoteSummaryResponse {
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;
 }
-

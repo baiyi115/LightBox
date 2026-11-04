@@ -15,4 +15,3 @@ public @interface OperationLog {
 
     String description() default "";
 }
-

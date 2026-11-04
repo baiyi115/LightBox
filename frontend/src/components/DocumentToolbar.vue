@@ -21,13 +21,16 @@ import { copyText } from '@/utils/clipboard'
 import { buildPublicShareUrl } from '@/utils/shareUrl'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
-const props = withDefaults(defineProps<{
-  saveStatus?: 'saved' | 'saving' | 'dirty' | 'error'
-  sidebarCollapsed?: boolean
-}>(), {
-  saveStatus: 'saved',
-  sidebarCollapsed: false,
-})
+const props = withDefaults(
+  defineProps<{
+    saveStatus?: 'saved' | 'saving' | 'dirty' | 'error'
+    sidebarCollapsed?: boolean
+  }>(),
+  {
+    saveStatus: 'saved',
+    sidebarCollapsed: false,
+  },
+)
 
 const emit = defineEmits<{
   notes: []
@@ -43,6 +46,11 @@ const workspace = useWorkspaceStore()
 const { activeNote, activeShare, shareLoading, noteTree } = storeToRefs(workspace)
 const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
+
+function runFromMoreMenu(action: () => void) {
+  closeMoreMenu()
+  action()
+}
 
 const title = computed(() => displayNoteTitle(activeNote.value?.title))
 
@@ -72,10 +80,14 @@ function openParentPage() {
 const saveLabel = computed(() => {
   if (!activeNote.value) return ''
   switch (props.saveStatus) {
-    case 'saving': return '保存中…'
-    case 'dirty': return '未保存'
-    case 'error': return '保存失败 · 重试'
-    default: return '已保存'
+    case 'saving':
+      return '保存中…'
+    case 'dirty':
+      return '未保存'
+    case 'error':
+      return '保存失败 · 重试'
+    default:
+      return '已保存'
   }
 })
 const publicShareUrl = computed(() => {
@@ -97,7 +109,6 @@ function copyShareLink() {
     toast.success('已复制分享链接')
   }, '复制分享链接失败')
 }
-
 </script>
 
 <template>
@@ -151,11 +162,7 @@ function copyShareLink() {
         :aria-live="saveStatus === 'error' || saveStatus === 'saving' ? 'polite' : undefined"
         @click="emit('retrySave')"
       >
-        <span
-          v-if="saveStatus === 'saving'"
-          class="edited-time__dot"
-          aria-hidden="true"
-        />
+        <span v-if="saveStatus === 'saving'" class="edited-time__dot" aria-hidden="true" />
         {{ saveLabel }}
       </button>
       <button
@@ -173,17 +180,17 @@ function copyShareLink() {
           <el-icon><MoreFilled /></el-icon>
         </summary>
         <div class="toolbar-more__menu">
-          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); togglePin()">
+          <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(togglePin)">
             <el-icon><StarFilled v-if="activeNote?.pinned" /><Star v-else /></el-icon>
             {{ activeNote?.pinned ? '取消收藏' : '收藏页面' }}
           </button>
-          <button type="button" :disabled="!publicShareUrl" @click="closeMoreMenu(); copyShareLink()">
+          <button type="button" :disabled="!publicShareUrl" @click="runFromMoreMenu(copyShareLink)">
             <el-icon><CopyDocument /></el-icon>复制分享链接
           </button>
-          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); emit('inspector')">
+          <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(() => emit('inspector'))">
             <el-icon><Operation /></el-icon>页面属性
           </button>
-          <button type="button" :disabled="!activeNote" @click="closeMoreMenu(); emit('history')">
+          <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(() => emit('history'))">
             <el-icon><Clock /></el-icon>历史版本
           </button>
         </div>
@@ -231,7 +238,6 @@ function copyShareLink() {
   font-weight: 500;
   white-space: nowrap;
 }
-
 
 .toolbar-title__text {
   overflow: hidden;
@@ -521,4 +527,3 @@ function copyShareLink() {
   background: var(--lb-surface-hover);
 }
 </style>
-

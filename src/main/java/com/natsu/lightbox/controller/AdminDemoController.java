@@ -4,22 +4,22 @@ import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.dto.DemoConfigUpdateRequest;
 import com.natsu.lightbox.dto.SiteRegistrationUpdateRequest;
 import com.natsu.lightbox.security.SecurityUtils;
-import com.natsu.lightbox.service.demo.DemoConfigService;
-import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.service.SiteConfigService;
+import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoMetricsService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoReleaseService;
 import com.natsu.lightbox.service.demo.DemoSessionLifecycleService;
+import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.vo.DemoConfigResponse;
 import com.natsu.lightbox.vo.DemoMetricsResponse;
 import com.natsu.lightbox.vo.DemoPreviewCodeResponse;
 import com.natsu.lightbox.vo.DemoReleaseResponse;
 import com.natsu.lightbox.vo.DemoWorkspaceTokenResponse;
 import com.natsu.lightbox.vo.SiteConfigResponse;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
-import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,13 +42,14 @@ public class AdminDemoController {
     private final DemoMetricsService metricsService;
     private final SiteConfigService siteConfigService;
 
-    public AdminDemoController(DemoConfigService demoConfigService,
-                               DemoTemplateService demoTemplateService,
-                               DemoReleaseService demoReleaseService,
-                               DemoPreviewCodeService previewCodeService,
-                               DemoSessionLifecycleService lifecycleService,
-                               DemoMetricsService metricsService,
-                               SiteConfigService siteConfigService) {
+    public AdminDemoController(
+            DemoConfigService demoConfigService,
+            DemoTemplateService demoTemplateService,
+            DemoReleaseService demoReleaseService,
+            DemoPreviewCodeService previewCodeService,
+            DemoSessionLifecycleService lifecycleService,
+            DemoMetricsService metricsService,
+            SiteConfigService siteConfigService) {
         this.demoConfigService = demoConfigService;
         this.demoTemplateService = demoTemplateService;
         this.demoReleaseService = demoReleaseService;
@@ -64,8 +65,7 @@ public class AdminDemoController {
     }
 
     @PutMapping("/config")
-    public ApiResponse<DemoConfigResponse> updateConfig(
-        @Valid @RequestBody DemoConfigUpdateRequest request) {
+    public ApiResponse<DemoConfigResponse> updateConfig(@Valid @RequestBody DemoConfigUpdateRequest request) {
         return ApiResponse.success(demoConfigService.update(request, SecurityUtils.getActorUserId()));
     }
 
@@ -110,10 +110,8 @@ public class AdminDemoController {
     }
 
     @PutMapping("/site-config")
-    public ApiResponse<SiteConfigResponse> updateSiteConfig(
-        @Valid @RequestBody SiteRegistrationUpdateRequest request) {
-        return ApiResponse.success(
-            siteConfigService.updateRegistration(Boolean.TRUE.equals(request.registrationEnabled()),
-                SecurityUtils.getActorUserId()));
+    public ApiResponse<SiteConfigResponse> updateSiteConfig(@Valid @RequestBody SiteRegistrationUpdateRequest request) {
+        return ApiResponse.success(siteConfigService.updateRegistration(
+                Boolean.TRUE.equals(request.registrationEnabled()), SecurityUtils.getActorUserId()));
     }
 }

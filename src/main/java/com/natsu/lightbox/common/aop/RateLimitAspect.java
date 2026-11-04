@@ -39,7 +39,7 @@ public class RateLimitAspect {
         this.clientIpResolver = clientIpResolver;
         this.rateLimitScript = new DefaultRedisScript<>();
         this.rateLimitScript.setScriptSource(
-            new ResourceScriptSource(new ClassPathResource("scripts/sliding_window_rate_limit.lua")));
+                new ResourceScriptSource(new ClassPathResource("scripts/sliding_window_rate_limit.lua")));
         this.rateLimitScript.setResultType(List.class);
     }
 
@@ -50,17 +50,18 @@ public class RateLimitAspect {
 
         try {
             List<Long> result = redisTemplate.execute(
-                rateLimitScript,
-                Collections.singletonList(redisKey),
-                String.valueOf(rateLimit.windowSeconds()),
-                String.valueOf(rateLimit.permits()),
-                String.valueOf(now));
+                    rateLimitScript,
+                    Collections.singletonList(redisKey),
+                    String.valueOf(rateLimit.windowSeconds()),
+                    String.valueOf(rateLimit.permits()),
+                    String.valueOf(now));
 
             if (result != null && result.get(0) == 0L) {
                 long retryAfter = result.get(2);
                 setRetryAfterHeader(retryAfter);
-                throw new BusinessException(ResultCode.TOO_MANY_REQUESTS,
-                    "Too many requests, please try again after " + retryAfter + " seconds");
+                throw new BusinessException(
+                        ResultCode.TOO_MANY_REQUESTS,
+                        "Too many requests, please try again after " + retryAfter + " seconds");
             }
         } catch (BusinessException ex) {
             throw ex;
@@ -77,7 +78,8 @@ public class RateLimitAspect {
             suffix = rateLimit.key();
         } else {
             MethodSignature signature = (MethodSignature) joinPoint.getSignature();
-            suffix = signature.getDeclaringType().getSimpleName() + ":" + signature.getMethod().getName();
+            suffix = signature.getDeclaringType().getSimpleName() + ":"
+                    + signature.getMethod().getName();
         }
 
         String userId;

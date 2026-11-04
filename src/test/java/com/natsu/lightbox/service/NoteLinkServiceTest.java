@@ -27,6 +27,7 @@ class NoteLinkServiceTest {
 
     @Mock
     private NoteLinkMapper noteLinkMapper;
+
     @Mock
     private NoteMapper noteMapper;
 
@@ -46,18 +47,19 @@ class NoteLinkServiceTest {
 
     @Test
     void replaceLinksShouldResolvePathsAndWikiTitlesAndIgnoreCode() {
-        when(noteMapper.selectList(any()))
-            .thenReturn(List.of(note(2L)))
-            .thenReturn(List.of(note(3L)));
+        when(noteMapper.selectList(any())).thenReturn(List.of(note(2L))).thenReturn(List.of(note(3L)));
 
-        noteLinkService.replaceLinks(1L, 7L,
-            "See /notes/2 and [[Spring Boot]]; /notes/2 again. `[[Inline code]]`\n```\n/notes/9\n```\n"
-                + "/notes/1");
+        noteLinkService.replaceLinks(
+                1L,
+                7L,
+                "See /notes/2 and [[Spring Boot]]; /notes/2 again. `[[Inline code]]`\n```\n/notes/9\n```\n"
+                        + "/notes/1");
 
         ArgumentCaptor<NoteLinkEntity> captor = ArgumentCaptor.forClass(NoteLinkEntity.class);
         verify(noteLinkMapper, org.mockito.Mockito.times(2)).insert(captor.capture());
-        assertThat(captor.getAllValues()).extracting(NoteLinkEntity::getTargetId)
-            .containsExactly(2L, 3L);
+        assertThat(captor.getAllValues())
+                .extracting(NoteLinkEntity::getTargetId)
+                .containsExactly(2L, 3L);
         assertThat(captor.getAllValues()).allSatisfy(link -> {
             assertThat(link.getSourceId()).isEqualTo(1L);
             assertThat(link.getUserId()).isEqualTo(7L);
@@ -88,8 +90,8 @@ class NoteLinkServiceTest {
     @Test
     void stripCodeShouldRemoveFencedAndInlineBlocks() {
         assertThat(NoteLinkService.stripCode("a `[[x]]` b\n```\n[[y]]\n```\n[[z]]"))
-            .doesNotContain("[[x]]", "[[y]]")
-            .contains("[[z]]");
+                .doesNotContain("[[x]]", "[[y]]")
+                .contains("[[z]]");
     }
 
     private static NoteEntity note(Long id) {

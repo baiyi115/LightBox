@@ -30,8 +30,8 @@ public class AgentRunEventCleanupScheduler {
     public void purgeExpiredRunEvents() {
         int retentionDays = Math.max(1, aiProperties.getRetention().getAgentEventDays());
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
-        int deleted = runEventMapper.delete(new LambdaQueryWrapper<AgentRunEventEntity>()
-            .lt(AgentRunEventEntity::getCreatedAt, cutoff));
+        int deleted = runEventMapper.delete(
+                new LambdaQueryWrapper<AgentRunEventEntity>().lt(AgentRunEventEntity::getCreatedAt, cutoff));
         if (deleted > 0) {
             log.info("Purged {} agent run events created before {}", deleted, cutoff);
         }

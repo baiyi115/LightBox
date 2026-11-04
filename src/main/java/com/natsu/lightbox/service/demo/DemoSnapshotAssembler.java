@@ -31,13 +31,14 @@ public class DemoSnapshotAssembler {
     private final AgentConversationMapper conversationMapper;
     private final AgentMessageMapper messageMapper;
 
-    public DemoSnapshotAssembler(NoteMapper noteMapper,
-                                 TagMapper tagMapper,
-                                 NoteTagMapper noteTagMapper,
-                                 NoteRevisionMapper noteRevisionMapper,
-                                 NoteShareMapper noteShareMapper,
-                                 AgentConversationMapper conversationMapper,
-                                 AgentMessageMapper messageMapper) {
+    public DemoSnapshotAssembler(
+            NoteMapper noteMapper,
+            TagMapper tagMapper,
+            NoteTagMapper noteTagMapper,
+            NoteRevisionMapper noteRevisionMapper,
+            NoteShareMapper noteShareMapper,
+            AgentConversationMapper conversationMapper,
+            AgentMessageMapper messageMapper) {
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
@@ -49,45 +50,46 @@ public class DemoSnapshotAssembler {
 
     public DemoWorkspaceSnapshot capture(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .orderByAsc(NoteEntity::getId));
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByAsc(NoteEntity::getId));
         List<TagEntity> tags = tagMapper.selectList(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId)
-            .orderByAsc(TagEntity::getId));
+                .eq(TagEntity::getUserId, userId)
+                .orderByAsc(TagEntity::getId));
         List<Long> noteIds = notes.stream().map(NoteEntity::getId).toList();
-        List<NoteTagEntity> noteTags = noteIds.isEmpty() ? List.of()
-            : noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>()
-                .in(NoteTagEntity::getNoteId, noteIds));
-        List<NoteRevisionEntity> revisions = noteRevisionMapper.selectList(
-            new LambdaQueryWrapper<NoteRevisionEntity>()
+        List<NoteTagEntity> noteTags = noteIds.isEmpty()
+                ? List.of()
+                : noteTagMapper.selectList(
+                        new LambdaQueryWrapper<NoteTagEntity>().in(NoteTagEntity::getNoteId, noteIds));
+        List<NoteRevisionEntity> revisions = noteRevisionMapper.selectList(new LambdaQueryWrapper<NoteRevisionEntity>()
                 .eq(NoteRevisionEntity::getUserId, userId)
                 .orderByAsc(NoteRevisionEntity::getNoteId, NoteRevisionEntity::getVersionNo));
         List<NoteShareEntity> shares = noteShareMapper.selectList(new LambdaQueryWrapper<NoteShareEntity>()
-            .eq(NoteShareEntity::getUserId, userId)
-            .orderByAsc(NoteShareEntity::getNoteId));
-        List<AgentConversationEntity> conversations = conversationMapper.selectList(
-            new LambdaQueryWrapper<AgentConversationEntity>()
-                .eq(AgentConversationEntity::getUserId, userId)
-                .orderByAsc(AgentConversationEntity::getId));
-        List<Long> conversationIds = conversations.stream().map(AgentConversationEntity::getId).toList();
-        List<AgentMessageEntity> messages = conversationIds.isEmpty() ? List.of()
-            : messageMapper.selectList(new LambdaQueryWrapper<AgentMessageEntity>()
-                .in(AgentMessageEntity::getConversationId, conversationIds)
-                .orderByAsc(AgentMessageEntity::getId));
+                .eq(NoteShareEntity::getUserId, userId)
+                .orderByAsc(NoteShareEntity::getNoteId));
+        List<AgentConversationEntity> conversations =
+                conversationMapper.selectList(new LambdaQueryWrapper<AgentConversationEntity>()
+                        .eq(AgentConversationEntity::getUserId, userId)
+                        .orderByAsc(AgentConversationEntity::getId));
+        List<Long> conversationIds =
+                conversations.stream().map(AgentConversationEntity::getId).toList();
+        List<AgentMessageEntity> messages = conversationIds.isEmpty()
+                ? List.of()
+                : messageMapper.selectList(new LambdaQueryWrapper<AgentMessageEntity>()
+                        .in(AgentMessageEntity::getConversationId, conversationIds)
+                        .orderByAsc(AgentMessageEntity::getId));
 
         return new DemoWorkspaceSnapshot(
-            SCHEMA_VERSION,
-            // Pages live in the note tree now, so a release has no folders of its own.
-            List.of(),
-            tags.stream().map(this::tagItem).toList(),
-            notes.stream().map(this::noteItem).toList(),
-            noteTags.stream().map(this::noteTagItem).toList(),
-            revisions.stream().map(this::revisionItem).toList(),
-            shares.stream().map(this::shareItem).toList(),
-            conversations.stream().map(this::conversationItem).toList(),
-            messages.stream().map(this::messageItem).toList()
-        );
+                SCHEMA_VERSION,
+                // Pages live in the note tree now, so a release has no folders of its own.
+                List.of(),
+                tags.stream().map(this::tagItem).toList(),
+                notes.stream().map(this::noteItem).toList(),
+                noteTags.stream().map(this::noteTagItem).toList(),
+                revisions.stream().map(this::revisionItem).toList(),
+                shares.stream().map(this::shareItem).toList(),
+                conversations.stream().map(this::conversationItem).toList(),
+                messages.stream().map(this::messageItem).toList());
     }
 
     private DemoWorkspaceSnapshot.TagItem tagItem(TagEntity entity) {
@@ -96,10 +98,19 @@ public class DemoSnapshotAssembler {
 
     private DemoWorkspaceSnapshot.NoteItem noteItem(NoteEntity entity) {
         return new DemoWorkspaceSnapshot.NoteItem(
-            noteKey(entity.getId()), entity.getTitle(), entity.getContentMd(), entity.getContentPlain(),
-            null, noteKey(entity.getParentId()), value(entity.getSortOrder()),
-            Boolean.TRUE.equals(entity.getPinned()), entity.getSummary(), entity.getCreatedAt(), entity.getUpdatedAt(),
-            entity.getIcon(), entity.getCover());
+                noteKey(entity.getId()),
+                entity.getTitle(),
+                entity.getContentMd(),
+                entity.getContentPlain(),
+                null,
+                noteKey(entity.getParentId()),
+                value(entity.getSortOrder()),
+                Boolean.TRUE.equals(entity.getPinned()),
+                entity.getSummary(),
+                entity.getCreatedAt(),
+                entity.getUpdatedAt(),
+                entity.getIcon(),
+                entity.getCover());
     }
 
     private DemoWorkspaceSnapshot.NoteTagItem noteTagItem(NoteTagEntity entity) {
@@ -108,26 +119,43 @@ public class DemoSnapshotAssembler {
 
     private DemoWorkspaceSnapshot.RevisionItem revisionItem(NoteRevisionEntity entity) {
         return new DemoWorkspaceSnapshot.RevisionItem(
-            noteKey(entity.getNoteId()), value(entity.getVersionNo()), entity.getTitle(), entity.getContentMd(),
-            entity.getContentPlain(), null, noteKey(entity.getParentId()),
-            value(entity.getSortOrder()), Boolean.TRUE.equals(entity.getPinned()), entity.getCreatedAt());
+                noteKey(entity.getNoteId()),
+                value(entity.getVersionNo()),
+                entity.getTitle(),
+                entity.getContentMd(),
+                entity.getContentPlain(),
+                null,
+                noteKey(entity.getParentId()),
+                value(entity.getSortOrder()),
+                Boolean.TRUE.equals(entity.getPinned()),
+                entity.getCreatedAt());
     }
 
     private DemoWorkspaceSnapshot.ShareItem shareItem(NoteShareEntity entity) {
         return new DemoWorkspaceSnapshot.ShareItem(
-            noteKey(entity.getNoteId()), Boolean.TRUE.equals(entity.getEnabled()), entity.getExpiresAt());
+                noteKey(entity.getNoteId()), Boolean.TRUE.equals(entity.getEnabled()), entity.getExpiresAt());
     }
 
     private DemoWorkspaceSnapshot.ConversationItem conversationItem(AgentConversationEntity entity) {
         return new DemoWorkspaceSnapshot.ConversationItem(
-            conversationKey(entity.getId()), entity.getTitle(), entity.getStatus(), entity.getCreatedAt(),
-            entity.getUpdatedAt(), entity.getArchivedAt());
+                conversationKey(entity.getId()),
+                entity.getTitle(),
+                entity.getStatus(),
+                entity.getCreatedAt(),
+                entity.getUpdatedAt(),
+                entity.getArchivedAt());
     }
 
     private DemoWorkspaceSnapshot.MessageItem messageItem(AgentMessageEntity entity) {
         return new DemoWorkspaceSnapshot.MessageItem(
-            conversationKey(entity.getConversationId()), entity.getRole(), entity.getContent(), entity.getStatus(),
-            entity.getToolName(), entity.getMetadataJson(), entity.getCreatedAt(), entity.getUpdatedAt());
+                conversationKey(entity.getConversationId()),
+                entity.getRole(),
+                entity.getContent(),
+                entity.getStatus(),
+                entity.getToolName(),
+                entity.getMetadataJson(),
+                entity.getCreatedAt(),
+                entity.getUpdatedAt());
     }
 
     private String noteKey(Long id) {

@@ -32,14 +32,15 @@ public class AsyncTaskEnqueuer {
     private final LightboxMetrics metrics;
     private final AsyncTaskMqProducer mqProducer;
 
-    public AsyncTaskEnqueuer(AsyncTaskMapper asyncTaskMapper,
-                             DemoAccessPolicy demoAccessPolicy,
-                             AsyncTaskProperties properties,
-                             AiConfigService aiConfigService,
-                             AiProperties aiProperties,
-                             EmbeddingClient embeddings,
-                             @Autowired(required = false) LightboxMetrics metrics,
-                             @Autowired(required = false) AsyncTaskMqProducer mqProducer) {
+    public AsyncTaskEnqueuer(
+            AsyncTaskMapper asyncTaskMapper,
+            DemoAccessPolicy demoAccessPolicy,
+            AsyncTaskProperties properties,
+            AiConfigService aiConfigService,
+            AiProperties aiProperties,
+            EmbeddingClient embeddings,
+            @Autowired(required = false) LightboxMetrics metrics,
+            @Autowired(required = false) AsyncTaskMqProducer mqProducer) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.demoAccessPolicy = demoAccessPolicy;
         this.properties = properties;
@@ -69,20 +70,37 @@ public class AsyncTaskEnqueuer {
             }
         }
         if (embeddings.isAvailable()) {
-            enqueue(AsyncTaskType.VECTOR_INDEX, NOTE, note.getId(), note.getUserId(), "{}",
-                embeddings.indexSignature(), delay);
+            enqueue(
+                    AsyncTaskType.VECTOR_INDEX,
+                    NOTE,
+                    note.getId(),
+                    note.getUserId(),
+                    "{}",
+                    embeddings.indexSignature(),
+                    delay);
         }
     }
 
     /** User-requested regeneration: runs now and bypasses the "summary already current" skip. */
     @Transactional(rollbackFor = Exception.class)
     public void enqueueSummaryNow(NoteEntity note) {
-        enqueue(AsyncTaskType.AI_SUMMARY, NOTE, note.getId(), note.getUserId(), FORCE_PAYLOAD,
-            ContentFingerprint.of(note), Duration.ZERO);
+        enqueue(
+                AsyncTaskType.AI_SUMMARY,
+                NOTE,
+                note.getId(),
+                note.getUserId(),
+                FORCE_PAYLOAD,
+                ContentFingerprint.of(note),
+                Duration.ZERO);
     }
 
-    public void enqueue(AsyncTaskType taskType, String aggregateType, Long aggregateId, Long userId,
-                        String payloadJson, String fingerprint) {
+    public void enqueue(
+            AsyncTaskType taskType,
+            String aggregateType,
+            Long aggregateId,
+            Long userId,
+            String payloadJson,
+            String fingerprint) {
         enqueue(taskType, aggregateType, aggregateId, userId, payloadJson, fingerprint, Duration.ZERO);
     }
 
@@ -91,32 +109,38 @@ public class AsyncTaskEnqueuer {
      * one (newest payload wins, run time moves to now + delay); otherwise
      * inserts a new row. A RUNNING row is never merged into.
      */
-    public void enqueue(AsyncTaskType taskType, String aggregateType, Long aggregateId, Long userId,
-                        String payloadJson, String fingerprint, Duration delay) {
+    public void enqueue(
+            AsyncTaskType taskType,
+            String aggregateType,
+            Long aggregateId,
+            Long userId,
+            String payloadJson,
+            String fingerprint,
+            Duration delay) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime runAt = now.plus(delay);
-        AsyncTaskEntity existing = asyncTaskMapper.findPendingOrRetryWaitTask(
-            aggregateType, aggregateId, taskType.name());
+        AsyncTaskEntity existing =
+                asyncTaskMapper.findPendingOrRetryWaitTask(aggregateType, aggregateId, taskType.name());
 
-        boolean merged = existing != null && asyncTaskMapper.mergePending(
-            existing.getId(), payloadJson, fingerprint, runAt, now) == 1;
+        boolean merged = existing != null
+                && asyncTaskMapper.mergePending(existing.getId(), payloadJson, fingerprint, runAt, now) == 1;
         if (merged) {
             notifyMq(existing.getId(), delay);
         } else {
             AsyncTaskEntity newTask = AsyncTaskEntity.builder()
-                .taskType(taskType.name())
-                .aggregateType(aggregateType)
-                .aggregateId(aggregateId)
-                .userId(userId)
-                .payloadJson(payloadJson)
-                .status(AsyncTaskStatus.PENDING.name())
-                .fingerprint(fingerprint)
-                .attempts(0)
-                .maxAttempts(properties.getMaxAttempts())
-                .nextRunAt(runAt)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
+                    .taskType(taskType.name())
+                    .aggregateType(aggregateType)
+                    .aggregateId(aggregateId)
+                    .userId(userId)
+                    .payloadJson(payloadJson)
+                    .status(AsyncTaskStatus.PENDING.name())
+                    .fingerprint(fingerprint)
+                    .attempts(0)
+                    .maxAttempts(properties.getMaxAttempts())
+                    .nextRunAt(runAt)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
             asyncTaskMapper.insert(newTask);
             log.debug("Enqueued new async task type={}, aggregateId={}", taskType, aggregateId);
             notifyMq(newTask.getId(), delay);

@@ -2,12 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { Check, Lock, Refresh, Unlock } from '@element-plus/icons-vue'
 import { toast } from '@/utils/toast'
-import {
-  getDemoConfig,
-  getSiteConfig,
-  updateDemoConfig,
-  updateSiteConfig,
-} from '@/api/admin'
+import { getDemoConfig, getSiteConfig, updateDemoConfig, updateSiteConfig } from '@/api/admin'
 import { confirmAction } from '@/composables/useConfirm'
 import { isHandledError } from '@/utils/handledError'
 import type { DemoCapabilities, DemoConfig, DemoConfigUpdate, SiteConfig } from '@/types/api'
@@ -143,21 +138,11 @@ async function toggleRegistration() {
         <p>配置公开免登录试用沙箱的各项功能权限边界、会话时效、AI 配额及站点注册总开关。</p>
       </div>
       <div class="admin-header__actions">
-        <button
-          type="button"
-          class="admin-btn admin-btn--secondary"
-          :disabled="loading || saving"
-          @click="reload"
-        >
+        <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || saving" @click="reload">
           <el-icon><Refresh /></el-icon>
           <span>刷新配置</span>
         </button>
-        <button
-          type="button"
-          class="admin-btn admin-btn--primary"
-          :disabled="loading || saving"
-          @click="save"
-        >
+        <button type="button" class="admin-btn admin-btn--primary" :disabled="loading || saving" @click="save">
           <el-icon><Check /></el-icon>
           <span>{{ saving ? '保存中…' : '保存沙箱设置' }}</span>
         </button>
@@ -212,12 +197,7 @@ async function toggleRegistration() {
           <div class="form-grid-2">
             <div class="admin-form-group">
               <label><span>演示空间标题</span></label>
-              <input
-                v-model="form.title"
-                type="text"
-                class="admin-input"
-                placeholder="例如: LightBox 快速在线体验"
-              />
+              <input v-model="form.title" type="text" class="admin-input" placeholder="例如: LightBox 快速在线体验" />
             </div>
             <div class="admin-form-group">
               <label><span>默认笔记 Key (Default Note Key)</span></label>
@@ -265,47 +245,25 @@ async function toggleRegistration() {
         <div class="form-grid-4">
           <div class="admin-form-group">
             <label><span>会话有效期 (分钟)</span></label>
-            <input
-              v-model.number="form.sessionTtlMinutes"
-              type="number"
-              min="10"
-              max="1440"
-              class="admin-input"
-            />
+            <input v-model.number="form.sessionTtlMinutes" type="number" min="10" max="1440" class="admin-input" />
             <span class="admin-hint">到期后自动回收</span>
           </div>
 
           <div class="admin-form-group">
             <label><span>最大并发活跃会话</span></label>
-            <input
-              v-model.number="form.maxActiveSessions"
-              type="number"
-              min="1"
-              max="1000"
-              class="admin-input"
-            />
+            <input v-model.number="form.maxActiveSessions" type="number" min="1" max="1000" class="admin-input" />
             <span class="admin-hint">超过将拒绝新访客</span>
           </div>
 
           <div class="admin-form-group">
             <label><span>单会话 AI 配额</span></label>
-            <input
-              v-model.number="form.sessionAiQuota"
-              type="number"
-              min="0"
-              class="admin-input"
-            />
+            <input v-model.number="form.sessionAiQuota" type="number" min="0" class="admin-input" />
             <span class="admin-hint">单访客最多提问次数</span>
           </div>
 
           <div class="admin-form-group">
             <label><span>全站演示 AI 每日上限</span></label>
-            <input
-              v-model.number="form.dailyAiQuota"
-              type="number"
-              min="0"
-              class="admin-input"
-            />
+            <input v-model.number="form.dailyAiQuota" type="number" min="0" class="admin-input" />
             <span class="admin-hint">全站所有访客每日共用</span>
           </div>
         </div>
@@ -338,12 +296,7 @@ async function toggleRegistration() {
         <div class="admin-divider" />
 
         <div class="submit-footer">
-          <button
-            type="button"
-            class="admin-btn admin-btn--primary"
-            :disabled="saving"
-            @click="save"
-          >
+          <button type="button" class="admin-btn admin-btn--primary" :disabled="saving" @click="save">
             <el-icon><Check /></el-icon>
             <span>{{ saving ? '正在保存…' : '保存沙箱设置' }}</span>
           </button>

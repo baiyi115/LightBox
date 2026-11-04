@@ -6,20 +6,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
+import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
-import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,23 +40,31 @@ class NoteRevisionServiceTest {
 
     @BeforeAll
     static void initTableInfo() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteRevisionEntity.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteRevisionEntity.class);
     }
 
     @Mock
     private NoteRevisionMapper noteRevisionMapper;
+
     @Mock
     private NoteMapper noteMapper;
+
     @Mock
     private AsyncTaskEnqueuer asyncTaskEnqueuer;
+
     @Mock
     private NoteCacheService cacheService;
+
     @Mock
     private DemoAccessPolicy demoAccessPolicy;
+
     @Mock
     private ResourceManifestStore resourceManifests;
+
     @Mock
     private VectorSearchService vectorSearchService;
+
     @Mock
     private NoteLinkService noteLinkService;
 
@@ -65,18 +73,23 @@ class NoteRevisionServiceTest {
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy,
-            resourceManifests, vectorSearchService);
-        noteRevisionService = new NoteRevisionService(
-            noteRevisionMapper, noteMapper, mutationSideEffects, noteLinkService);
+                asyncTaskEnqueuer,
+                new AfterCommitExecutor(),
+                cacheService,
+                demoAccessPolicy,
+                resourceManifests,
+                vectorSearchService);
+        noteRevisionService =
+                new NoteRevisionService(noteRevisionMapper, noteMapper, mutationSideEffects, noteLinkService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -106,9 +119,12 @@ class NoteRevisionServiceTest {
         var response = noteRevisionService.listRevisions(100L, 1, 10);
 
         assertThat(response.getTotal()).isEqualTo(1);
-        assertThat(response.getRecords()).extracting(NoteRevisionResponse::getVersionNo).containsExactly(2);
-        assertThat(response.getRecords()).extracting(NoteRevisionResponse::getExcerpt)
-            .containsExactly("Older plain text content");
+        assertThat(response.getRecords())
+                .extracting(NoteRevisionResponse::getVersionNo)
+                .containsExactly(2);
+        assertThat(response.getRecords())
+                .extracting(NoteRevisionResponse::getExcerpt)
+                .containsExactly("Older plain text content");
     }
 
     @Test
@@ -152,12 +168,12 @@ class NoteRevisionServiceTest {
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
         when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
         when(noteRevisionMapper.selectList(any()))
-            .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
-            .thenReturn(List.of(
-                buildRevision(4L, 4, LocalDateTime.now().minusSeconds(1)),
-                buildRevision(3L, 3, LocalDateTime.now().minusMinutes(3)),
-                buildRevision(2L, 2, LocalDateTime.now().minusMinutes(4)),
-                buildRevision(1L, 1, LocalDateTime.now().minusMinutes(5))));
+                .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
+                .thenReturn(List.of(
+                        buildRevision(4L, 4, LocalDateTime.now().minusSeconds(1)),
+                        buildRevision(3L, 3, LocalDateTime.now().minusMinutes(3)),
+                        buildRevision(2L, 2, LocalDateTime.now().minusMinutes(4)),
+                        buildRevision(1L, 1, LocalDateTime.now().minusMinutes(5))));
 
         noteRevisionService.restoreRevision(100L, 21L);
 
@@ -178,9 +194,7 @@ class NoteRevisionServiceTest {
     @Test
     void restoreRevisionShouldDropMissingParent() {
         NoteEntity currentNote = buildCurrentNote();
-        when(noteMapper.selectOne(any()))
-            .thenReturn(currentNote)
-            .thenReturn(null);
+        when(noteMapper.selectOne(any())).thenReturn(currentNote).thenReturn(null);
 
         NoteRevisionEntity revisionEntity = new NoteRevisionEntity();
         revisionEntity.setId(21L);
@@ -197,8 +211,8 @@ class NoteRevisionServiceTest {
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
         when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
         when(noteRevisionMapper.selectList(any()))
-            .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
-            .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))));
+                .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))))
+                .thenReturn(List.of(buildRevision(3L, 3, LocalDateTime.now().minusMinutes(1))));
 
         noteRevisionService.restoreRevision(100L, 21L);
 
@@ -227,9 +241,8 @@ class NoteRevisionServiceTest {
         when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
 
         org.junit.jupiter.api.Assertions.assertThrows(
-            com.natsu.lightbox.common.exception.BusinessException.class,
-            () -> noteRevisionService.restoreRevision(100L, 21L)
-        );
+                com.natsu.lightbox.common.exception.BusinessException.class,
+                () -> noteRevisionService.restoreRevision(100L, 21L));
         // The pre-restore snapshot must not be written when the restore loses the race.
         verify(noteRevisionMapper, never()).insert(any(NoteRevisionEntity.class));
     }
@@ -239,13 +252,7 @@ class NoteRevisionServiceTest {
         NoteEntity currentNote = buildCurrentNote();
 
         noteRevisionService.saveSnapshotIfChanged(
-            currentNote,
-            "Current title",
-            "# Current",
-            "Current plain text",
-            null,
-            0,
-            true);
+                currentNote, "Current title", "# Current", "Current plain text", null, 0, true);
 
         verify(noteRevisionMapper, never()).insert(any(NoteRevisionEntity.class));
     }
@@ -255,17 +262,17 @@ class NoteRevisionServiceTest {
         NoteEntity currentNote = buildCurrentNote();
 
         List<NoteRevisionEntity> revisions = java.util.stream.LongStream.rangeClosed(1, 21)
-            .mapToObj(id -> {
-                NoteRevisionEntity entity = new NoteRevisionEntity();
-                entity.setId(id);
-                entity.setVersionNo((int) (22 - id));
-                entity.setCreatedAt(LocalDateTime.now().minusMinutes(10 + id));
-                return entity;
-            })
-            .toList();
+                .mapToObj(id -> {
+                    NoteRevisionEntity entity = new NoteRevisionEntity();
+                    entity.setId(id);
+                    entity.setVersionNo((int) (22 - id));
+                    entity.setCreatedAt(LocalDateTime.now().minusMinutes(10 + id));
+                    return entity;
+                })
+                .toList();
         when(noteRevisionMapper.selectList(any()))
-            .thenReturn(List.of(buildRevision(100L, 20, LocalDateTime.now().minusMinutes(5))))
-            .thenReturn(revisions);
+                .thenReturn(List.of(buildRevision(100L, 20, LocalDateTime.now().minusMinutes(5))))
+                .thenReturn(revisions);
 
         noteRevisionService.saveSnapshot(currentNote);
 
@@ -276,16 +283,10 @@ class NoteRevisionServiceTest {
     void saveSnapshotIfChangedShouldMergeRecentChanges() {
         NoteEntity currentNote = buildCurrentNote();
         when(noteRevisionMapper.selectList(any()))
-            .thenReturn(List.of(buildRevision(9L, 3, LocalDateTime.now().minusSeconds(10))));
+                .thenReturn(List.of(buildRevision(9L, 3, LocalDateTime.now().minusSeconds(10))));
 
         noteRevisionService.saveSnapshotIfChanged(
-            currentNote,
-            "Changed title",
-            "# Current",
-            "Current plain text",
-            null,
-            0,
-            true);
+                currentNote, "Changed title", "# Current", "Current plain text", null, 0, true);
 
         verify(noteRevisionMapper, never()).insert(any(NoteRevisionEntity.class));
     }
@@ -296,13 +297,7 @@ class NoteRevisionServiceTest {
         currentNote.setUpdatedAt(LocalDateTime.now().minusMinutes(1));
 
         noteRevisionService.saveSnapshotIfChanged(
-            currentNote,
-            "Changed title",
-            "# Current",
-            "Current plain text",
-            null,
-            0,
-            true);
+                currentNote, "Changed title", "# Current", "Current plain text", null, 0, true);
 
         verify(noteRevisionMapper, never()).insert(any(NoteRevisionEntity.class));
     }

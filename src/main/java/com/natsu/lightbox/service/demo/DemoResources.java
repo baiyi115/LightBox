@@ -4,12 +4,9 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.natsu.lightbox.service.ImageService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
-
-import lombok.RequiredArgsConstructor;
-
-import org.springframework.stereotype.Service;
-
 import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
@@ -19,32 +16,27 @@ public class DemoResources {
     private final ObjectMapper json;
 
     public void queueCurrentImages(Long userId) {
-        manifests.queue(
-                userId, images.listByPrefixStrict(images.imagePrefix() + "/" + userId + "/"));
+        manifests.queue(userId, images.listByPrefixStrict(images.imagePrefix() + "/" + userId + "/"));
     }
 
-    public DemoWorkspaceSnapshot prepare(
-            DemoWorkspaceSnapshot snapshot, Long userId, boolean release) {
+    public DemoWorkspaceSnapshot prepare(DemoWorkspaceSnapshot snapshot, Long userId, boolean release) {
         JsonNode tree = json.valueToTree(snapshot);
         Set<String> sourceKeys = new LinkedHashSet<>();
         collect(tree, sourceKeys);
         if (sourceKeys.isEmpty()) return snapshot;
-        String prefix =
-                images.imagePrefix()
-                        + "/"
-                        + userId
-                        + "/"
-                        + (release ? "releases/" : "workspaces/")
-                        + UUID.randomUUID()
-                        + "/";
+        String prefix = images.imagePrefix()
+                + "/"
+                + userId
+                + "/"
+                + (release ? "releases/" : "workspaces/")
+                + UUID.randomUUID()
+                + "/";
         Map<String, String> replacements = new LinkedHashMap<>();
         int index = 0;
         for (String source : sourceKeys)
-            replacements.put(
-                    source, prefix + index++ + "-" + source.substring(source.lastIndexOf('/') + 1));
+            replacements.put(source, prefix + index++ + "-" + source.substring(source.lastIndexOf('/') + 1));
         var manifest = manifests.stage(userId, replacements.values());
-        for (var entry : replacements.entrySet())
-            images.copyObjectStrict(entry.getKey(), entry.getValue());
+        for (var entry : replacements.entrySet()) images.copyObjectStrict(entry.getKey(), entry.getValue());
         rewrite(tree, replacements);
         try {
             DemoWorkspaceSnapshot result = json.treeToValue(tree, DemoWorkspaceSnapshot.class);
@@ -79,8 +71,7 @@ public class DemoResources {
     }
 
     private String replace(String text, Map<String, String> replacements) {
-        for (var entry : replacements.entrySet())
-            text = text.replace(entry.getKey(), entry.getValue());
+        for (var entry : replacements.entrySet()) text = text.replace(entry.getKey(), entry.getValue());
         return text;
     }
 }

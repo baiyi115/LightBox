@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.entity.DemoConfigEntity;
-import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.DemoConfigMapper;
 import com.natsu.lightbox.mapper.UserMapper;
@@ -15,6 +14,7 @@ import com.natsu.lightbox.security.AuthTokenType;
 import com.natsu.lightbox.security.JwtProperties;
 import com.natsu.lightbox.security.JwtTokenProvider;
 import com.natsu.lightbox.security.UserAccountType;
+import com.natsu.lightbox.service.demo.DemoTemplateService;
 import com.natsu.lightbox.vo.DemoWorkspaceTokenResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +29,7 @@ class DemoTemplateServiceTest {
 
     @Mock
     private DemoConfigMapper demoConfigMapper;
+
     @Mock
     private UserMapper userMapper;
 
@@ -40,8 +41,8 @@ class DemoTemplateServiceTest {
         JwtProperties properties = new JwtProperties();
         properties.setSecret("lightboxtestsecretkeylightboxtestsecretkey123456");
         jwtTokenProvider = new JwtTokenProvider(properties);
-        demoTemplateService = new DemoTemplateService(
-            demoConfigMapper, userMapper, new BCryptPasswordEncoder(), jwtTokenProvider);
+        demoTemplateService =
+                new DemoTemplateService(demoConfigMapper, userMapper, new BCryptPasswordEncoder(), jwtTokenProvider);
     }
 
     @Test

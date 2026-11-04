@@ -15,4 +15,3 @@ public class TagResponse {
     private String name;
     private String color;
 }
-

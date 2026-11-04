@@ -37,9 +37,9 @@ class SystemControllerTest {
     @Test
     void healthShouldReturnSystemHealth() {
         SystemHealthResponse health = SystemHealthResponse.builder()
-            .status("UP")
-            .dependencies(List.of())
-            .build();
+                .status("UP")
+                .dependencies(List.of())
+                .build();
         when(systemHealthService.check()).thenReturn(health);
 
         ApiResponse<SystemHealthResponse> response = systemController.health();

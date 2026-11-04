@@ -9,9 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.AgentRunEntity;
@@ -19,8 +18,6 @@ import com.natsu.lightbox.entity.AgentRunEventEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentRunEventMapper;
 import com.natsu.lightbox.mapper.AgentRunMapper;
-import com.natsu.lightbox.vo.AgentRunEventResponse;
-import com.natsu.lightbox.vo.AgentRunResponse;
 import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,9 +40,18 @@ class AgentRunServiceTest {
         runEventMapper = mock(AgentRunEventMapper.class);
         conversationMapper = mock(AgentConversationMapper.class);
         objectMapper = new ObjectMapper();
-        org.mockito.Mockito.doAnswer(call -> { ((AgentRunEntity) call.getArgument(0)).setId(50L); return 1; }).when(runMapper).insert(any(AgentRunEntity.class));
-        runService = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper,
-            new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
+        org.mockito.Mockito.doAnswer(call -> {
+                    ((AgentRunEntity) call.getArgument(0)).setId(50L);
+                    return 1;
+                })
+                .when(runMapper)
+                .insert(any(AgentRunEntity.class));
+        runService = new AgentRunService(
+                runMapper,
+                runEventMapper,
+                conversationMapper,
+                objectMapper,
+                new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
     private void initTableInfo(Class<?> entityType) {
@@ -56,12 +62,15 @@ class AgentRunServiceTest {
 
     @Test
     void losingTerminalTransitionMustNotReleaseLockOrRecordCompletion() {
-        var metrics=mock(com.natsu.lightbox.common.metrics.LightboxMetrics.class);
-        var service=new AgentRunService(runMapper,runEventMapper,conversationMapper,objectMapper,metrics);
-        var run=new AgentRunEntity();run.setId(50L);run.setConversationId(10L);run.setStatus("SUCCEEDED");
+        var metrics = mock(com.natsu.lightbox.common.metrics.LightboxMetrics.class);
+        var service = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper, metrics);
+        var run = new AgentRunEntity();
+        run.setId(50L);
+        run.setConversationId(10L);
+        run.setStatus("SUCCEEDED");
         when(runMapper.selectById(50L)).thenReturn(run);
-        service.transitionStatus(50L,"SUCCEEDED",null);
-        org.mockito.Mockito.verifyNoInteractions(metrics,conversationMapper);
+        service.transitionStatus(50L, "SUCCEEDED", null);
+        org.mockito.Mockito.verifyNoInteractions(metrics, conversationMapper);
     }
 
     @Test
@@ -80,8 +89,8 @@ class AgentRunServiceTest {
         when(conversationMapper.acquireActiveRun(eq(10L), eq(1L), any())).thenReturn(0);
 
         assertThatThrownBy(() -> runService.createAndAcquireRun(1L, 10L, "CHAT", "hello", 100L))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("already generating");
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("already generating");
 
         ArgumentCaptor<AgentRunEntity> captor = ArgumentCaptor.forClass(AgentRunEntity.class);
         verify(runMapper).updateById(captor.capture());
@@ -130,8 +139,8 @@ class AgentRunServiceTest {
         when(runMapper.selectById(50L)).thenReturn(run);
 
         assertThatThrownBy(() -> runService.getRun(1L, 50L))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("not found");
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("not found");
     }
 
     @Test

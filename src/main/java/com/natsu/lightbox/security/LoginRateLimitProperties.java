@@ -18,6 +18,7 @@ public class LoginRateLimitProperties {
 
     @Min(value = 1, message = "Login rate limit max failures must be at least 1")
     private int maxFailures = 5;
+
     private Duration lockTtl = Duration.ofMinutes(10);
 
     @AssertTrue(message = "Login rate limit lock TTL must be positive")

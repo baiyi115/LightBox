@@ -20,7 +20,7 @@ class TreeBuilderTest {
     private static final Function<Node, Long> PARENT = Node::parentId;
     private static final Function<Node, List<Node>> CHILDREN = Node::children;
     private static final Comparator<Node> ORDER =
-        Comparator.comparingInt(Node::sortOrder).thenComparingLong(Node::id);
+            Comparator.comparingInt(Node::sortOrder).thenComparingLong(Node::id);
 
     @Test
     void emptyInputReturnsEmptyRoots() {

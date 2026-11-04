@@ -44,4 +44,3 @@ public class OperationLogEntity {
     @TableField("created_at")
     private LocalDateTime createdAt;
 }
-

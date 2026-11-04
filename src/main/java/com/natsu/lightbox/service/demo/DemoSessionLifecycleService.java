@@ -23,11 +23,12 @@ public class DemoSessionLifecycleService {
     private final DemoWorkspaceResourceCleaner resourceCleaner;
     private final LightboxMetrics metrics;
 
-    public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
-                                       DemoSessionMapper demoSessionMapper,
-                                       DemoWorkspaceDataCleaner dataCleaner,
-                                       DemoWorkspaceResourceCleaner resourceCleaner,
-                                       LightboxMetrics metrics) {
+    public DemoSessionLifecycleService(
+            DemoAccessPolicy accessPolicy,
+            DemoSessionMapper demoSessionMapper,
+            DemoWorkspaceDataCleaner dataCleaner,
+            DemoWorkspaceResourceCleaner resourceCleaner,
+            LightboxMetrics metrics) {
         this.accessPolicy = accessPolicy;
         this.demoSessionMapper = demoSessionMapper;
         this.dataCleaner = dataCleaner;
@@ -43,7 +44,8 @@ public class DemoSessionLifecycleService {
         DemoSessionEntity session = accessPolicy.requireActiveSession();
         session.setLastSeenAt(LocalDateTime.now());
         if (demoSessionMapper.touchActive(session.getId(), session.getLastSeenAt()) != 1)
-            throw new com.natsu.lightbox.common.exception.BusinessException(com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
+            throw new com.natsu.lightbox.common.exception.BusinessException(
+                    com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
         return toResponse(session);
     }
 
@@ -56,8 +58,7 @@ public class DemoSessionLifecycleService {
     }
 
     public int revokeAllActive() {
-        List<DemoSessionEntity> active = demoSessionMapper.selectList(
-            new LambdaQueryWrapper<DemoSessionEntity>()
+        List<DemoSessionEntity> active = demoSessionMapper.selectList(new LambdaQueryWrapper<DemoSessionEntity>()
                 .eq(DemoSessionEntity::getStatus, "ACTIVE")
                 .orderByAsc(DemoSessionEntity::getCreatedAt)
                 .last("LIMIT " + CLEANUP_BATCH_SIZE));
@@ -74,23 +75,24 @@ public class DemoSessionLifecycleService {
 
     public long countActiveSessions() {
         return demoSessionMapper.selectCount(new LambdaQueryWrapper<DemoSessionEntity>()
-            .eq(DemoSessionEntity::getStatus, "ACTIVE")
-            .gt(DemoSessionEntity::getExpiresAt, LocalDateTime.now()));
+                .eq(DemoSessionEntity::getStatus, "ACTIVE")
+                .gt(DemoSessionEntity::getExpiresAt, LocalDateTime.now()));
     }
 
     public long countActiveSessions(String type) {
         return demoSessionMapper.selectCount(new LambdaQueryWrapper<DemoSessionEntity>()
-            .eq(DemoSessionEntity::getStatus, "ACTIVE")
-            .eq(DemoSessionEntity::getType, type)
-            .gt(DemoSessionEntity::getExpiresAt, LocalDateTime.now()));
+                .eq(DemoSessionEntity::getStatus, "ACTIVE")
+                .eq(DemoSessionEntity::getType, type)
+                .gt(DemoSessionEntity::getExpiresAt, LocalDateTime.now()));
     }
 
     public void cleanupExpired() {
         long startNanos = System.nanoTime();
-        List<DemoSessionEntity> expired = demoSessionMapper.selectList(
-            new LambdaQueryWrapper<DemoSessionEntity>()
-                .and(w -> w.eq(DemoSessionEntity::getStatus, "ACTIVE").le(DemoSessionEntity::getExpiresAt, LocalDateTime.now())
-                    .or(x -> x.eq(DemoSessionEntity::getStatus, "CLEANING").le(DemoSessionEntity::getCleaningUntil, LocalDateTime.now())))
+        List<DemoSessionEntity> expired = demoSessionMapper.selectList(new LambdaQueryWrapper<DemoSessionEntity>()
+                .and(w -> w.eq(DemoSessionEntity::getStatus, "ACTIVE")
+                        .le(DemoSessionEntity::getExpiresAt, LocalDateTime.now())
+                        .or(x -> x.eq(DemoSessionEntity::getStatus, "CLEANING")
+                                .le(DemoSessionEntity::getCleaningUntil, LocalDateTime.now())))
                 .orderByAsc(DemoSessionEntity::getExpiresAt)
                 .last("LIMIT " + CLEANUP_BATCH_SIZE));
         try {
@@ -121,6 +123,6 @@ public class DemoSessionLifecycleService {
 
     private DemoSessionStatusResponse toResponse(DemoSessionEntity session) {
         return new DemoSessionStatusResponse(
-            session.getId(), session.getStatus(), session.getLastSeenAt(), session.getExpiresAt());
+                session.getId(), session.getStatus(), session.getLastSeenAt(), session.getExpiresAt());
     }
 }

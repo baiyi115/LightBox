@@ -38,12 +38,21 @@ public class OperationLogAspect {
             HttpServletRequest request = getCurrentRequest();
             saveLog(operationLog, request);
             if (request != null) {
-                log.info("operationLog module={}, operationType={}, uri={}, method={}, cost={}ms, description={}",
-                    operationLog.module(), operationLog.operationType(), request.getRequestURI(),
-                    request.getMethod(), cost, operationLog.description());
+                log.info(
+                        "operationLog module={}, operationType={}, uri={}, method={}, cost={}ms, description={}",
+                        operationLog.module(),
+                        operationLog.operationType(),
+                        request.getRequestURI(),
+                        request.getMethod(),
+                        cost,
+                        operationLog.description());
             } else {
-                log.info("operationLog module={}, operationType={}, cost={}ms, description={}",
-                    operationLog.module(), operationLog.operationType(), cost, operationLog.description());
+                log.info(
+                        "operationLog module={}, operationType={}, cost={}ms, description={}",
+                        operationLog.module(),
+                        operationLog.operationType(),
+                        cost,
+                        operationLog.description());
             }
         }
     }
@@ -102,6 +111,4 @@ public class OperationLogAspect {
             return null;
         }
     }
-
 }
-

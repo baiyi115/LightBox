@@ -13,7 +13,17 @@ function normalizeBaseUrl(raw: string | undefined): string {
 
 const AGENT_BASE = normalizeBaseUrl(API_BASE)
 
-export type AgentEventType = 'thinking' | 'tool_call' | 'tool_result' | 'references' | 'action_request' | 'answer_delta' | 'answer' | 'conversation_id' | 'session_id' | 'error'
+export type AgentEventType =
+  | 'thinking'
+  | 'tool_call'
+  | 'tool_result'
+  | 'references'
+  | 'action_request'
+  | 'answer_delta'
+  | 'answer'
+  | 'conversation_id'
+  | 'session_id'
+  | 'error'
 
 export interface AgentEvent {
   type: AgentEventType
@@ -90,10 +100,7 @@ export function listAgentMessages(conversationId: number, pageNum = 1, pageSize 
   })
 }
 
-export function updateAgentConversation(
-  conversationId: number,
-  data: { title?: string; archived?: boolean },
-) {
+export function updateAgentConversation(conversationId: number, data: { title?: string; archived?: boolean }) {
   return request<AgentConversation>({
     url: `/agent/conversations/${conversationId}`,
     method: 'patch',
@@ -198,13 +205,18 @@ export async function streamAgentChat(
   signal?: AbortSignal,
   options: AgentChatOptions = {},
 ): Promise<number | null> {
-  const response = await postSse('/agent/chat', {
-    query,
-    conversationId,
-    currentNoteId,
-    retry: Boolean(options.retry),
-    retryMessageId: options.retryMessageId ?? null,
-  }, 'Agent chat', signal)
+  const response = await postSse(
+    '/agent/chat',
+    {
+      query,
+      conversationId,
+      currentNoteId,
+      retry: Boolean(options.retry),
+      retryMessageId: options.retryMessageId ?? null,
+    },
+    'Agent chat',
+    signal,
+  )
   let finalConversationId = conversationId
 
   await readSse<AgentEvent>(response, (event) => {
@@ -222,11 +234,7 @@ export interface AiOperateResponse {
   text: string
 }
 
-export async function operateAiText(
-  operation: string,
-  text: string,
-  targetLang?: string,
-): Promise<AiOperateResponse> {
+export async function operateAiText(operation: string, text: string, targetLang?: string): Promise<AiOperateResponse> {
   const response = await postSse('/agent/operate', { operation, text, targetLang }, 'AI operation')
   let result: AiOperateResponse | null = null
   let error = ''

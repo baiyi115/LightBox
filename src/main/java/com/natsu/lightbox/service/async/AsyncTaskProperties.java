@@ -14,6 +14,7 @@ public class AsyncTaskProperties {
     private int pollBatchSize = 10;
     /** Must outlast the slowest handler (rate-limit wait + model read timeout), or a second worker re-runs it. */
     private Duration leaseDuration = Duration.ofMinutes(5);
+
     private Duration retryBackoff = Duration.ofSeconds(2);
     private int maxAttempts = 5;
     /**

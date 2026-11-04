@@ -70,32 +70,31 @@ export function parseMetadata(raw?: string | null) {
       actions?: AgentActionRequest[]
     }
     const actions = Array.isArray(value.actions)
-      ? value.actions.filter((action) => action.actionId
-        && (!action.status || action.status === 'pending')
-        && !isActionExpired(action))
+      ? value.actions.filter(
+          (action) => action.actionId && (!action.status || action.status === 'pending') && !isActionExpired(action),
+        )
       : []
-    const pendingToolIds = new Set(
-      actions
-        .map((action) => action.toolCallId)
-        .filter((id): id is string => Boolean(id)),
-    )
+    const pendingToolIds = new Set(actions.map((action) => action.toolCallId).filter((id): id is string => Boolean(id)))
     return {
-      tools: Array.isArray(value.tools) ? value.tools.map((step, index) => {
-        const id = step.id || ('stored-tool-' + index)
-        const waiting = pendingToolIds.has(id)
-        return {
-          id,
-          name: step.name || 'unknown',
-          status: step.status === 'failed'
-            ? 'failed' as const
-            : waiting
-              ? 'waiting_confirmation' as const
-              : 'completed' as const,
-          summary: waiting ? '等待你确认后执行' : (step.summary || ''),
-          input: step.input || '',
-          output: step.output || '',
-        }
-      }) : [],
+      tools: Array.isArray(value.tools)
+        ? value.tools.map((step, index) => {
+            const id = step.id || 'stored-tool-' + index
+            const waiting = pendingToolIds.has(id)
+            return {
+              id,
+              name: step.name || 'unknown',
+              status:
+                step.status === 'failed'
+                  ? ('failed' as const)
+                  : waiting
+                    ? ('waiting_confirmation' as const)
+                    : ('completed' as const),
+              summary: waiting ? '等待你确认后执行' : step.summary || '',
+              input: step.input || '',
+              output: step.output || '',
+            }
+          })
+        : [],
       sources: normalizeSources(value.references),
       actions,
     }

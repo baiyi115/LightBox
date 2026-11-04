@@ -33,13 +33,15 @@ public class RedisVectorSearchService implements VectorSearchService {
     private static final String USERS = "lightbox:vec:user_notes:";
 
     /** Publish only if the stored snapshot is not newer than the one being written. */
-    private static final DefaultRedisScript<Long> PUBLISH = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<Long> PUBLISH = new DefaultRedisScript<>(
+            """
         local old = redis.call('GET', KEYS[1])
         if old and tonumber(cjson.decode(old).version) > tonumber(ARGV[2]) then return 0 end
         redis.call('SET', KEYS[1], ARGV[1])
         redis.call('SADD', KEYS[2], ARGV[3])
         return 1
-        """, Long.class);
+        """,
+            Long.class);
 
     private final StringRedisTemplate redis;
     private final EmbeddingClient embeddings;
@@ -49,14 +51,10 @@ public class RedisVectorSearchService implements VectorSearchService {
 
     public record Chunk(int index, String text, List<Float> vector) {}
 
-    public record Snapshot(
-            long version, String fingerprint, String model, String title, List<Chunk> chunks) {}
+    public record Snapshot(long version, String fingerprint, String model, String title, List<Chunk> chunks) {}
 
     public RedisVectorSearchService(
-            StringRedisTemplate redis,
-            EmbeddingClient embeddings,
-            ObjectMapper json,
-            NoteMapper notes) {
+            StringRedisTemplate redis, EmbeddingClient embeddings, ObjectMapper json, NoteMapper notes) {
         this.redis = redis;
         this.embeddings = embeddings;
         this.json = json;
@@ -92,12 +90,16 @@ public class RedisVectorSearchService implements VectorSearchService {
                 chunker.split(Objects.toString(title, "") + "\n\n" + Objects.toString(content, ""));
         List<List<Float>> vectors = parts.isEmpty()
                 ? List.of()
-                : embeddings.embedBatch(parts.stream().map(TextChunker.Chunk::text).toList());
+                : embeddings.embedBatch(
+                        parts.stream().map(TextChunker.Chunk::text).toList());
         if (vectors.size() != parts.size()
-                || vectors.stream().anyMatch(v -> v == null || v.isEmpty()
-                        || v.stream().anyMatch(value -> value == null || !Float.isFinite(value)))
+                || vectors.stream()
+                        .anyMatch(v -> v == null
+                                || v.isEmpty()
+                                || v.stream().anyMatch(value -> value == null || !Float.isFinite(value)))
                 || (!vectors.isEmpty()
-                        && vectors.stream().anyMatch(v -> v.size() != vectors.get(0).size()))) {
+                        && vectors.stream()
+                                .anyMatch(v -> v.size() != vectors.get(0).size()))) {
             throw new IllegalStateException("Embedding returned missing vectors");
         }
         if (!Objects.equals(model, embeddings.indexSignature())) {
@@ -137,8 +139,7 @@ public class RedisVectorSearchService implements VectorSearchService {
             String raw = redis.opsForValue().get(key(note.getUserId(), note.getId(), model));
             if (raw == null) return false;
             Snapshot index = json.readValue(raw, Snapshot.class);
-            return model.equals(index.model())
-                    && matches(note, note.getUserId(), index.fingerprint());
+            return model.equals(index.model()) && matches(note, note.getUserId(), index.fingerprint());
         } catch (Exception ex) {
             return false;
         }
@@ -167,7 +168,8 @@ public class RedisVectorSearchService implements VectorSearchService {
                 Map<Long, Snapshot> snapshots = loadSnapshots(user, model, noteIds, stale);
                 prune(user, stale);
                 List<VectorSearchResult> results = score(snapshots, user, vector, minScore);
-                results.sort(Comparator.comparingDouble(VectorSearchResult::getScore).reversed());
+                results.sort(
+                        Comparator.comparingDouble(VectorSearchResult::getScore).reversed());
                 return results.stream().limit(limit).toList();
             }
             prune(user, stale);
@@ -180,8 +182,8 @@ public class RedisVectorSearchService implements VectorSearchService {
 
     /** One MGET for the snapshots, then one batched SELECT to re-check them against the rows. */
     private Map<Long, Snapshot> loadSnapshots(Long user, String model, List<Long> noteIds, List<String> stale) {
-        List<String> payloads = redis.opsForValue().multiGet(
-                noteIds.stream().map(id -> key(user, id, model)).toList());
+        List<String> payloads = redis.opsForValue()
+                .multiGet(noteIds.stream().map(id -> key(user, id, model)).toList());
         if (payloads == null) return Map.of();
         Map<Long, Snapshot> snapshots = new LinkedHashMap<>();
         for (int i = 0; i < payloads.size(); i++) {

@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.natsu.lightbox.controller.UserController;
-import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
 import com.natsu.lightbox.security.JwtProperties;
@@ -19,6 +18,7 @@ import com.natsu.lightbox.security.SecurityConfig;
 import com.natsu.lightbox.security.TokenBlacklist;
 import com.natsu.lightbox.security.UserTokenRevocationRegistry;
 import com.natsu.lightbox.service.UserService;
+import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,25 +45,31 @@ class JwtAuthenticationFilterTest {
 
     @Autowired
     private MockMvc mockMvc;
+
     @Autowired
     private JwtTokenProvider tokenProvider;
 
     @MockitoBean
     private UserService userService;
+
     @MockitoBean
     private UserAiQuotaService userAiQuotaService;
+
     @MockitoBean
     private LightBoxUserDetailsService userDetailsService;
+
     @MockitoBean
     private TokenBlacklist tokenBlacklist;
+
     @MockitoBean
     private UserTokenRevocationRegistry tokenRevocationRegistry;
+
     @MockitoBean
     private DemoSessionMapper demoSessionMapper;
 
     private void primeHappyPathCollaborators() {
         when(userDetailsService.loadUserByUsername("natsu"))
-            .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
+                .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
         when(tokenBlacklist.isRevoked(any())).thenReturn(false);
         when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(false);
         when(userService.getCurrentUser()).thenReturn(null);
@@ -75,25 +80,25 @@ class JwtAuthenticationFilterTest {
         primeHappyPathCollaborators();
 
         mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + AuthTestFixtures.bearerToken(
-                    tokenProvider, 1L, "natsu", "USER")))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.code").value(0));
+                        .header(
+                                "Authorization",
+                                "Bearer " + AuthTestFixtures.bearerToken(tokenProvider, 1L, "natsu", "USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
     }
 
     @Test
     void missingTokenShouldBeRejected() throws Exception {
         mockMvc.perform(get("/api/users/me"))
-            .andExpect(status().isUnauthorized())
-            .andExpect(jsonPath("$.code").value(401));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
     }
 
     @Test
     void malformedTokenShouldBeRejected() throws Exception {
-        mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer not-a-jwt"))
-            .andExpect(status().isUnauthorized())
-            .andExpect(jsonPath("$.code").value(401));
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
     }
 
     @Test
@@ -101,9 +106,8 @@ class JwtAuthenticationFilterTest {
         String token = AuthTestFixtures.bearerToken(tokenProvider, 1L, "natsu", "USER");
         String tampered = token.substring(0, token.length() - 3) + "abc";
 
-        mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + tampered))
-            .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + tampered))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -114,9 +118,10 @@ class JwtAuthenticationFilterTest {
         JwtTokenProvider otherProvider = new JwtTokenProvider(otherProperties);
 
         mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + AuthTestFixtures.bearerToken(
-                    otherProvider, 1L, "natsu", "USER")))
-            .andExpect(status().isUnauthorized());
+                        .header(
+                                "Authorization",
+                                "Bearer " + AuthTestFixtures.bearerToken(otherProvider, 1L, "natsu", "USER")))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -124,9 +129,10 @@ class JwtAuthenticationFilterTest {
         when(tokenBlacklist.isRevoked(any())).thenReturn(true);
 
         mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + AuthTestFixtures.bearerToken(
-                    tokenProvider, 1L, "natsu", "USER")))
-            .andExpect(status().isUnauthorized());
+                        .header(
+                                "Authorization",
+                                "Bearer " + AuthTestFixtures.bearerToken(tokenProvider, 1L, "natsu", "USER")))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -137,22 +143,23 @@ class JwtAuthenticationFilterTest {
         when(userDetailsService.loadUserByUsername("expired")).thenReturn(new LoginUser(expired));
 
         mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + AuthTestFixtures.bearerToken(
-                    tokenProvider, 2L, "expired", "USER")))
-            .andExpect(status().isUnauthorized());
+                        .header(
+                                "Authorization",
+                                "Bearer " + AuthTestFixtures.bearerToken(tokenProvider, 2L, "expired", "USER")))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void revokedByPasswordChangeShouldBeRejected() throws Exception {
         when(userDetailsService.loadUserByUsername("natsu"))
-            .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
+                .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
         when(tokenBlacklist.isRevoked(any())).thenReturn(false);
         when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(true);
 
         mockMvc.perform(get("/api/users/me")
-                .header("Authorization", "Bearer " + AuthTestFixtures.bearerToken(
-                    tokenProvider, 1L, "natsu", "USER")))
-            .andExpect(status().isUnauthorized());
+                        .header(
+                                "Authorization",
+                                "Bearer " + AuthTestFixtures.bearerToken(tokenProvider, 1L, "natsu", "USER")))
+                .andExpect(status().isUnauthorized());
     }
-
 }

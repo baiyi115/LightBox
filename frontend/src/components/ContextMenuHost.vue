@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
 }
 
 .context-menu::after {
-  content: "";
+  content: '';
   position: sticky;
   left: 0;
   right: 0;

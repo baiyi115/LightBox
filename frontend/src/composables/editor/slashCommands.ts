@@ -129,7 +129,8 @@ export function buildSlashCommands(hooks: SlashCommandHooks): SlashCommand[] {
       hint: '插入可编辑 Markdown 表格',
       group: '媒体与数据',
       icon: Grid,
-      markdown: '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
+      markdown:
+        '| 列 A | 列 B | 列 C | 列 D |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n|  |  |  |  |\n',
     },
     {
       key: 'image',

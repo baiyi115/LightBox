@@ -14,4 +14,3 @@ public class NoteTagEntity {
     @TableField("tag_id")
     private Long tagId;
 }
-

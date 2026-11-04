@@ -11,12 +11,52 @@ const emit = defineEmits<{
 }>()
 
 const EMOJIS = [
-  '📄', '📝', '📚', '📖', '🗂️', '📁', '🗒️', '📌',
-  '📍', '🎯', '💡', '🧠', '🔍', '🛠️', '⚙️', '🧪',
-  '🧩', '🚀', '✨', '⭐', '🌱', '🌿', '🌸', '🍀',
-  '☀️', '🌙', '⛰️', '🌊', '🔥', '❄️', '🐱', '🦊',
-  '🐳', '🦉', '🍎', '🍵', '☕', '🎵', '🎨', '🏠',
-  '💼', '📊', '📈', '✅', '❤️', '🧭',
+  '📄',
+  '📝',
+  '📚',
+  '📖',
+  '🗂️',
+  '📁',
+  '🗒️',
+  '📌',
+  '📍',
+  '🎯',
+  '💡',
+  '🧠',
+  '🔍',
+  '🛠️',
+  '⚙️',
+  '🧪',
+  '🧩',
+  '🚀',
+  '✨',
+  '⭐',
+  '🌱',
+  '🌿',
+  '🌸',
+  '🍀',
+  '☀️',
+  '🌙',
+  '⛰️',
+  '🌊',
+  '🔥',
+  '❄️',
+  '🐱',
+  '🦊',
+  '🐳',
+  '🦉',
+  '🍎',
+  '🍵',
+  '☕',
+  '🎵',
+  '🎨',
+  '🏠',
+  '💼',
+  '📊',
+  '📈',
+  '✅',
+  '❤️',
+  '🧭',
 ]
 
 const open = ref(false)
@@ -82,7 +122,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
           :class="{ 'page-icon__option--active': icon === emoji }"
           :aria-label="emoji"
           @click="choose(emoji)"
-        >{{ emoji }}</button>
+        >
+          {{ emoji }}
+        </button>
       </div>
       <div class="page-icon__custom">
         <input
@@ -119,7 +161,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: background-color var(--lb-motion-fast), color var(--lb-motion-fast);
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
 }
 
 .page-icon__trigger:hover,

@@ -34,7 +34,7 @@ public class DemoSessionService {
 
     private static final long CONFIG_ID = 1L;
     private static final String ACTIVE = "ACTIVE";
-    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() { };
+    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() {};
 
     private final DemoConfigMapper demoConfigMapper;
     private final DemoReleaseMapper demoReleaseMapper;
@@ -47,16 +47,17 @@ public class DemoSessionService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
-    public DemoSessionService(DemoConfigMapper demoConfigMapper,
-                              DemoReleaseMapper demoReleaseMapper,
-                              DemoSessionMapper demoSessionMapper,
-                              UserMapper userMapper,
-                              DemoWorkspaceCloner workspaceCloner,
-                              DemoSnapshotAssembler snapshotAssembler,
-                              DemoSnapshotCodec snapshotCodec,
-                              ObjectMapper objectMapper,
-                              PasswordEncoder passwordEncoder,
-                              JwtTokenProvider jwtTokenProvider) {
+    public DemoSessionService(
+            DemoConfigMapper demoConfigMapper,
+            DemoReleaseMapper demoReleaseMapper,
+            DemoSessionMapper demoSessionMapper,
+            UserMapper userMapper,
+            DemoWorkspaceCloner workspaceCloner,
+            DemoSnapshotAssembler snapshotAssembler,
+            DemoSnapshotCodec snapshotCodec,
+            ObjectMapper objectMapper,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider) {
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
         this.demoSessionMapper = demoSessionMapper;
@@ -74,8 +75,8 @@ public class DemoSessionService {
         DemoConfigEntity config = requireAvailableConfig();
         LocalDateTime now = LocalDateTime.now();
         long activeSessions = demoSessionMapper.selectCount(new LambdaQueryWrapper<DemoSessionEntity>()
-            .eq(DemoSessionEntity::getStatus, ACTIVE)
-            .gt(DemoSessionEntity::getExpiresAt, now));
+                .eq(DemoSessionEntity::getStatus, ACTIVE)
+                .gt(DemoSessionEntity::getExpiresAt, now));
         if (activeSessions >= config.getMaxActiveSessions()) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Demo is currently at capacity");
         }
@@ -86,8 +87,8 @@ public class DemoSessionService {
         }
         snapshotCodec.verify(release.getSnapshotJson(), release.getChecksum());
         DemoWorkspaceSnapshot snapshot = snapshotCodec.read(release.getSnapshotJson());
-        return createSession(config, release.getId(), snapshot, "PUBLIC",
-            config.getSessionTtlMinutes(), null, clientIp);
+        return createSession(
+                config, release.getId(), snapshot, "PUBLIC", config.getSessionTtlMinutes(), null, clientIp);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -101,13 +102,14 @@ public class DemoSessionService {
         return createSession(config, null, snapshot, "PREVIEW", ttlMinutes, actorUserId, clientIp);
     }
 
-    private DemoSessionResponse createSession(DemoConfigEntity config,
-                                              Long releaseId,
-                                              DemoWorkspaceSnapshot snapshot,
-                                              String type,
-                                              int ttlMinutes,
-                                              Long actorUserId,
-                                              String clientIp) {
+    private DemoSessionResponse createSession(
+            DemoConfigEntity config,
+            Long releaseId,
+            DemoWorkspaceSnapshot snapshot,
+            String type,
+            int ttlMinutes,
+            Long actorUserId,
+            String clientIp) {
         LocalDateTime now = LocalDateTime.now();
         String sessionId = UUID.randomUUID().toString();
         LocalDateTime expiresAt = now.plusMinutes(ttlMinutes);
@@ -130,17 +132,19 @@ public class DemoSessionService {
 
         Duration ttl = Duration.ofMinutes(ttlMinutes);
         String token = jwtTokenProvider.generateToken(
-            new LoginUser(user), AuthTokenType.DEMO, ttl,
-            actorUserId == null ? user.getId() : actorUserId, sessionId);
+                new LoginUser(user),
+                AuthTokenType.DEMO,
+                ttl,
+                actorUserId == null ? user.getId() : actorUserId,
+                sessionId);
         return new DemoSessionResponse(
-            sessionId,
-            token,
-            "Bearer",
-            expiresAt,
-            resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()),
-            config.getSessionAiQuota(),
-            readCapabilities(config.getCapabilitiesJson())
-        );
+                sessionId,
+                token,
+                "Bearer",
+                expiresAt,
+                resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()),
+                config.getSessionAiQuota(),
+                readCapabilities(config.getCapabilitiesJson()));
     }
 
     private DemoConfigEntity requireAvailableConfig() {
@@ -165,7 +169,6 @@ public class DemoSessionService {
         userMapper.insert(user);
         return user;
     }
-
 
     private Long resolveDefaultNoteId(String defaultNoteKey, Map<String, Long> noteIds) {
         if (defaultNoteKey == null || defaultNoteKey.isBlank() || noteIds == null || noteIds.isEmpty()) {

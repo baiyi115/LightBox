@@ -11,7 +11,14 @@ useFocusTrap(panelRef, () => confirmState.open)
 <template>
   <Teleport to="body">
     <div v-if="confirmState.open" class="confirm-mask" @click.self="closeConfirm(false)">
-      <section ref="panelRef" class="confirm-panel" role="dialog" aria-modal="true" :aria-label="confirmState.title" tabindex="-1">
+      <section
+        ref="panelRef"
+        class="confirm-panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="confirmState.title"
+        tabindex="-1"
+      >
         <header class="confirm-head">
           <h3>{{ confirmState.title }}</h3>
           <button type="button" aria-label="关闭" @click="closeConfirm(false)">

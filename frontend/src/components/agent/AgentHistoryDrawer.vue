@@ -38,7 +38,9 @@ const emit = defineEmits<{
         <div v-if="error" class="panel-load-error lb-error-state lb-error-state--compact" role="status">
           <strong>加载失败</strong>
           <p>{{ error }}</p>
-          <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="emit('retry')">重试</button>
+          <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="emit('retry')">
+            重试
+          </button>
         </div>
         <div
           v-for="conversation in conversations"
@@ -61,13 +63,7 @@ const emit = defineEmits<{
             <el-icon><Delete /></el-icon>
           </button>
         </div>
-        <button
-          v-if="hasMore"
-          type="button"
-          class="history-more"
-          :disabled="loading"
-          @click="emit('load-more')"
-        >
+        <button v-if="hasMore" type="button" class="history-more" :disabled="loading" @click="emit('load-more')">
           {{ loading ? '加载中…' : '加载更多' }}
         </button>
         <div v-if="!conversations.length && !loading" class="history-empty lb-empty-state lb-empty-state--compact">
@@ -241,7 +237,9 @@ const emit = defineEmits<{
 
 .history-drawer-enter-active,
 .history-drawer-leave-active {
-  transition: transform var(--lb-motion-fast), opacity var(--lb-motion-fast);
+  transition:
+    transform var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
 }
 
 .history-drawer-enter-from,

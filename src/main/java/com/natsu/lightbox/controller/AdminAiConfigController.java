@@ -35,14 +35,13 @@ public class AdminAiConfigController {
     }
 
     @PutMapping("/config")
-    public ApiResponse<AdminAiConfigResponse> updateConfig(
-        @Valid @RequestBody AdminAiConfigUpdateRequest request) {
+    public ApiResponse<AdminAiConfigResponse> updateConfig(@Valid @RequestBody AdminAiConfigUpdateRequest request) {
         return ApiResponse.success(aiConfigService.updateConfig(SecurityUtils.getActorUserId(), request));
     }
 
     @PostMapping("/test")
     public ApiResponse<AdminAiConfigTestResponse> testConnection(
-        @RequestBody(required = false) AdminAiConfigTestRequest request) {
+            @RequestBody(required = false) AdminAiConfigTestRequest request) {
         return ApiResponse.success(aiConfigService.testConnection(request));
     }
 }

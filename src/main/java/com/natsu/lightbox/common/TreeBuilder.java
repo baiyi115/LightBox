@@ -20,8 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class TreeBuilder {
 
-    private TreeBuilder() {
-    }
+    private TreeBuilder() {}
 
     public static <N, ID> List<N> build(
             Iterable<N> nodesInOrder,
@@ -54,10 +53,8 @@ public final class TreeBuilder {
      * Writes are guarded against cycles (self-parent, walking the parent chain),
      * so dropped nodes should never happen; the warning is a tripwire for data drift.
      */
-    private static <N, ID> void warnIfNodesDropped(Map<ID, N> nodeMap,
-                                                   List<N> roots,
-                                                   Function<N, ID> idFn,
-                                                   Function<N, List<N>> childrenFn) {
+    private static <N, ID> void warnIfNodesDropped(
+            Map<ID, N> nodeMap, List<N> roots, Function<N, ID> idFn, Function<N, List<N>> childrenFn) {
         if (roots.size() == nodeMap.size()) {
             return;
         }
@@ -73,15 +70,13 @@ public final class TreeBuilder {
             }
         }
         if (reachable.size() != nodeMap.size()) {
-            log.warn("TreeBuilder dropped {} node(s) not reachable from any root (parent cycle likely)",
-                nodeMap.size() - reachable.size());
+            log.warn(
+                    "TreeBuilder dropped {} node(s) not reachable from any root (parent cycle likely)",
+                    nodeMap.size() - reachable.size());
         }
     }
 
-    private static <N> void sortTree(
-            List<N> nodes,
-            Function<N, List<N>> childrenFn,
-            Comparator<N> order) {
+    private static <N> void sortTree(List<N> nodes, Function<N, List<N>> childrenFn, Comparator<N> order) {
         nodes.sort(order);
         for (N node : nodes) {
             sortTree(childrenFn.apply(node), childrenFn, order);

@@ -20,33 +20,47 @@ import org.springframework.mock.web.MockHttpServletRequest;
 @ExtendWith(MockitoExtension.class)
 class PublicDemoControllerTest {
 
-    @Mock private DemoConfigService demoConfigService;
-    @Mock private DemoSessionService demoSessionService;
-    @Mock private DemoPreviewCodeService previewCodeService;
+    @Mock
+    private DemoConfigService demoConfigService;
+
+    @Mock
+    private DemoSessionService demoSessionService;
+
+    @Mock
+    private DemoPreviewCodeService previewCodeService;
 
     @Test
     void statusShouldNotExposeInternalTemplateOrReleaseIds() {
         DemoConfigResponse config = new DemoConfigResponse(
-            true, true, 10L, 20L, "Demo", "Temporary", "welcome",
-            List.of("Summarize"), Map.of("NOTE_EDIT", true),
-            60, 10, 5, 50, LocalDateTime.now());
+                true,
+                true,
+                10L,
+                20L,
+                "Demo",
+                "Temporary",
+                "welcome",
+                List.of("Summarize"),
+                Map.of("NOTE_EDIT", true),
+                60,
+                10,
+                5,
+                50,
+                LocalDateTime.now());
         when(demoConfigService.getConfig()).thenReturn(config);
 
         Object status = controller().status().getData();
 
         assertThat(status).hasNoNullFieldsOrPropertiesExcept("defaultNoteKey");
-        assertThat(status).extracting("available", "title", "notice")
-            .containsExactly(true, "Demo", "Temporary");
+        assertThat(status).extracting("available", "title", "notice").containsExactly(true, "Demo", "Temporary");
         assertThat(status.getClass().getDeclaredFields())
-            .extracting(java.lang.reflect.Field::getName)
-            .doesNotContain("templateUserId", "publishedReleaseId");
+                .extracting(java.lang.reflect.Field::getName)
+                .doesNotContain("templateUserId", "publishedReleaseId");
     }
 
     @Test
     void createSessionShouldUseResolvedClientIp() {
         DemoSessionResponse response = new DemoSessionResponse(
-            "session", "token", "Bearer", LocalDateTime.now().plusHours(1),
-            1L, 5, Map.of("NOTE_EDIT", true));
+                "session", "token", "Bearer", LocalDateTime.now().plusHours(1), 1L, 5, Map.of("NOTE_EDIT", true));
         when(demoSessionService.createPublicSession("203.0.113.8")).thenReturn(response);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Forwarded-For", "203.0.113.8");
@@ -57,8 +71,7 @@ class PublicDemoControllerTest {
     @Test
     void createSessionShouldIgnoreForwardedHeaderFromUntrustedRemoteAddr() {
         DemoSessionResponse response = new DemoSessionResponse(
-            "session", "token", "Bearer", LocalDateTime.now().plusHours(1),
-            1L, 5, Map.of("NOTE_EDIT", true));
+                "session", "token", "Bearer", LocalDateTime.now().plusHours(1), 1L, 5, Map.of("NOTE_EDIT", true));
         when(demoSessionService.createPublicSession("198.51.100.7")).thenReturn(response);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("198.51.100.7");
@@ -68,7 +81,10 @@ class PublicDemoControllerTest {
     }
 
     private PublicDemoController controller() {
-        return new PublicDemoController(demoConfigService, demoSessionService, previewCodeService,
-            new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
+        return new PublicDemoController(
+                demoConfigService,
+                demoSessionService,
+                previewCodeService,
+                new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
     }
 }

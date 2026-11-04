@@ -26,10 +26,12 @@ public class DemoReleaseService {
     private final DemoSnapshotCodec snapshotCodec;
     private final DemoResources resources;
 
-    public DemoReleaseService(DemoConfigMapper demoConfigMapper,
-                              DemoReleaseMapper demoReleaseMapper,
-                              DemoSnapshotAssembler snapshotAssembler,
-                              DemoSnapshotCodec snapshotCodec, DemoResources resources) {
+    public DemoReleaseService(
+            DemoConfigMapper demoConfigMapper,
+            DemoReleaseMapper demoReleaseMapper,
+            DemoSnapshotAssembler snapshotAssembler,
+            DemoSnapshotCodec snapshotCodec,
+            DemoResources resources) {
         this.resources = resources;
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
@@ -45,8 +47,8 @@ public class DemoReleaseService {
         }
 
         DemoReleaseEntity latest = demoReleaseMapper.selectOne(new LambdaQueryWrapper<DemoReleaseEntity>()
-            .orderByDesc(DemoReleaseEntity::getVersion)
-            .last("LIMIT 1"));
+                .orderByDesc(DemoReleaseEntity::getVersion)
+                .last("LIMIT 1"));
         DemoWorkspaceSnapshot snapshot = snapshotAssembler.capture(config.getTemplateUserId());
         snapshot = resources.prepare(snapshot, config.getTemplateUserId(), true);
         String snapshotJson = snapshotCodec.write(snapshot);
@@ -73,11 +75,11 @@ public class DemoReleaseService {
     }
 
     public List<DemoReleaseResponse> listReleases() {
-        return demoReleaseMapper.selectList(new LambdaQueryWrapper<DemoReleaseEntity>()
-                .orderByDesc(DemoReleaseEntity::getVersion))
-            .stream()
-            .map(this::toResponse)
-            .toList();
+        return demoReleaseMapper
+                .selectList(new LambdaQueryWrapper<DemoReleaseEntity>().orderByDesc(DemoReleaseEntity::getVersion))
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -123,7 +125,13 @@ public class DemoReleaseService {
 
     private DemoReleaseResponse toResponse(DemoReleaseEntity entity) {
         return new DemoReleaseResponse(
-            entity.getId(), entity.getVersion(), entity.getSnapshotSchemaVersion(), entity.getChecksum(),
-            entity.getStatus(), entity.getCreatedBy(), entity.getCreatedAt(), entity.getPublishedAt());
+                entity.getId(),
+                entity.getVersion(),
+                entity.getSnapshotSchemaVersion(),
+                entity.getChecksum(),
+                entity.getStatus(),
+                entity.getCreatedBy(),
+                entity.getCreatedAt(),
+                entity.getPublishedAt());
     }
 }

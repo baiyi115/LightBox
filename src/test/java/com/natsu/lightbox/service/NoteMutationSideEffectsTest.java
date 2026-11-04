@@ -21,20 +21,35 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class NoteMutationSideEffectsTest {
 
-    @Mock private AsyncTaskEnqueuer asyncTaskEnqueuer;
-    @Mock private AfterCommitExecutor afterCommitExecutor;
-    @Mock private NoteCacheService cacheService;
-    @Mock private DemoAccessPolicy demoAccessPolicy;
-    @Mock private ResourceManifestStore resourceManifests;
-    @Mock private VectorSearchService vectorSearchService;
+    @Mock
+    private AsyncTaskEnqueuer asyncTaskEnqueuer;
+
+    @Mock
+    private AfterCommitExecutor afterCommitExecutor;
+
+    @Mock
+    private NoteCacheService cacheService;
+
+    @Mock
+    private DemoAccessPolicy demoAccessPolicy;
+
+    @Mock
+    private ResourceManifestStore resourceManifests;
+
+    @Mock
+    private VectorSearchService vectorSearchService;
 
     private NoteMutationSideEffects sideEffects;
 
     @BeforeEach
     void setUp() {
         sideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy,
-            resourceManifests, vectorSearchService);
+                asyncTaskEnqueuer,
+                afterCommitExecutor,
+                cacheService,
+                demoAccessPolicy,
+                resourceManifests,
+                vectorSearchService);
     }
 
     @Test

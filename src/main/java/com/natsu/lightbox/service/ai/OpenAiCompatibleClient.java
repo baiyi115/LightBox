@@ -3,8 +3,8 @@ package com.natsu.lightbox.service.ai;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.service.agent.AgentMessage;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -21,7 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
@@ -33,16 +32,15 @@ public class OpenAiCompatibleClient implements AiClient {
     private final AiProperties aiProperties;
     private final ObjectMapper objectMapper;
 
-    public OpenAiCompatibleClient(RestClient restClient,
-                                  AiProperties aiProperties,
-                                  ObjectMapper objectMapper) {
+    public OpenAiCompatibleClient(RestClient restClient, AiProperties aiProperties, ObjectMapper objectMapper) {
         this(restClient, null, aiProperties, objectMapper);
     }
 
-    public OpenAiCompatibleClient(RestClient restClient,
-                                  AiConfigService aiConfigService,
-                                  AiProperties aiProperties,
-                                  ObjectMapper objectMapper) {
+    public OpenAiCompatibleClient(
+            RestClient restClient,
+            AiConfigService aiConfigService,
+            AiProperties aiProperties,
+            ObjectMapper objectMapper) {
         this.restClient = restClient;
         this.aiConfigService = aiConfigService;
         this.aiProperties = aiProperties;
@@ -51,21 +49,14 @@ public class OpenAiCompatibleClient implements AiClient {
 
     @Override
     public List<String> recommendTags(String title, String contentPlain) {
-        String content = chat(
-            "You generate concise note tags.",
-            AiPrompts.tag(title, contentPlain),
-            0.2
-        );
+        String content = chat("You generate concise note tags.", AiPrompts.tag(title, contentPlain), 0.2);
         return parseStringList(content, 5);
     }
 
     @Override
     public String summarize(String title, String contentPlain) {
         return chat(
-            "You write concise, single-paragraph note summaries.",
-            AiPrompts.summarize(title, contentPlain),
-            0.3
-        );
+                "You write concise, single-paragraph note summaries.", AiPrompts.summarize(title, contentPlain), 0.3);
     }
 
     @Override
@@ -81,13 +72,14 @@ public class OpenAiCompatibleClient implements AiClient {
         body.put("messages", apiMessages);
         body.put("tools", tools);
 
-        JsonNode response = restClient.post()
-            .uri(resolveEndpoint(config.getBaseUrl()))
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(body)
-            .retrieve()
-            .body(JsonNode.class);
+        JsonNode response = restClient
+                .post()
+                .uri(resolveEndpoint(config.getBaseUrl()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class);
 
         return extractResponseContent(response);
     }
@@ -173,72 +165,72 @@ public class OpenAiCompatibleClient implements AiClient {
      * collecting streamed tool calls. Shared by the agent loop and the
      * single-prompt text operations so both stream the same way.
      */
-    private String streamCompletion(EffectiveAiConfig config,
-                                    Map<String, Object> body,
-                                    Consumer<String> onChunk,
-                                    boolean[] emittedAnyChunk) throws Exception {
+    private String streamCompletion(
+            EffectiveAiConfig config, Map<String, Object> body, Consumer<String> onChunk, boolean[] emittedAnyChunk)
+            throws Exception {
         StringBuilder content = new StringBuilder();
         Map<Integer, StreamToolCall> toolCalls = new HashMap<>();
 
-        restClient.post()
-            .uri(resolveEndpoint(config.getBaseUrl()))
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(body)
-            .exchange((request, response) -> {
-                if (response.getStatusCode().isError()) {
-                    throw new RuntimeException("Streaming chat failed with status " + response.getStatusCode());
-                }
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        if (!line.startsWith("data:")) {
-                            continue;
-                        }
-                        String data = line.substring(5).trim();
-                        if (data.isEmpty() || "[DONE]".equals(data)) {
-                            if ("[DONE]".equals(data)) {
-                                break;
-                            }
-                            continue;
-                        }
-                        try {
-                            JsonNode node = objectMapper.readTree(data);
-                            JsonNode choices = node.path("choices");
-                            if (!choices.isArray() || choices.isEmpty()) {
+        restClient
+                .post()
+                .uri(resolveEndpoint(config.getBaseUrl()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .exchange((request, response) -> {
+                    if (response.getStatusCode().isError()) {
+                        throw new RuntimeException("Streaming chat failed with status " + response.getStatusCode());
+                    }
+                    try (BufferedReader reader =
+                            new BufferedReader(new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (!line.startsWith("data:")) {
                                 continue;
                             }
-                            JsonNode delta = choices.get(0).path("delta");
-                            JsonNode contentNode = delta.path("content");
-                            accumulateStreamToolCalls(delta.path("tool_calls"), toolCalls);
-                            if (!contentNode.isMissingNode() && !contentNode.isNull()) {
-                                String chunk = contentNode.asText("");
-                                if (!chunk.isEmpty()) {
-                                    content.append(chunk);
-                                    // Avoid leaking partial prose into the UI when the model is actually
-                                    // emitting tool calls for the agent loop.
-                                    if (onChunk != null && toolCalls.isEmpty()) {
-                                        emittedAnyChunk[0] = true;
-                                        onChunk.accept(chunk);
+                            String data = line.substring(5).trim();
+                            if (data.isEmpty() || "[DONE]".equals(data)) {
+                                if ("[DONE]".equals(data)) {
+                                    break;
+                                }
+                                continue;
+                            }
+                            try {
+                                JsonNode node = objectMapper.readTree(data);
+                                JsonNode choices = node.path("choices");
+                                if (!choices.isArray() || choices.isEmpty()) {
+                                    continue;
+                                }
+                                JsonNode delta = choices.get(0).path("delta");
+                                JsonNode contentNode = delta.path("content");
+                                accumulateStreamToolCalls(delta.path("tool_calls"), toolCalls);
+                                if (!contentNode.isMissingNode() && !contentNode.isNull()) {
+                                    String chunk = contentNode.asText("");
+                                    if (!chunk.isEmpty()) {
+                                        content.append(chunk);
+                                        // Avoid leaking partial prose into the UI when the model is actually
+                                        // emitting tool calls for the agent loop.
+                                        if (onChunk != null && toolCalls.isEmpty()) {
+                                            emittedAnyChunk[0] = true;
+                                            onChunk.accept(chunk);
+                                        }
                                     }
                                 }
+                            } catch (Exception e) {
+                                log.debug("Failed to parse SSE data: {}", data, e);
                             }
-                        } catch (Exception e) {
-                            log.debug("Failed to parse SSE data: {}", data, e);
                         }
+                    } catch (RuntimeException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        log.error("SSE stream read error", e);
+                        throw new RuntimeException("SSE stream read error", e);
                     }
-                } catch (RuntimeException e) {
-                    throw e;
-                } catch (Exception e) {
-                    log.error("SSE stream read error", e);
-                    throw new RuntimeException("SSE stream read error", e);
-                }
-                return null;
-            });
+                    return null;
+                });
 
         if (!toolCalls.isEmpty()) {
-        return serializeStreamToolCalls(toolCalls);
+            return serializeStreamToolCalls(toolCalls);
         }
         return content.toString();
     }
@@ -269,19 +261,22 @@ public class OpenAiCompatibleClient implements AiClient {
     private String serializeStreamToolCalls(Map<Integer, StreamToolCall> toolCalls) {
         try {
             List<Map<String, Object>> serialized = toolCalls.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> {
-                    StreamToolCall toolCall = entry.getValue();
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("id", StringUtils.hasText(toolCall.id) ? toolCall.id : "call-" + entry.getKey());
-                    item.put("type", StringUtils.hasText(toolCall.type) ? toolCall.type : "function");
-                    item.put("function", Map.of(
-                        "name", toolCall.name != null ? toolCall.name : "",
-                        "arguments", toolCall.arguments.toString()
-                    ));
-                    return item;
-                })
-                .collect(Collectors.toList());
+                    .sorted(Map.Entry.comparingByKey())
+                    .map(entry -> {
+                        StreamToolCall toolCall = entry.getValue();
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("id", StringUtils.hasText(toolCall.id) ? toolCall.id : "call-" + entry.getKey());
+                        item.put("type", StringUtils.hasText(toolCall.type) ? toolCall.type : "function");
+                        item.put(
+                                "function",
+                                Map.of(
+                                        "name",
+                                        toolCall.name != null ? toolCall.name : "",
+                                        "arguments",
+                                        toolCall.arguments.toString()));
+                        return item;
+                    })
+                    .collect(Collectors.toList());
             return objectMapper.writeValueAsString(Map.of("tool_calls", serialized));
         } catch (Exception e) {
             throw new RuntimeException("Failed to serialize streamed tool calls", e);
@@ -309,7 +304,9 @@ public class OpenAiCompatibleClient implements AiClient {
                     Map<String, Object> funcMap = new HashMap<>();
                     funcMap.put("id", tc.id() != null ? tc.id() : "");
                     funcMap.put("type", "function");
-                    funcMap.put("function", Map.of("name", tc.name(), "arguments", tc.arguments() != null ? tc.arguments() : "{}"));
+                    funcMap.put(
+                            "function",
+                            Map.of("name", tc.name(), "arguments", tc.arguments() != null ? tc.arguments() : "{}"));
                     toolCallsList.add(funcMap);
                 }
                 m.put("tool_calls", toolCallsList);
@@ -348,20 +345,20 @@ public class OpenAiCompatibleClient implements AiClient {
         EffectiveAiConfig config = getEffectiveConfig();
         ensureConfigured(config);
 
-        JsonNode response = restClient.post()
-            .uri(resolveEndpoint(config.getBaseUrl()))
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of(
-                "model", config.getModel(),
-                "temperature", temperature,
-                "messages", List.of(
-                    Map.of("role", "system", "content", systemPrompt),
-                    Map.of("role", "user", "content", userPrompt)
-                )
-            ))
-            .retrieve()
-            .body(JsonNode.class);
+        JsonNode response = restClient
+                .post()
+                .uri(resolveEndpoint(config.getBaseUrl()))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of(
+                        "model", config.getModel(),
+                        "temperature", temperature,
+                        "messages",
+                                List.of(
+                                        Map.of("role", "system", "content", systemPrompt),
+                                        Map.of("role", "user", "content", userPrompt))))
+                .retrieve()
+                .body(JsonNode.class);
 
         if (response == null) {
             return "";
@@ -374,12 +371,12 @@ public class OpenAiCompatibleClient implements AiClient {
             return aiConfigService.getEffectiveConfig();
         }
         return EffectiveAiConfig.builder()
-            .baseUrl(aiProperties.getBaseUrl())
-            .apiKey(aiProperties.getApiKey())
-            .model(aiProperties.getModel())
-            .enabled(aiProperties.isEnabled())
-            .dailyFreeQuota(50)
-            .build();
+                .baseUrl(aiProperties.getBaseUrl())
+                .apiKey(aiProperties.getApiKey())
+                .model(aiProperties.getModel())
+                .enabled(aiProperties.isEnabled())
+                .dailyFreeQuota(50)
+                .build();
     }
 
     private void ensureConfigured(EffectiveAiConfig config) {
@@ -412,16 +409,13 @@ public class OpenAiCompatibleClient implements AiClient {
 
         String content = rawContent.trim();
         try {
-            List<String> values = objectMapper.readValue(content, new TypeReference<List<String>>() { });
+            List<String> values = objectMapper.readValue(content, new TypeReference<List<String>>() {});
             return normalize(values, limit);
         } catch (Exception ignored) {
         }
 
-        String cleaned = content
-            .replace("[", "")
-            .replace("]", "")
-            .replace("\"", "")
-            .replace("\uFF0C", ",");
+        String cleaned =
+                content.replace("[", "").replace("]", "").replace("\"", "").replace("\uFF0C", ",");
         String[] parts = cleaned.split("[,\\n]");
         List<String> values = new ArrayList<>();
         for (String part : parts) {

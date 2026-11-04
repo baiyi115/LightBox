@@ -13,7 +13,6 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.mapper.TagMapper;
 import com.natsu.lightbox.mapper.UserMapper;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,21 +23,39 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoWorkspaceDataCleanerTest {
 
-    @Mock private NoteMapper noteMapper;
-    @Mock private TagMapper tagMapper;
-    @Mock private AgentConversationMapper conversationMapper;
-    @Mock private OperationLogMapper operationLogMapper;
-    @Mock private DemoSessionMapper demoSessionMapper;
-    @Mock private UserMapper userMapper;
-    @Mock private DemoResources resources;
+    @Mock
+    private NoteMapper noteMapper;
+
+    @Mock
+    private TagMapper tagMapper;
+
+    @Mock
+    private AgentConversationMapper conversationMapper;
+
+    @Mock
+    private OperationLogMapper operationLogMapper;
+
+    @Mock
+    private DemoSessionMapper demoSessionMapper;
+
+    @Mock
+    private UserMapper userMapper;
+
+    @Mock
+    private DemoResources resources;
 
     private DemoWorkspaceDataCleaner cleaner;
 
     @BeforeEach
     void setUp() {
         cleaner = new DemoWorkspaceDataCleaner(
-            noteMapper, tagMapper, conversationMapper,
-            operationLogMapper, demoSessionMapper, userMapper, resources);
+                noteMapper,
+                tagMapper,
+                conversationMapper,
+                operationLogMapper,
+                demoSessionMapper,
+                userMapper,
+                resources);
     }
 
     @Test
@@ -52,8 +69,14 @@ class DemoWorkspaceDataCleanerTest {
 
         verify(resources).queueCurrentImages(10L);
         assertThat(target.userId()).isEqualTo(10L);
-        InOrder order = inOrder(conversationMapper, noteMapper, tagMapper,
-            operationLogMapper, demoSessionMapper, userMapper, resources);
+        InOrder order = inOrder(
+                conversationMapper,
+                noteMapper,
+                tagMapper,
+                operationLogMapper,
+                demoSessionMapper,
+                userMapper,
+                resources);
         order.verify(conversationMapper).delete(any());
         order.verify(noteMapper).delete(any());
         order.verify(tagMapper).delete(any());

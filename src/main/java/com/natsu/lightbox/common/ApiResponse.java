@@ -25,4 +25,3 @@ public class ApiResponse<T> {
         return new ApiResponse<>(resultCode.getCode(), message, null);
     }
 }
-

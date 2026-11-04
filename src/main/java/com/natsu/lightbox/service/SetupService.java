@@ -25,9 +25,7 @@ public class SetupService {
     private final SiteConfigMapper siteConfigMapper;
     private final PasswordEncoder passwordEncoder;
 
-    public SetupService(UserMapper userMapper,
-                        SiteConfigMapper siteConfigMapper,
-                        PasswordEncoder passwordEncoder) {
+    public SetupService(UserMapper userMapper, SiteConfigMapper siteConfigMapper, PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
         this.siteConfigMapper = siteConfigMapper;
         this.passwordEncoder = passwordEncoder;
@@ -45,12 +43,13 @@ public class SetupService {
         if (countAdmins() > 0) {
             throw new BusinessException(ResultCode.CONFLICT, "System already initialized");
         }
-        if (userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getUsername, request.getUsername())) > 0) {
+        if (userMapper.selectCount(
+                        new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getUsername, request.getUsername()))
+                > 0) {
             throw new BusinessException(ResultCode.CONFLICT, "Username already exists");
         }
-        if (userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getEmail, request.getEmail())) > 0) {
+        if (userMapper.selectCount(new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getEmail, request.getEmail()))
+                > 0) {
             throw new BusinessException(ResultCode.CONFLICT, "Email already exists");
         }
 
@@ -65,16 +64,16 @@ public class SetupService {
         userMapper.insert(admin);
 
         return UserProfileResponse.builder()
-            .id(admin.getId())
-            .username(admin.getUsername())
-            .email(admin.getEmail())
-            .role(admin.getRole())
-            .accountType(admin.getAccountType())
-            .build();
+                .id(admin.getId())
+                .username(admin.getUsername())
+                .email(admin.getEmail())
+                .role(admin.getRole())
+                .accountType(admin.getAccountType())
+                .build();
     }
 
     private long countAdmins() {
-        return userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getRole, UserRole.ADMIN.name()));
+        return userMapper.selectCount(
+                new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getRole, UserRole.ADMIN.name()));
     }
 }

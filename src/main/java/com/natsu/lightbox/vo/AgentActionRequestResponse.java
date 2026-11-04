@@ -24,19 +24,20 @@ public class AgentActionRequestResponse {
 
     public static AgentActionRequestResponse from(AgentPendingAction action) {
         return AgentActionRequestResponse.builder()
-            .actionId(action.getActionId())
-            .toolCallId(action.getToolCallId())
-            .type(action.getType())
-            .status("pending")
-            .runId(action.getRunId())
-            .noteId(action.getNoteId())
-            .parentId(action.getParentId())
-            .title(action.getTitle())
-            .contentPreview(preview(action.getContentMd()))
-            .contentMd(action.getContentMd()).baseContentMd(action.getBaseContentMd())
-            .expectedVersion(action.getExpectedVersion())
-            .expiresAt(action.getExpiresAt())
-            .build();
+                .actionId(action.getActionId())
+                .toolCallId(action.getToolCallId())
+                .type(action.getType())
+                .status("pending")
+                .runId(action.getRunId())
+                .noteId(action.getNoteId())
+                .parentId(action.getParentId())
+                .title(action.getTitle())
+                .contentPreview(preview(action.getContentMd()))
+                .contentMd(action.getContentMd())
+                .baseContentMd(action.getBaseContentMd())
+                .expectedVersion(action.getExpectedVersion())
+                .expiresAt(action.getExpiresAt())
+                .build();
     }
 
     private static String preview(String value) {

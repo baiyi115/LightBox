@@ -21,9 +21,12 @@ public class EffectiveAiConfig {
     private int dailyFreeQuota;
 
     public boolean isConfigured() {
-        return baseUrl != null && !baseUrl.isBlank()
-            && apiKey != null && !apiKey.isBlank()
-            && model != null && !model.isBlank();
+        return baseUrl != null
+                && !baseUrl.isBlank()
+                && apiKey != null
+                && !apiKey.isBlank()
+                && model != null
+                && !model.isBlank();
     }
 
     /**
@@ -42,8 +45,11 @@ public class EffectiveAiConfig {
     public boolean isEmbeddingConfigured() {
         String effBase = getEffectiveEmbeddingBaseUrl();
         String effKey = getEffectiveEmbeddingApiKey();
-        return effBase != null && !effBase.isBlank()
-            && effKey != null && !effKey.isBlank()
-            && embeddingModel != null && !embeddingModel.isBlank();
+        return effBase != null
+                && !effBase.isBlank()
+                && effKey != null
+                && !effKey.isBlank()
+                && embeddingModel != null
+                && !embeddingModel.isBlank();
     }
 }

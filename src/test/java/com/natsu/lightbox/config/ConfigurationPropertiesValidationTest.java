@@ -24,20 +24,21 @@ class ConfigurationPropertiesValidationTest {
         MinioProperties properties = new MinioProperties(" ", null, " ", " ", " ", null, 0);
 
         var messages = validator.validate(properties).stream()
-            .map(violation -> violation.getMessage())
-            .toList();
+                .map(violation -> violation.getMessage())
+                .toList();
 
-        assertThat(messages).contains(
-            "MinIO endpoint cannot be blank",
-            "MinIO access key cannot be blank",
-            "MinIO secret key cannot be blank",
-            "MinIO bucket cannot be blank");
+        assertThat(messages)
+                .contains(
+                        "MinIO endpoint cannot be blank",
+                        "MinIO access key cannot be blank",
+                        "MinIO secret key cannot be blank",
+                        "MinIO bucket cannot be blank");
     }
 
     @Test
     void minioPropertiesShouldAcceptValidSettingsAndApplyDefaults() {
-        MinioProperties properties = new MinioProperties(
-            "http://127.0.0.1:9000", null, "access", "secret", "lightbox", null, 0);
+        MinioProperties properties =
+                new MinioProperties("http://127.0.0.1:9000", null, "access", "secret", "lightbox", null, 0);
 
         assertThat(validator.validate(properties)).isEmpty();
         assertThat(properties.publicUrl()).isEqualTo(properties.endpoint());
@@ -52,11 +53,12 @@ class ConfigurationPropertiesValidationTest {
         properties.setLockTtl(Duration.ZERO);
 
         var messages = validator.validate(properties).stream()
-            .map(violation -> violation.getMessage())
-            .toList();
+                .map(violation -> violation.getMessage())
+                .toList();
 
-        assertThat(messages).contains(
-            "Login rate limit max failures must be at least 1",
-            "Login rate limit lock TTL must be positive");
+        assertThat(messages)
+                .contains(
+                        "Login rate limit max failures must be at least 1",
+                        "Login rate limit lock TTL must be positive");
     }
 }

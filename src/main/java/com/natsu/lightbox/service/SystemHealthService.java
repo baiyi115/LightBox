@@ -1,8 +1,8 @@
 package com.natsu.lightbox.service;
 
 import com.natsu.lightbox.service.ai.AiConfigService;
-import com.natsu.lightbox.service.ai.EffectiveAiConfig;
 import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.ai.EffectiveAiConfig;
 import com.natsu.lightbox.service.storage.LocalStorageProperties;
 import com.natsu.lightbox.service.storage.MinioProperties;
 import com.natsu.lightbox.service.storage.StorageProperties;
@@ -41,23 +41,25 @@ public class SystemHealthService {
     private final AiProperties aiProperties;
     private final AiConfigService aiConfigService;
 
-    public SystemHealthService(DataSource dataSource,
-                               StringRedisTemplate redisTemplate,
-                               MinioClient minioClient,
-                               MinioProperties minioProperties,
-                               AiProperties aiProperties) {
+    public SystemHealthService(
+            DataSource dataSource,
+            StringRedisTemplate redisTemplate,
+            MinioClient minioClient,
+            MinioProperties minioProperties,
+            AiProperties aiProperties) {
         this(dataSource, redisTemplate, minioClient, minioProperties, null, null, aiProperties, null);
     }
 
     @Autowired
-    public SystemHealthService(DataSource dataSource,
-                               StringRedisTemplate redisTemplate,
-                               @Autowired(required = false) MinioClient minioClient,
-                               @Autowired(required = false) MinioProperties minioProperties,
-                               @Autowired(required = false) LocalStorageProperties localStorageProperties,
-                               @Autowired(required = false) StorageProperties storageProperties,
-                               AiProperties aiProperties,
-                               @Autowired(required = false) AiConfigService aiConfigService) {
+    public SystemHealthService(
+            DataSource dataSource,
+            StringRedisTemplate redisTemplate,
+            @Autowired(required = false) MinioClient minioClient,
+            @Autowired(required = false) MinioProperties minioProperties,
+            @Autowired(required = false) LocalStorageProperties localStorageProperties,
+            @Autowired(required = false) StorageProperties storageProperties,
+            AiProperties aiProperties,
+            @Autowired(required = false) AiConfigService aiConfigService) {
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
         this.minioClient = minioClient;
@@ -76,13 +78,13 @@ public class SystemHealthService {
         dependencies.add(checkAi());
 
         boolean allAvailable = dependencies.stream()
-            .allMatch(item -> UP.equals(item.getStatus()) || DISABLED.equals(item.getStatus()));
+                .allMatch(item -> UP.equals(item.getStatus()) || DISABLED.equals(item.getStatus()));
 
         return SystemHealthResponse.builder()
-            .status(allAvailable ? UP : DOWN)
-            .checkedAt(LocalDateTime.now())
-            .dependencies(dependencies)
-            .build();
+                .status(allAvailable ? UP : DOWN)
+                .checkedAt(LocalDateTime.now())
+                .dependencies(dependencies)
+                .build();
     }
 
     private DependencyHealth checkDatabase() {
@@ -120,7 +122,9 @@ public class SystemHealthService {
         if (!aiProperties.isEnabled()) {
             return dependency("ai", DISABLED, null);
         }
-        if (isBlank(aiProperties.getBaseUrl()) || isBlank(aiProperties.getApiKey()) || isBlank(aiProperties.getModel())) {
+        if (isBlank(aiProperties.getBaseUrl())
+                || isBlank(aiProperties.getApiKey())
+                || isBlank(aiProperties.getModel())) {
             return dependency("ai", NOT_CONFIGURED, "base-url, api-key or model is blank");
         }
         return dependency("ai", UP, aiProperties.getModel());
@@ -143,8 +147,10 @@ public class SystemHealthService {
             }
             boolean writable = Files.isWritable(root);
             long usableSpaceMb = Files.getFileStore(root).getUsableSpace() / 1024 / 1024;
-            return dependency(name, writable ? UP : DOWN,
-                writable ? "local: " + usableSpaceMb + "MB available" : "upload directory is not writable");
+            return dependency(
+                    name,
+                    writable ? UP : DOWN,
+                    writable ? "local: " + usableSpaceMb + "MB available" : "upload directory is not writable");
         } catch (Exception ex) {
             return dependency(name, DOWN, ex.getMessage());
         }
@@ -152,14 +158,15 @@ public class SystemHealthService {
 
     private DependencyHealth checkMinio() {
         if (minioProperties == null
-            || isBlank(minioProperties.endpoint()) || isBlank(minioProperties.accessKey())
-            || isBlank(minioProperties.secretKey()) || isBlank(minioProperties.bucket())) {
+                || isBlank(minioProperties.endpoint())
+                || isBlank(minioProperties.accessKey())
+                || isBlank(minioProperties.secretKey())
+                || isBlank(minioProperties.bucket())) {
             return dependency("minio", NOT_CONFIGURED, "endpoint, credentials or bucket is blank");
         }
         try {
-            boolean exists = minioClient.bucketExists(BucketExistsArgs.builder()
-                .bucket(minioProperties.bucket())
-                .build());
+            boolean exists = minioClient.bucketExists(
+                    BucketExistsArgs.builder().bucket(minioProperties.bucket()).build());
             return dependency("minio", exists ? UP : DOWN, exists ? minioProperties.bucket() : "bucket missing");
         } catch (Exception ex) {
             return dependency("minio", DOWN, ex.getMessage());
@@ -168,10 +175,10 @@ public class SystemHealthService {
 
     private DependencyHealth dependency(String name, String status, String message) {
         return DependencyHealth.builder()
-            .name(name)
-            .status(status)
-            .message(message)
-            .build();
+                .name(name)
+                .status(status)
+                .message(message)
+                .build();
     }
 
     private boolean isBlank(String value) {

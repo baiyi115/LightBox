@@ -31,18 +31,18 @@ public class AgentRunResponse {
             return null;
         }
         return AgentRunResponse.builder()
-            .id(entity.getId())
-            .conversationId(entity.getConversationId())
-            .userId(entity.getUserId())
-            .status(entity.getStatus())
-            .triggerType(entity.getTriggerType())
-            .inputQuery(entity.getInputQuery())
-            .currentNoteId(entity.getCurrentNoteId())
-            .errorMessage(entity.getErrorMessage())
-            .startedAt(entity.getStartedAt())
-            .finishedAt(entity.getFinishedAt())
-            .createdAt(entity.getCreatedAt())
-            .updatedAt(entity.getUpdatedAt())
-            .build();
+                .id(entity.getId())
+                .conversationId(entity.getConversationId())
+                .userId(entity.getUserId())
+                .status(entity.getStatus())
+                .triggerType(entity.getTriggerType())
+                .inputQuery(entity.getInputQuery())
+                .currentNoteId(entity.getCurrentNoteId())
+                .errorMessage(entity.getErrorMessage())
+                .startedAt(entity.getStartedAt())
+                .finishedAt(entity.getFinishedAt())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 }

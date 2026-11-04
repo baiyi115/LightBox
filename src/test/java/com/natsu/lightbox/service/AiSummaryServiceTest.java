@@ -8,10 +8,10 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.natsu.lightbox.common.ContentFingerprint;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.common.ContentFingerprint;
 import com.natsu.lightbox.service.ai.AiRateLimiter;
 import com.natsu.lightbox.service.ai.AiSummaryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +26,10 @@ class AiSummaryServiceTest {
 
     @Mock
     private AiClient aiClient;
+
     @Mock
     private AiRateLimiter aiRateLimiter;
+
     @Mock
     private NoteMapper noteMapper;
 
@@ -54,16 +56,17 @@ class AiSummaryServiceTest {
         UpdateWrapper<NoteEntity> wrapper = (UpdateWrapper<NoteEntity>) wrapperCaptor.getValue();
         org.assertj.core.api.Assertions.assertThat(wrapper.getSqlSet()).contains("summary");
         org.assertj.core.api.Assertions.assertThat(wrapper.getSqlSegment())
-            .contains("id", "user_id", "title", "content_plain", "deleted_at IS NULL");
+                .contains("id", "user_id", "title", "content_plain", "deleted_at IS NULL");
     }
 
     @Test
     void rateLimitIsTakenBeforeTheModelCall() {
         org.mockito.Mockito.doThrow(new IllegalStateException("AI rate limit token unavailable"))
-            .when(aiRateLimiter).acquireForTask();
+                .when(aiRateLimiter)
+                .acquireForTask();
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
-            .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class);
         verify(aiClient, never()).summarize(any(), any());
     }
 
@@ -72,16 +75,19 @@ class AiSummaryServiceTest {
         NoteEntity note = buildNote();
         note.setSummary("summary");
         note.setSummaryFingerprint(ContentFingerprint.of("Title", "Current content"));
-        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note))
+                .isTrue();
         note.setContentPlain("Edited content");
-        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note))
+                .isFalse();
     }
 
     @Test
     void providerFailureMustReachOutboxWithoutSuccessWrites() {
         when(aiClient.summarize(any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("generation failed");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("generation failed");
         verify(noteMapper, never()).update(any(), any());
     }
 
@@ -89,7 +95,7 @@ class AiSummaryServiceTest {
     void emptyProviderResponseMustNotBecomeSuccessfulGeneration() {
         when(aiClient.summarize(any(), any())).thenReturn("  ");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
-            .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class);
         verify(noteMapper, never()).update(any(), any());
     }
 
@@ -97,7 +103,7 @@ class AiSummaryServiceTest {
     void staleSourceMustBeRecordedAsSkipped() {
         when(aiClient.summarize(any(), any())).thenReturn("summary");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
-            .isInstanceOf(com.natsu.lightbox.service.async.TaskSkippedException.class);
+                .isInstanceOf(com.natsu.lightbox.service.async.TaskSkippedException.class);
     }
 
     private NoteEntity buildNote() {

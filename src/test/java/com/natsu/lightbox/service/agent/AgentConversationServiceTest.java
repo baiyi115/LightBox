@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.AgentConversationEntity;
@@ -41,8 +40,7 @@ class AgentConversationServiceTest {
         conversationMapper = mock(AgentConversationMapper.class);
         messageMapper = mock(AgentMessageMapper.class);
         aiProperties = new AiProperties();
-        service = new AgentConversationService(
-            conversationMapper, messageMapper, new ObjectMapper(), aiProperties);
+        service = new AgentConversationService(conversationMapper, messageMapper, new ObjectMapper(), aiProperties);
     }
 
     private void initTableInfo(Class<?> entityType) {
@@ -54,10 +52,12 @@ class AgentConversationServiceTest {
     @Test
     void createConversationShouldAssignUserAndDefaultTitle() {
         doAnswer(invocation -> {
-            AgentConversationEntity entity = invocation.getArgument(0);
-            entity.setId(10L);
-            return 1;
-        }).when(conversationMapper).insert(any(AgentConversationEntity.class));
+                    AgentConversationEntity entity = invocation.getArgument(0);
+                    entity.setId(10L);
+                    return 1;
+                })
+                .when(conversationMapper)
+                .insert(any(AgentConversationEntity.class));
 
         var response = service.createConversation(7L, "  ");
 
@@ -71,8 +71,8 @@ class AgentConversationServiceTest {
         when(conversationMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> service.listMessages(7L, 99L, 1, 50))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Agent conversation not found");
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Agent conversation not found");
 
         verify(messageMapper, times(0)).selectPage(any(), any());
     }
@@ -104,8 +104,7 @@ class AgentConversationServiceTest {
 
         List<AgentMessage> context = service.loadModelContext(7L, 10L);
 
-        assertThat(context).extracting(AgentMessage::getContent)
-            .containsExactly("最近问题", "最新回答");
+        assertThat(context).extracting(AgentMessage::getContent).containsExactly("最近问题", "最新回答");
     }
 
     @Test
@@ -115,10 +114,12 @@ class AgentConversationServiceTest {
         when(conversationMapper.selectOne(any())).thenReturn(conversation);
         AtomicLong id = new AtomicLong(100);
         doAnswer(invocation -> {
-            AgentMessageEntity entity = invocation.getArgument(0);
-            entity.setId(id.incrementAndGet());
-            return 1;
-        }).when(messageMapper).insert(any(AgentMessageEntity.class));
+                    AgentMessageEntity entity = invocation.getArgument(0);
+                    entity.setId(id.incrementAndGet());
+                    return 1;
+                })
+                .when(messageMapper)
+                .insert(any(AgentMessageEntity.class));
 
         AgentConversationService.AgentTurn turn = service.beginTurn(7L, 10L, "Summarize my notes");
 
@@ -132,10 +133,12 @@ class AgentConversationServiceTest {
     void beginTurnInRetryModeShouldOnlyInsertAssistantMessage() {
         when(conversationMapper.selectOne(any())).thenReturn(conversation(10L, 7L));
         doAnswer(invocation -> {
-            AgentMessageEntity entity = invocation.getArgument(0);
-            entity.setId(120L);
-            return 1;
-        }).when(messageMapper).insert(any(AgentMessageEntity.class));
+                    AgentMessageEntity entity = invocation.getArgument(0);
+                    entity.setId(120L);
+                    return 1;
+                })
+                .when(messageMapper)
+                .insert(any(AgentMessageEntity.class));
 
         AgentConversationService.AgentTurn turn = service.beginTurn(7L, 10L, "Summarize my notes", true);
 
@@ -161,8 +164,8 @@ class AgentConversationServiceTest {
         when(conversationMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> service.prepareRetry(7L, 10L, 9L))
-            .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Agent conversation not found");
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Agent conversation not found");
 
         verify(messageMapper, times(0)).deleteById(any(Long.class));
     }

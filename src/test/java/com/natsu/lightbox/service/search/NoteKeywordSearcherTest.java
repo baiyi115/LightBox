@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteSearchRequest;
@@ -23,14 +25,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-
 @ExtendWith(MockitoExtension.class)
 class NoteKeywordSearcherTest {
 
-    @Mock private NoteMapper noteMapper;
-    @Mock private LightboxMetrics metrics;
+    @Mock
+    private NoteMapper noteMapper;
+
+    @Mock
+    private LightboxMetrics metrics;
 
     @BeforeAll
     static void initTableInfo() {

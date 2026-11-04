@@ -29,6 +29,8 @@ public interface VectorSearchService {
      * Checks whether vector search is enabled and operational.
      */
     boolean isAvailable();
-    default boolean isIndexed(com.natsu.lightbox.entity.NoteEntity note) { return false; }
 
+    default boolean isIndexed(com.natsu.lightbox.entity.NoteEntity note) {
+        return false;
+    }
 }

@@ -21,7 +21,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 @ExtendWith(MockitoExtension.class)
 class AdminAiConfigControllerTest {
 
-    @Mock private AiConfigService aiConfigService;
+    @Mock
+    private AiConfigService aiConfigService;
 
     @Test
     void controllerShouldRequireAdminRole() {
@@ -34,15 +35,15 @@ class AdminAiConfigControllerTest {
     void getConfigShouldReturnServiceResponse() {
         AdminAiConfigController controller = new AdminAiConfigController(aiConfigService);
         AdminAiConfigResponse expected = AdminAiConfigResponse.builder()
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-****1234")
-            .configured(true)
-            .model("gpt-4o-mini")
-            .enabled(true)
-            .dailyFreeQuota(50)
-            .updatedBy(1L)
-            .updatedAt(LocalDateTime.now())
-            .build();
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-****1234")
+                .configured(true)
+                .model("gpt-4o-mini")
+                .enabled(true)
+                .dailyFreeQuota(50)
+                .updatedBy(1L)
+                .updatedAt(LocalDateTime.now())
+                .build();
         when(aiConfigService.getAdminConfig()).thenReturn(expected);
 
         assertThat(controller.getConfig().getData()).isSameAs(expected);
@@ -53,14 +54,14 @@ class AdminAiConfigControllerTest {
     void updateConfigShouldPassActorUserIdAndRequest() {
         AdminAiConfigController controller = new AdminAiConfigController(aiConfigService);
         AdminAiConfigUpdateRequest request = AdminAiConfigUpdateRequest.builder()
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-new-key")
-            .model("gpt-4o-mini")
-            .embeddingModel("text-embedding-3-small")
-            .vectorSearchEnabled(true)
-            .enabled(true)
-            .dailyFreeQuota(100)
-            .build();
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-new-key")
+                .model("gpt-4o-mini")
+                .embeddingModel("text-embedding-3-small")
+                .vectorSearchEnabled(true)
+                .enabled(true)
+                .dailyFreeQuota(100)
+                .build();
         AdminAiConfigResponse response = AdminAiConfigResponse.builder().build();
         when(aiConfigService.updateConfig(99L, request)).thenReturn(response);
 
@@ -76,15 +77,15 @@ class AdminAiConfigControllerTest {
     void testConnectionShouldPassRequestToService() {
         AdminAiConfigController controller = new AdminAiConfigController(aiConfigService);
         AdminAiConfigTestRequest request = AdminAiConfigTestRequest.builder()
-            .baseUrl("https://api.openai.com/v1")
-            .apiKey("sk-test")
-            .model("gpt-4o-mini")
-            .build();
+                .baseUrl("https://api.openai.com/v1")
+                .apiKey("sk-test")
+                .model("gpt-4o-mini")
+                .build();
         AdminAiConfigTestResponse response = AdminAiConfigTestResponse.builder()
-            .success(true)
-            .message("Connected successfully")
-            .latencyMs(120L)
-            .build();
+                .success(true)
+                .message("Connected successfully")
+                .latencyMs(120L)
+                .build();
         when(aiConfigService.testConnection(request)).thenReturn(response);
 
         assertThat(controller.testConnection(request).getData()).isSameAs(response);

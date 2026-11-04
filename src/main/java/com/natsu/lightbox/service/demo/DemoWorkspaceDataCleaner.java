@@ -26,12 +26,14 @@ public class DemoWorkspaceDataCleaner {
     private final UserMapper userMapper;
     private final DemoResources resources;
 
-    public DemoWorkspaceDataCleaner(NoteMapper noteMapper,
-                                    TagMapper tagMapper,
-                                    AgentConversationMapper conversationMapper,
-                                    OperationLogMapper operationLogMapper,
-                                    DemoSessionMapper demoSessionMapper,
-                                    UserMapper userMapper, DemoResources resources) {
+    public DemoWorkspaceDataCleaner(
+            NoteMapper noteMapper,
+            TagMapper tagMapper,
+            AgentConversationMapper conversationMapper,
+            OperationLogMapper operationLogMapper,
+            DemoSessionMapper demoSessionMapper,
+            UserMapper userMapper,
+            DemoResources resources) {
         this.resources = resources;
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
@@ -51,10 +53,9 @@ public class DemoWorkspaceDataCleaner {
         resources.queueCurrentImages(userId);
         clearWorkspace(userId);
         operationLogMapper.delete(new LambdaQueryWrapper<OperationLogEntity>()
-            .and(wrapper -> wrapper
-                .eq(OperationLogEntity::getDemoSessionId, sessionId)
-                .or()
-                .eq(OperationLogEntity::getSubjectUserId, userId)));
+                .and(wrapper -> wrapper.eq(OperationLogEntity::getDemoSessionId, sessionId)
+                        .or()
+                        .eq(OperationLogEntity::getSubjectUserId, userId)));
         demoSessionMapper.deleteById(sessionId);
         userMapper.deleteById(userId);
         return new DemoCleanupTarget(sessionId, userId);
@@ -62,11 +63,9 @@ public class DemoWorkspaceDataCleaner {
 
     @Transactional(rollbackFor = Exception.class)
     public void clearWorkspace(Long userId) {
-        conversationMapper.delete(new LambdaQueryWrapper<AgentConversationEntity>()
-            .eq(AgentConversationEntity::getUserId, userId));
-        noteMapper.delete(new LambdaQueryWrapper<NoteEntity>()
-            .eq(NoteEntity::getUserId, userId));
-        tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId));
+        conversationMapper.delete(
+                new LambdaQueryWrapper<AgentConversationEntity>().eq(AgentConversationEntity::getUserId, userId));
+        noteMapper.delete(new LambdaQueryWrapper<NoteEntity>().eq(NoteEntity::getUserId, userId));
+        tagMapper.delete(new LambdaQueryWrapper<TagEntity>().eq(TagEntity::getUserId, userId));
     }
 }

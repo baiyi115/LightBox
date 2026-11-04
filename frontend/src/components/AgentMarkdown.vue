@@ -24,13 +24,16 @@ interface Block {
   raw?: string
 }
 
-const props = withDefaults(defineProps<{
-  content: string
-  sources: Source[]
-  unavailableNoteIds?: number[]
-}>(), {
-  unavailableNoteIds: () => [],
-})
+const props = withDefaults(
+  defineProps<{
+    content: string
+    sources: Source[]
+    unavailableNoteIds?: number[]
+  }>(),
+  {
+    unavailableNoteIds: () => [],
+  },
+)
 const emit = defineEmits<{ openNote: [noteId: number] }>()
 const blocks = computed(() => parseBlocks(props.content))
 
@@ -87,12 +90,14 @@ function parseBlocks(content: string): Block[] {
     }
     const paragraph = [line]
     index += 1
-    while (index < lines.length
-      && lines[index].trim()
-      && !/^(#{1,3})\s+/.test(lines[index])
-      && !/^>\s?/.test(lines[index])
-      && !/^\s*(?:[-*]|\d+\.)\s+/.test(lines[index])
-      && !lines[index].trimStart().startsWith('```')) {
+    while (
+      index < lines.length &&
+      lines[index].trim() &&
+      !/^(#{1,3})\s+/.test(lines[index]) &&
+      !/^>\s?/.test(lines[index]) &&
+      !/^\s*(?:[-*]|\d+\.)\s+/.test(lines[index]) &&
+      !lines[index].trimStart().startsWith('```')
+    ) {
       paragraph.push(lines[index++])
     }
     result.push({ type: 'paragraph', lines: [parseInline(paragraph.join('\n'))] })
@@ -119,7 +124,9 @@ function parseInline(value: string): Token[] {
           noteId,
           preview: props.unavailableNoteIds.includes(noteId)
             ? '该引用已删除或无权访问'
-            : source.excerpt ? `${source.title}\n${source.excerpt}` : source.title,
+            : source.excerpt
+              ? `${source.title}\n${source.excerpt}`
+              : source.title,
           unavailable: props.unavailableNoteIds.includes(noteId),
         })
       } else {
@@ -145,7 +152,15 @@ function parseInline(value: string): Token[] {
         <template v-for="(token, index) in block.lines[0]" :key="index">
           <strong v-if="token.type === 'strong'">{{ token.text }}</strong>
           <code v-else-if="token.type === 'code'">{{ token.text }}</code>
-          <button v-else-if="token.type === 'reference' && token.noteId != null" type="button" class="reference" :class="{ unavailable: token.unavailable }" :aria-disabled="token.unavailable" :title="token.unavailable ? token.preview : undefined" @click="openReference(token)">
+          <button
+            v-else-if="token.type === 'reference' && token.noteId != null"
+            type="button"
+            class="reference"
+            :class="{ unavailable: token.unavailable }"
+            :aria-disabled="token.unavailable"
+            :title="token.unavailable ? token.preview : undefined"
+            @click="openReference(token)"
+          >
             {{ token.text }}<span>{{ token.preview }}</span>
           </button>
           <span v-else>{{ token.text }}</span>
@@ -156,7 +171,15 @@ function parseInline(value: string): Token[] {
           <template v-for="(token, index) in line" :key="index">
             <strong v-if="token.type === 'strong'">{{ token.text }}</strong>
             <code v-else-if="token.type === 'code'">{{ token.text }}</code>
-            <button v-else-if="token.type === 'reference' && token.noteId != null" type="button" class="reference" :class="{ unavailable: token.unavailable }" :aria-disabled="token.unavailable" :title="token.unavailable ? token.preview : undefined" @click="openReference(token)">
+            <button
+              v-else-if="token.type === 'reference' && token.noteId != null"
+              type="button"
+              class="reference"
+              :class="{ unavailable: token.unavailable }"
+              :aria-disabled="token.unavailable"
+              :title="token.unavailable ? token.preview : undefined"
+              @click="openReference(token)"
+            >
               {{ token.text }}<span>{{ token.preview }}</span>
             </button>
             <span v-else>{{ token.text }}</span>
@@ -168,7 +191,15 @@ function parseInline(value: string): Token[] {
           <template v-for="(token, index) in line" :key="index">
             <strong v-if="token.type === 'strong'">{{ token.text }}</strong>
             <code v-else-if="token.type === 'code'">{{ token.text }}</code>
-            <button v-else-if="token.type === 'reference' && token.noteId != null" type="button" class="reference" :class="{ unavailable: token.unavailable }" :aria-disabled="token.unavailable" :title="token.unavailable ? token.preview : undefined" @click="openReference(token)">
+            <button
+              v-else-if="token.type === 'reference' && token.noteId != null"
+              type="button"
+              class="reference"
+              :class="{ unavailable: token.unavailable }"
+              :aria-disabled="token.unavailable"
+              :title="token.unavailable ? token.preview : undefined"
+              @click="openReference(token)"
+            >
               {{ token.text }}<span>{{ token.preview }}</span>
             </button>
             <span v-else>{{ token.text }}</span>
@@ -179,7 +210,15 @@ function parseInline(value: string): Token[] {
         <template v-for="(token, index) in block.lines[0]" :key="index">
           <strong v-if="token.type === 'strong'">{{ token.text }}</strong>
           <code v-else-if="token.type === 'code'">{{ token.text }}</code>
-          <button v-else-if="token.type === 'reference' && token.noteId != null" type="button" class="reference" :class="{ unavailable: token.unavailable }" :aria-disabled="token.unavailable" :title="token.unavailable ? token.preview : undefined" @click="openReference(token)">
+          <button
+            v-else-if="token.type === 'reference' && token.noteId != null"
+            type="button"
+            class="reference"
+            :class="{ unavailable: token.unavailable }"
+            :aria-disabled="token.unavailable"
+            :title="token.unavailable ? token.preview : undefined"
+            @click="openReference(token)"
+          >
             {{ token.text }}<span>{{ token.preview }}</span>
           </button>
           <span v-else>{{ token.text }}</span>
@@ -201,13 +240,25 @@ function parseInline(value: string): Token[] {
   margin: 0 0 11px;
 }
 
-.agent-markdown > :last-child { margin-bottom: 0; }
-.agent-markdown h1 { font-size: 1.35em; }
-.agent-markdown h2 { font-size: 1.2em; }
-.agent-markdown h3 { font-size: 1.08em; }
+.agent-markdown > :last-child {
+  margin-bottom: 0;
+}
+.agent-markdown h1 {
+  font-size: 1.35em;
+}
+.agent-markdown h2 {
+  font-size: 1.2em;
+}
+.agent-markdown h3 {
+  font-size: 1.08em;
+}
 .agent-markdown ul,
-.agent-markdown ol { padding-left: 21px; }
-.agent-markdown li + li { margin-top: 4px; }
+.agent-markdown ol {
+  padding-left: 21px;
+}
+.agent-markdown li + li {
+  margin-top: 4px;
+}
 
 .agent-markdown blockquote {
   border-left: 2px solid var(--lb-border-strong);
@@ -215,7 +266,9 @@ function parseInline(value: string): Token[] {
   color: var(--lb-text-muted);
 }
 
-.agent-markdown blockquote p { margin-bottom: 4px; }
+.agent-markdown blockquote p {
+  margin-bottom: 4px;
+}
 
 .agent-markdown pre {
   overflow-x: auto;
@@ -294,5 +347,7 @@ function parseInline(value: string): Token[] {
 }
 
 .reference:hover > span,
-.reference:focus-visible > span { display: block; }
+.reference:focus-visible > span {
+  display: block;
+}
 </style>

@@ -35,6 +35,7 @@ class NoteSearchServiceTest {
 
     @Mock
     private NoteMapper noteMapper;
+
     @Mock
     private VectorSearchService vectorSearchService;
 
@@ -48,8 +49,9 @@ class NoteSearchServiceTest {
         user.setId(1L);
         user.setUsername("natsu");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -72,14 +74,16 @@ class NoteSearchServiceTest {
         assertThat(response.getPageNum()).isEqualTo(3);
         assertThat(response.getPageSize()).isEqualTo(10);
         assertThat(response.getTotal()).isEqualTo(25L);
-        assertThat(response.getRecords()).extracting(NoteSearchResponse::getNoteId).containsExactly(100L);
+        assertThat(response.getRecords())
+                .extracting(NoteSearchResponse::getNoteId)
+                .containsExactly(100L);
     }
 
     @Test
     void searchShouldFallBackToLikeWhenFulltextIsUnavailable() {
         NoteEntity note = note(100L, "JWT");
         when(noteMapper.searchByFulltext(eq(1L), eq("jwt"), anyInt(), anyInt()))
-            .thenThrow(new RuntimeException("FULLTEXT index missing"));
+                .thenThrow(new RuntimeException("FULLTEXT index missing"));
         when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of(note));
         when(noteMapper.countByLike(1L, "jwt")).thenReturn(1L);
         NoteSearchRequest request = new NoteSearchRequest();
@@ -90,7 +94,9 @@ class NoteSearchServiceTest {
         var response = noteSearchService.search(request);
 
         assertThat(response.getTotal()).isEqualTo(1L);
-        assertThat(response.getRecords()).extracting(NoteSearchResponse::getNoteId).containsExactly(100L);
+        assertThat(response.getRecords())
+                .extracting(NoteSearchResponse::getNoteId)
+                .containsExactly(100L);
     }
 
     @Test
@@ -121,11 +127,24 @@ class NoteSearchServiceTest {
     @Test
     void searchReferencesShouldFuseLexicalAndVectorRanks() {
         when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0))
-            .thenReturn(List.of(note(100L, "Roadmap"), note(101L, "Release plan")));
+                .thenReturn(List.of(note(100L, "Roadmap"), note(101L, "Release plan")));
         when(vectorSearchService.isAvailable()).thenReturn(true);
-        when(vectorSearchService.search(1L, "roadmap", 20, 0.35)).thenReturn(List.of(
-            VectorSearchResult.builder().noteId(101L).chunkIndex(0).title("Release plan").text("semantic hit").score(0.9).build(),
-            VectorSearchResult.builder().noteId(102L).chunkIndex(0).title("Draft").text("other").score(0.7).build()));
+        when(vectorSearchService.search(1L, "roadmap", 20, 0.35))
+                .thenReturn(List.of(
+                        VectorSearchResult.builder()
+                                .noteId(101L)
+                                .chunkIndex(0)
+                                .title("Release plan")
+                                .text("semantic hit")
+                                .score(0.9)
+                                .build(),
+                        VectorSearchResult.builder()
+                                .noteId(102L)
+                                .chunkIndex(0)
+                                .title("Draft")
+                                .text("other")
+                                .score(0.7)
+                                .build()));
         NoteEntity both = note(101L, "Release plan");
         NoteEntity semanticOnly = note(102L, "Draft");
         when(noteMapper.selectBatchIds(anySet())).thenReturn(List.of(both, semanticOnly));
@@ -143,9 +162,20 @@ class NoteSearchServiceTest {
     void searchReferencesShouldSkipVectorHitsOwnedByAnotherUserOrDeleted() {
         when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0)).thenReturn(List.of());
         when(vectorSearchService.isAvailable()).thenReturn(true);
-        when(vectorSearchService.search(1L, "roadmap", 20, 0.35)).thenReturn(List.of(
-            VectorSearchResult.builder().noteId(200L).title("Foreign").text("x").score(0.9).build(),
-            VectorSearchResult.builder().noteId(201L).title("Deleted").text("y").score(0.8).build()));
+        when(vectorSearchService.search(1L, "roadmap", 20, 0.35))
+                .thenReturn(List.of(
+                        VectorSearchResult.builder()
+                                .noteId(200L)
+                                .title("Foreign")
+                                .text("x")
+                                .score(0.9)
+                                .build(),
+                        VectorSearchResult.builder()
+                                .noteId(201L)
+                                .title("Deleted")
+                                .text("y")
+                                .score(0.8)
+                                .build()));
         NoteEntity foreign = note(200L, "Foreign");
         foreign.setUserId(2L);
         NoteEntity deleted = note(201L, "Deleted");

@@ -36,74 +36,83 @@ class NoteShareControllerHttpTest extends AuthenticatedWebTest {
 
     @Test
     void enableShareShouldReturnToken() throws Exception {
-        when(noteShareService.enableShare(eq(42L), any())).thenReturn(NoteShareResponse.builder()
-            .noteId(42L).token("share-token").enabled(true).build());
+        when(noteShareService.enableShare(eq(42L), any()))
+                .thenReturn(NoteShareResponse.builder()
+                        .noteId(42L)
+                        .token("share-token")
+                        .enabled(true)
+                        .build());
 
         mockMvc.perform(post("/api/notes/42/share")
-                .header("Authorization", authHeader())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.token").value("share-token"))
-            .andExpect(jsonPath("$.data.enabled").value(true));
+                        .header("Authorization", authHeader())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").value("share-token"))
+                .andExpect(jsonPath("$.data.enabled").value(true));
     }
 
     @Test
     void enableShareWithoutTokenShouldReturn401() throws Exception {
         mockMvc.perform(post("/api/notes/42/share")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
-            .andExpect(status().isUnauthorized());
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void getShareShouldReturnState() throws Exception {
-        when(noteShareService.getShare(42L)).thenReturn(NoteShareResponse.builder()
-            .noteId(42L).token("share-token").enabled(false).build());
+        when(noteShareService.getShare(42L))
+                .thenReturn(NoteShareResponse.builder()
+                        .noteId(42L)
+                        .token("share-token")
+                        .enabled(false)
+                        .build());
 
-        mockMvc.perform(get("/api/notes/42/share")
-                .header("Authorization", authHeader()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.enabled").value(false));
+        mockMvc.perform(get("/api/notes/42/share").header("Authorization", authHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(false));
     }
 
     @Test
     void disableShareShouldSucceed() throws Exception {
-        mockMvc.perform(delete("/api/notes/42/share")
-                .header("Authorization", authHeader()))
-            .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/notes/42/share").header("Authorization", authHeader()))
+                .andExpect(status().isOk());
 
         verify(noteShareService).disableShare(42L);
     }
 
     @Test
     void getPublicNoteByTokenShouldWorkWithoutAuth() throws Exception {
-        when(noteShareService.getPublicNote("share-token")).thenReturn(PublicNoteResponse.builder()
-            .id(42L).title("公开笔记").contentMd("# 内容").build());
+        when(noteShareService.getPublicNote("share-token"))
+                .thenReturn(PublicNoteResponse.builder()
+                        .id(42L)
+                        .title("公开笔记")
+                        .contentMd("# 内容")
+                        .build());
 
         mockMvc.perform(get("/api/public/shares/share-token"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.title").value("公开笔记"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("公开笔记"));
     }
 
     @Test
     void getPublicNoteWithUnknownTokenShouldReturn404() throws Exception {
-        when(noteShareService.getPublicNote("unknown")).thenThrow(
-            new com.natsu.lightbox.common.exception.BusinessException(
-                com.natsu.lightbox.common.ResultCode.NOT_FOUND));
+        when(noteShareService.getPublicNote("unknown"))
+                .thenThrow(new com.natsu.lightbox.common.exception.BusinessException(
+                        com.natsu.lightbox.common.ResultCode.NOT_FOUND));
 
         mockMvc.perform(get("/api/public/shares/unknown"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(404));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404));
     }
 
     @Test
     void getPublicNoteForDisabledShareShouldReturn404() throws Exception {
-        when(noteShareService.getPublicNote("disabled")).thenThrow(
-            new com.natsu.lightbox.common.exception.BusinessException(
-                com.natsu.lightbox.common.ResultCode.NOT_FOUND, "分享已关闭"));
+        when(noteShareService.getPublicNote("disabled"))
+                .thenThrow(new com.natsu.lightbox.common.exception.BusinessException(
+                        com.natsu.lightbox.common.ResultCode.NOT_FOUND, "分享已关闭"));
 
-        mockMvc.perform(get("/api/public/shares/disabled"))
-            .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/public/shares/disabled")).andExpect(status().isNotFound());
     }
 }

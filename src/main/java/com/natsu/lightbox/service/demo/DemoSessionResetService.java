@@ -28,16 +28,17 @@ public class DemoSessionResetService {
     private final DemoWorkspaceCloner workspaceCloner;
     private final DemoWorkspaceResourceCleaner resourceCleaner;
 
-    public DemoSessionResetService(DemoAccessPolicy accessPolicy,
-                                   DemoConfigMapper demoConfigMapper,
-                                   DemoReleaseMapper demoReleaseMapper,
-                                   DemoSessionMapper demoSessionMapper,
-                                   DemoSnapshotAssembler snapshotAssembler,
-                                   DemoSnapshotCodec snapshotCodec,
-                                   DemoWorkspaceDataCleaner dataCleaner,
-                                   DemoResources resources,
-                                   DemoWorkspaceCloner workspaceCloner,
-                                   DemoWorkspaceResourceCleaner resourceCleaner) {
+    public DemoSessionResetService(
+            DemoAccessPolicy accessPolicy,
+            DemoConfigMapper demoConfigMapper,
+            DemoReleaseMapper demoReleaseMapper,
+            DemoSessionMapper demoSessionMapper,
+            DemoSnapshotAssembler snapshotAssembler,
+            DemoSnapshotCodec snapshotCodec,
+            DemoWorkspaceDataCleaner dataCleaner,
+            DemoResources resources,
+            DemoWorkspaceCloner workspaceCloner,
+            DemoWorkspaceResourceCleaner resourceCleaner) {
         this.accessPolicy = accessPolicy;
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
@@ -54,8 +55,11 @@ public class DemoSessionResetService {
     public DemoResetResponse reset() {
         DemoSessionEntity current = accessPolicy.requireActiveSession();
         DemoSessionEntity session = demoSessionMapper.lockForCleanup(current.getId());
-        if (session == null || !"ACTIVE".equals(session.getStatus()) || session.getExpiresAt().isBefore(LocalDateTime.now()))
-            throw new com.natsu.lightbox.common.exception.BusinessException(com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
+        if (session == null
+                || !"ACTIVE".equals(session.getStatus())
+                || session.getExpiresAt().isBefore(LocalDateTime.now()))
+            throw new com.natsu.lightbox.common.exception.BusinessException(
+                    com.natsu.lightbox.common.ResultCode.CONFLICT, "演示会话已失效");
         DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
         if (config == null) {
             throw new IllegalStateException("Demo configuration is missing");

@@ -2,11 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from '@/utils/toast'
-import {
-  createPublicDemoSession,
-  exchangePreviewCode,
-  getPublicDemoStatus,
-} from '@/api/demo'
+import { createPublicDemoSession, exchangePreviewCode, getPublicDemoStatus } from '@/api/demo'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import type { PublicDemoStatus } from '@/types/api'
 

@@ -32,55 +32,47 @@ class FileControllerHttpTest extends AuthenticatedWebTest {
     @Test
     void uploadImageShouldReturnUrlAndMarkdown() throws Exception {
         when(imageService.uploadNoteImage(org.mockito.ArgumentMatchers.any()))
-            .thenReturn(ImageUploadResponse.builder()
-                .objectKey("note-images/abc.png")
-                .fileName("abc.png")
-                .contentType("image/png")
-                .size(1024)
-                .url("/api/public/files/note-images/abc.png")
-                .markdown("![abc](/api/public/files/note-images/abc.png)")
-                .build());
+                .thenReturn(ImageUploadResponse.builder()
+                        .objectKey("note-images/abc.png")
+                        .fileName("abc.png")
+                        .contentType("image/png")
+                        .size(1024)
+                        .url("/api/public/files/note-images/abc.png")
+                        .markdown("![abc](/api/public/files/note-images/abc.png)")
+                        .build());
 
-        MockMultipartFile file = new MockMultipartFile(
-            "file", "abc.png", MediaType.IMAGE_PNG_VALUE, new byte[1024]);
+        MockMultipartFile file = new MockMultipartFile("file", "abc.png", MediaType.IMAGE_PNG_VALUE, new byte[1024]);
 
-        mockMvc.perform(multipart("/api/files/images")
-                .file(file)
-                .header("Authorization", authHeader()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.url").value("/api/public/files/note-images/abc.png"))
-            .andExpect(jsonPath("$.data.markdown").exists());
+        mockMvc.perform(multipart("/api/files/images").file(file).header("Authorization", authHeader()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("/api/public/files/note-images/abc.png"))
+                .andExpect(jsonPath("$.data.markdown").exists());
     }
 
     @Test
     void uploadImageWithoutTokenShouldReturn401() throws Exception {
-        MockMultipartFile file = new MockMultipartFile(
-            "file", "abc.png", MediaType.IMAGE_PNG_VALUE, new byte[1024]);
+        MockMultipartFile file = new MockMultipartFile("file", "abc.png", MediaType.IMAGE_PNG_VALUE, new byte[1024]);
 
-        mockMvc.perform(multipart("/api/files/images").file(file))
-            .andExpect(status().isUnauthorized());
+        mockMvc.perform(multipart("/api/files/images").file(file)).andExpect(status().isUnauthorized());
     }
 
     @Test
     void uploadUnsupportedTypeShouldReturn400() throws Exception {
         when(imageService.uploadNoteImage(org.mockito.ArgumentMatchers.any()))
-            .thenThrow(new com.natsu.lightbox.common.exception.BusinessException(
-                com.natsu.lightbox.common.ResultCode.BAD_REQUEST, "仅支持图片格式"));
+                .thenThrow(new com.natsu.lightbox.common.exception.BusinessException(
+                        com.natsu.lightbox.common.ResultCode.BAD_REQUEST, "仅支持图片格式"));
 
-        MockMultipartFile file = new MockMultipartFile(
-            "file", "notes.txt", MediaType.TEXT_PLAIN_VALUE, "hello".getBytes());
+        MockMultipartFile file =
+                new MockMultipartFile("file", "notes.txt", MediaType.TEXT_PLAIN_VALUE, "hello".getBytes());
 
-        mockMvc.perform(multipart("/api/files/images")
-                .file(file)
-                .header("Authorization", authHeader()))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value(400));
+        mockMvc.perform(multipart("/api/files/images").file(file).header("Authorization", authHeader()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
     }
 
     @Test
     void uploadMissingFilePartShouldReturn400() throws Exception {
-        mockMvc.perform(multipart("/api/files/images")
-                .header("Authorization", authHeader()))
-            .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/files/images").header("Authorization", authHeader()))
+                .andExpect(status().isBadRequest());
     }
 }

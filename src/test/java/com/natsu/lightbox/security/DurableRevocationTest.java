@@ -5,11 +5,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.natsu.lightbox.mapper.AuthRevocationMapper;
-
+import java.time.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
-
-import java.time.*;
 
 class DurableRevocationTest {
     @Test
@@ -32,20 +30,18 @@ class DurableRevocationTest {
         long boundary = System.currentTimeMillis();
         when(database.find(anyString(), any())).thenReturn(boundary);
         var registry = new UserTokenRevocationRegistry(redis, properties, database);
-        assertThat(registry.isRevoked(1L, Instant.ofEpochMilli(boundary - 10000))).isTrue();
-        assertThat(registry.isRevoked(1L, Instant.ofEpochMilli(boundary + 10000))).isFalse();
+        assertThat(registry.isRevoked(1L, Instant.ofEpochMilli(boundary - 10000)))
+                .isTrue();
+        assertThat(registry.isRevoked(1L, Instant.ofEpochMilli(boundary + 10000)))
+                .isFalse();
         verifyNoInteractions(redis);
     }
 
     @Test
     void unavailableAuthorityMustNotAcceptUnknownRevocationState() {
         var database = mock(AuthRevocationMapper.class);
-        when(database.find(anyString(), any()))
-                .thenThrow(new IllegalStateException("database offline"));
-        assertThatThrownBy(
-                        () ->
-                                new TokenBlacklist(mock(StringRedisTemplate.class), database)
-                                        .isRevoked("token"))
+        when(database.find(anyString(), any())).thenThrow(new IllegalStateException("database offline"));
+        assertThatThrownBy(() -> new TokenBlacklist(mock(StringRedisTemplate.class), database).isRevoked("token"))
                 .isInstanceOf(IllegalStateException.class);
     }
 }

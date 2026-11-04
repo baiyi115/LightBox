@@ -45,11 +45,12 @@ public class AgentRunService {
     private final java.util.Set<Long> firstTokens = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
-    public AgentRunService(AgentRunMapper runMapper,
-                           AgentRunEventMapper runEventMapper,
-                           AgentConversationMapper conversationMapper,
-                           ObjectMapper objectMapper,
-                           LightboxMetrics metrics) {
+    public AgentRunService(
+            AgentRunMapper runMapper,
+            AgentRunEventMapper runEventMapper,
+            AgentConversationMapper conversationMapper,
+            ObjectMapper objectMapper,
+            LightboxMetrics metrics) {
         this.runMapper = runMapper;
         this.runEventMapper = runEventMapper;
         this.conversationMapper = conversationMapper;
@@ -58,11 +59,8 @@ public class AgentRunService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public AgentRunEntity createAndAcquireRun(Long userId,
-                                              Long conversationId,
-                                              String triggerType,
-                                              String inputQuery,
-                                              Long currentNoteId) {
+    public AgentRunEntity createAndAcquireRun(
+            Long userId, Long conversationId, String triggerType, String inputQuery, Long currentNoteId) {
         LocalDateTime now = LocalDateTime.now();
         AgentRunEntity run = new AgentRunEntity();
         run.setUserId(userId);
@@ -109,13 +107,16 @@ public class AgentRunService {
 
     public AgentEvent recordEvent(Long runId, AgentEvent event) {
         Long start = runStarts.get(runId);
-        if (start != null && ("answer_delta".equals(event.type()) || "answer".equals(event.type())) && firstTokens.add(runId))
+        if (start != null
+                && ("answer_delta".equals(event.type()) || "answer".equals(event.type()))
+                && firstTokens.add(runId))
             metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - start), true);
         if (TRANSIENT_EVENT_TYPES.contains(event.type())) {
             return event;
         }
-        long seq = runSequences.computeIfAbsent(runId, id -> new AtomicLong(runEventMapper.selectMaxSeqByRunId(id)))
-            .incrementAndGet();
+        long seq = runSequences
+                .computeIfAbsent(runId, id -> new AtomicLong(runEventMapper.selectMaxSeqByRunId(id)))
+                .incrementAndGet();
         AgentEvent eventWithSeq = event.withRunSeq(runId, seq);
         try {
             AgentRunEventEntity entity = new AgentRunEventEntity();
@@ -140,15 +141,14 @@ public class AgentRunService {
             return;
         }
         LocalDateTime now = LocalDateTime.now();
-        boolean isTerminal = STATUS_SUCCEEDED.equals(status)
-            || STATUS_FAILED.equals(status)
-            || STATUS_CANCELLED.equals(status);
+        boolean isTerminal =
+                STATUS_SUCCEEDED.equals(status) || STATUS_FAILED.equals(status) || STATUS_CANCELLED.equals(status);
 
         LambdaUpdateWrapper<AgentRunEntity> update = new LambdaUpdateWrapper<AgentRunEntity>()
-            .eq(AgentRunEntity::getId, runId)
-            .in(AgentRunEntity::getStatus, STATUS_CREATED, STATUS_RUNNING, STATUS_WAITING_APPROVAL)
-            .set(AgentRunEntity::getStatus, status)
-            .set(AgentRunEntity::getUpdatedAt, now);
+                .eq(AgentRunEntity::getId, runId)
+                .in(AgentRunEntity::getStatus, STATUS_CREATED, STATUS_RUNNING, STATUS_WAITING_APPROVAL)
+                .set(AgentRunEntity::getStatus, status)
+                .set(AgentRunEntity::getUpdatedAt, now);
         if (StringUtils.hasText(errorMessage)) {
             update.set(AgentRunEntity::getErrorMessage, errorMessage);
         }
@@ -159,7 +159,8 @@ public class AgentRunService {
         if (isTerminal || STATUS_WAITING_APPROVAL.equals(status)) {
             Long started = runStarts.remove(runId);
             firstTokens.remove(runId);
-            if (started != null) metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - started), false);
+            if (started != null)
+                metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - started), false);
         }
         if (isTerminal) {
             releaseRunLock(run.getConversationId(), runId);
@@ -180,9 +181,14 @@ public class AgentRunService {
     }
 
     public List<Long> waitingRunIds() {
-        return runMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AgentRunEntity>()
-            .eq(AgentRunEntity::getStatus, STATUS_WAITING_APPROVAL).orderByAsc(AgentRunEntity::getId).last("LIMIT 500"))
-            .stream().map(AgentRunEntity::getId).toList();
+        return runMapper
+                .selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AgentRunEntity>()
+                        .eq(AgentRunEntity::getStatus, STATUS_WAITING_APPROVAL)
+                        .orderByAsc(AgentRunEntity::getId)
+                        .last("LIMIT 500"))
+                .stream()
+                .map(AgentRunEntity::getId)
+                .toList();
     }
 
     public AgentRunResponse getRun(Long userId, Long runId) {
@@ -195,8 +201,7 @@ public class AgentRunService {
 
     public List<AgentRunEventResponse> getEventsAfter(Long userId, Long runId, Long afterSeq) {
         getRun(userId, runId);
-        List<AgentRunEventEntity> events = runEventMapper.selectList(
-            new LambdaQueryWrapper<AgentRunEventEntity>()
+        List<AgentRunEventEntity> events = runEventMapper.selectList(new LambdaQueryWrapper<AgentRunEventEntity>()
                 .eq(AgentRunEventEntity::getRunId, runId)
                 .gt(AgentRunEventEntity::getSeq, afterSeq != null ? afterSeq : 0L)
                 .orderByAsc(AgentRunEventEntity::getSeq));
@@ -205,12 +210,14 @@ public class AgentRunService {
 
     @EventListener(ApplicationReadyEvent.class)
     public void recoverInterruptedRuns() {
-        runMapper.update(null, new LambdaUpdateWrapper<AgentRunEntity>()
-            .in(AgentRunEntity::getStatus, STATUS_CREATED, STATUS_RUNNING)
-            .set(AgentRunEntity::getStatus, STATUS_FAILED)
-            .set(AgentRunEntity::getErrorMessage, "Interrupted by server restart")
-            .set(AgentRunEntity::getFinishedAt, LocalDateTime.now())
-            .set(AgentRunEntity::getUpdatedAt, LocalDateTime.now()));
+        runMapper.update(
+                null,
+                new LambdaUpdateWrapper<AgentRunEntity>()
+                        .in(AgentRunEntity::getStatus, STATUS_CREATED, STATUS_RUNNING)
+                        .set(AgentRunEntity::getStatus, STATUS_FAILED)
+                        .set(AgentRunEntity::getErrorMessage, "Interrupted by server restart")
+                        .set(AgentRunEntity::getFinishedAt, LocalDateTime.now())
+                        .set(AgentRunEntity::getUpdatedAt, LocalDateTime.now()));
         conversationMapper.clearAllActiveRuns();
     }
 }

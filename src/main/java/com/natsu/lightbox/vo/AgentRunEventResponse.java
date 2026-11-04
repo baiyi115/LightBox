@@ -25,12 +25,12 @@ public class AgentRunEventResponse {
             return null;
         }
         return AgentRunEventResponse.builder()
-            .id(entity.getId())
-            .runId(entity.getRunId())
-            .seq(entity.getSeq())
-            .eventType(entity.getEventType())
-            .payloadJson(entity.getPayloadJson())
-            .createdAt(entity.getCreatedAt())
-            .build();
+                .id(entity.getId())
+                .runId(entity.getRunId())
+                .seq(entity.getSeq())
+                .eventType(entity.getEventType())
+                .payloadJson(entity.getPayloadJson())
+                .createdAt(entity.getCreatedAt())
+                .build();
     }
 }

@@ -32,8 +32,8 @@ public class NoteShareController {
     @PostMapping("/notes/{id}/share")
     @RequireDemoCapability(DemoCapability.SHARE)
     @OperationLog(module = "NOTE_SHARE", operationType = "ENABLE", description = "Enable note share")
-    public ApiResponse<NoteShareResponse> enableShare(@PathVariable Long id,
-                                                      @RequestBody(required = false) UpdateNoteShareRequest request) {
+    public ApiResponse<NoteShareResponse> enableShare(
+            @PathVariable Long id, @RequestBody(required = false) UpdateNoteShareRequest request) {
         return ApiResponse.success(noteShareService.enableShare(id, request));
     }
 

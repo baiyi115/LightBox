@@ -2,7 +2,6 @@ package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.service.ai.AiProperties;
@@ -26,16 +25,22 @@ class SystemHealthServiceTest {
 
     @Mock
     private DataSource dataSource;
+
     @Mock
     private StringRedisTemplate redisTemplate;
+
     @Mock
     private MinioClient minioClient;
+
     @Mock
     private Connection connection;
+
     @Mock
     private RedisConnectionFactory redisConnectionFactory;
+
     @Mock
     private RedisConnection redisConnection;
+
     private AiProperties aiProperties;
     private MinioProperties minioProperties;
     private SystemHealthService systemHealthService;
@@ -48,9 +53,9 @@ class SystemHealthServiceTest {
         aiProperties.setApiKey("key");
         aiProperties.setModel("model");
         minioProperties = new MinioProperties(
-            "http://127.0.0.1:9000", "http://127.0.0.1:9000", "access", "secret", "lightbox", "note-images", 1024);
-        systemHealthService = new SystemHealthService(
-            dataSource, redisTemplate, minioClient, minioProperties, aiProperties);
+                "http://127.0.0.1:9000", "http://127.0.0.1:9000", "access", "secret", "lightbox", "note-images", 1024);
+        systemHealthService =
+                new SystemHealthService(dataSource, redisTemplate, minioClient, minioProperties, aiProperties);
     }
 
     @Test
@@ -60,10 +65,8 @@ class SystemHealthServiceTest {
         SystemHealthResponse response = systemHealthService.check();
 
         assertThat(response.getStatus()).isEqualTo("UP");
-        assertThat(response.getDependencies()).extracting("name")
-            .containsExactly("database", "redis", "minio", "ai");
-        assertThat(response.getDependencies()).extracting("status")
-            .containsExactly("UP", "UP", "UP", "UP");
+        assertThat(response.getDependencies()).extracting("name").containsExactly("database", "redis", "minio", "ai");
+        assertThat(response.getDependencies()).extracting("status").containsExactly("UP", "UP", "UP", "UP");
     }
 
     @Test

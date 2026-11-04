@@ -1,6 +1,5 @@
 package com.natsu.lightbox.common.aop;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -9,7 +8,6 @@ import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.security.AuthTokenType;
 import com.natsu.lightbox.security.LoginUser;
-import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +26,7 @@ class OperationLogAspectTest {
 
     @Mock
     private OperationLogMapper operationLogMapper;
+
     @Mock
     private ProceedingJoinPoint joinPoint;
 
@@ -39,8 +38,9 @@ class OperationLogAspectTest {
 
     @Test
     void aroundShouldPersistOperationLog() throws Throwable {
-        OperationLogAspect aspect = new OperationLogAspect(operationLogMapper,
-            new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
+        OperationLogAspect aspect = new OperationLogAspect(
+                operationLogMapper,
+                new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
         OperationLog operationLog = DummyHandler.class.getMethod("handle").getAnnotation(OperationLog.class);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -53,10 +53,10 @@ class OperationLogAspectTest {
         user.setId(1L);
         user.setUsername("natsu");
         user.setPassword("pwd");
-        LoginUser loginUser = new LoginUser(user)
-            .withTokenContext(AuthTokenType.DEMO, 7L, "demo-session-id");
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        LoginUser loginUser = new LoginUser(user).withTokenContext(AuthTokenType.DEMO, 7L, "demo-session-id");
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
 
         when(joinPoint.proceed()).thenReturn(null);
 
@@ -77,8 +77,6 @@ class OperationLogAspectTest {
     static class DummyHandler {
 
         @OperationLog(module = "NOTE", operationType = "CREATE", description = "Create note")
-        public void handle() {
-        }
+        public void handle() {}
     }
 }
-

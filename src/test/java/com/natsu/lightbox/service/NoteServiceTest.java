@@ -11,6 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.dto.CreateNoteRequest;
@@ -22,13 +24,11 @@ import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
+import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
-import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.TagResponse;
@@ -57,45 +57,71 @@ class NoteServiceTest {
 
     @Mock
     private NoteMapper noteMapper;
+
     @Mock
     private NoteTagMapper noteTagMapper;
+
     @Mock
     private TagService tagService;
+
     @Mock
     private NoteRevisionService noteRevisionService;
+
     @Mock
     private NoteLinkService noteLinkService;
+
     @Mock
     private NoteShareService noteShareService;
+
     @Mock
     private NoteCacheService cacheService;
+
     @Mock
     private AsyncTaskEnqueuer asyncTaskEnqueuer;
+
     @Mock
     private DemoAccessPolicy demoAccessPolicy;
+
     @Mock
     private ResourceManifestStore resourceManifests;
+
     @Mock
     private VectorSearchService vectorSearchService;
+
     @Mock
     private NoteConflictSnapshotReader conflictSnapshotReader;
+
     @Mock
     private ImageService imageService;
+
     private NoteService noteService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy,
-            resourceManifests, vectorSearchService);
+                asyncTaskEnqueuer,
+                new AfterCommitExecutor(),
+                cacheService,
+                demoAccessPolicy,
+                resourceManifests,
+                vectorSearchService);
         noteService = new NoteService(
-            noteMapper, noteTagMapper, tagService,
-            noteRevisionService, noteLinkService, noteShareService, cacheService, mutationSideEffects,
-            conflictSnapshotReader, imageService);
-        lenient().when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
-            Supplier<?> loader = invocation.getArgument(4);
-            return loader.get();
-        });
+                noteMapper,
+                noteTagMapper,
+                tagService,
+                noteRevisionService,
+                noteLinkService,
+                noteShareService,
+                cacheService,
+                mutationSideEffects,
+                conflictSnapshotReader,
+                imageService);
+        lenient()
+                .when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    Supplier<?> loader = invocation.getArgument(4);
+                    return loader.get();
+                });
         lenient().when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
 
         UserEntity user = new UserEntity();
@@ -103,8 +129,9 @@ class NoteServiceTest {
         user.setUsername("natsu");
         user.setPassword("pwd");
         LoginUser loginUser = new LoginUser(user);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     @AfterEach
@@ -170,7 +197,6 @@ class NoteServiceTest {
         noteEntity.setUpdatedAt(LocalDateTime.of(2026, 7, 6, 11, 0));
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
 
-
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Spring Boot Search");
         request.setContentMd("# ES\ncontent");
@@ -190,7 +216,10 @@ class NoteServiceTest {
         noteEntity.setVersion(2L);
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
         when(conflictSnapshotReader.read(eq(100L), eq(1L)))
-            .thenReturn(NoteConflictResponse.builder().version(5L).updatedAt(LocalDateTime.now()).build());
+                .thenReturn(NoteConflictResponse.builder()
+                        .version(5L)
+                        .updatedAt(LocalDateTime.now())
+                        .build());
 
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Conflicting update");
@@ -198,9 +227,8 @@ class NoteServiceTest {
         request.setExpectedVersion(1L);
 
         var conflict = org.junit.jupiter.api.Assertions.assertThrows(
-            com.natsu.lightbox.common.exception.BusinessException.class,
-            () -> noteService.updateNote(100L, request)
-        );
+                com.natsu.lightbox.common.exception.BusinessException.class,
+                () -> noteService.updateNote(100L, request));
         assertThat(conflict.getData()).isInstanceOf(NoteConflictResponse.class);
         assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(5L);
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
@@ -213,7 +241,10 @@ class NoteServiceTest {
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
         when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
         when(conflictSnapshotReader.read(eq(100L), eq(1L)))
-            .thenReturn(NoteConflictResponse.builder().version(4L).updatedAt(LocalDateTime.now()).build());
+                .thenReturn(NoteConflictResponse.builder()
+                        .version(4L)
+                        .updatedAt(LocalDateTime.now())
+                        .build());
 
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Concurrent update title");
@@ -221,9 +252,8 @@ class NoteServiceTest {
         request.setExpectedVersion(1L);
 
         var conflict = org.junit.jupiter.api.Assertions.assertThrows(
-            com.natsu.lightbox.common.exception.BusinessException.class,
-            () -> noteService.updateNote(100L, request)
-        );
+                com.natsu.lightbox.common.exception.BusinessException.class,
+                () -> noteService.updateNote(100L, request));
         assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(4L);
         // Snapshot must only be written after the CAS succeeds, otherwise racing
         // transactions collide on the revision unique key before the 409 surfaces.
@@ -244,8 +274,9 @@ class NoteServiceTest {
         noteService.updateNote(100L, request);
 
         ArgumentCaptor<NoteEntity> snapshotCaptor = ArgumentCaptor.forClass(NoteEntity.class);
-        verify(noteRevisionService).saveSnapshotIfChanged(
-            snapshotCaptor.capture(), eq("Updated title"), eq("# new content"), any(), any(), any(), any());
+        verify(noteRevisionService)
+                .saveSnapshotIfChanged(
+                        snapshotCaptor.capture(), eq("Updated title"), eq("# new content"), any(), any(), any(), any());
         assertThat(snapshotCaptor.getValue().getTitle()).isEqualTo("Spring Boot Search");
         assertThat(snapshotCaptor.getValue().getContentMd()).isEqualTo("# ES\ncontent");
     }
@@ -256,12 +287,10 @@ class NoteServiceTest {
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
         when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
         when(conflictSnapshotReader.read(eq(100L), eq(1L)))
-            .thenReturn(NoteConflictResponse.builder().version(4L).build());
+                .thenReturn(NoteConflictResponse.builder().version(4L).build());
 
         var conflict = org.junit.jupiter.api.Assertions.assertThrows(
-            com.natsu.lightbox.common.exception.BusinessException.class,
-            () -> noteService.deleteNote(100L)
-        );
+                com.natsu.lightbox.common.exception.BusinessException.class, () -> noteService.deleteNote(100L));
         assertThat(conflict.getData()).isInstanceOf(NoteConflictResponse.class);
         verify(noteShareService, never()).disableShare(any(), any());
     }
@@ -319,7 +348,7 @@ class NoteServiceTest {
         request.setCover("url(https://example.com/tracker.png)");
 
         assertThatThrownBy(() -> noteService.updateMeta(100L, request))
-            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
+                .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
         verify(noteMapper, never()).update(any(), any());
     }
 
@@ -329,15 +358,15 @@ class NoteServiceTest {
         noteEntity.setIcon("📄");
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
         when(tagService.listTagsByNoteId(100L))
-            .thenReturn(List.of(TagResponse.builder().id(1L).name("Java").build()));
+                .thenReturn(List.of(TagResponse.builder().id(1L).name("Java").build()));
 
         NoteService.NoteExport export = noteService.exportMarkdown(100L);
 
         assertThat(export.fileName()).isEqualTo("Spring Boot Search.md");
         assertThat(export.content())
-            .startsWith("---\ntitle: \"Spring Boot Search\"\nicon: \"📄\"\n")
-            .contains("tags:\n  - \"Java\"\n")
-            .endsWith("---\n\n# ES\ncontent\n");
+                .startsWith("---\ntitle: \"Spring Boot Search\"\nicon: \"📄\"\n")
+                .contains("tags:\n  - \"Java\"\n")
+                .endsWith("---\n\n# ES\ncontent\n");
     }
 
     @Test
@@ -433,19 +462,21 @@ class NoteServiceTest {
         when(noteMapper.selectOne(any())).thenReturn(buildExistingNote());
         when(noteRevisionService.findRevisionContents(100L)).thenReturn(List.of());
         when(imageService.extractImageObjectKeys(any()))
-            .thenReturn(new java.util.LinkedHashSet<>(List.of(
-                "note-images/1/a.png", "note-images/1/b.png")));
-        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/a.png")).thenReturn(2L);
-        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/b.png")).thenReturn(0L);
+                .thenReturn(new java.util.LinkedHashSet<>(List.of("note-images/1/a.png", "note-images/1/b.png")));
+        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/a.png"))
+                .thenReturn(2L);
+        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/b.png"))
+                .thenReturn(0L);
 
-        when(imageService.ownedDeletableKeys(eq(1L), any())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(1)));
+        when(imageService.ownedDeletableKeys(eq(1L), any()))
+                .thenAnswer(invocation -> List.copyOf(invocation.getArgument(1)));
 
         noteService.purgeNote(100L);
 
         // Deletion is queued as a durable resource manifest, executed after commit.
         @SuppressWarnings("unchecked")
         ArgumentCaptor<java.util.Collection<String>> cleanupCaptor =
-            ArgumentCaptor.forClass(java.util.Collection.class);
+                ArgumentCaptor.forClass(java.util.Collection.class);
         verify(resourceManifests).queue(eq(1L), cleanupCaptor.capture());
         assertThat(cleanupCaptor.getValue()).containsExactly("note-images/1/b.png");
         verify(noteMapper).deleteById(100L);
@@ -470,8 +501,8 @@ class NoteServiceTest {
 
         // Gap sorting rewrites both rows: the moved page lands on 0 and the
         // sibling moves to 100, leaving room for more drags.
-        verify(noteMapper, org.mockito.Mockito.times(2)).update(isNull(),
-            any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
+        verify(noteMapper, org.mockito.Mockito.times(2))
+                .update(isNull(), any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
         verify(cacheService).evictNoteLists(1L);
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
     }
@@ -512,4 +543,3 @@ class NoteServiceTest {
         return noteEntity;
     }
 }
-

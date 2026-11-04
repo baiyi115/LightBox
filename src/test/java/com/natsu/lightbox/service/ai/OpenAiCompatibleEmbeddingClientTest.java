@@ -22,38 +22,39 @@ class OpenAiCompatibleEmbeddingClientTest {
     private final AiProperties aiProperties = new AiProperties();
 
     private OpenAiCompatibleEmbeddingClient client(AiConfigService aiConfigService) {
-        return new OpenAiCompatibleEmbeddingClient(
-            mock(RestClient.class), aiConfigService, aiProperties, objectMapper);
+        return new OpenAiCompatibleEmbeddingClient(mock(RestClient.class), aiConfigService, aiProperties, objectMapper);
     }
 
     @Test
     void resolveEmbeddingEndpointShouldAppendPathToVersionedBaseUrl() {
         assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint("https://api.example.com/v1"))
-            .isEqualTo("https://api.example.com/v1/embeddings");
+                .isEqualTo("https://api.example.com/v1/embeddings");
     }
 
     @Test
     void resolveEmbeddingEndpointShouldTolerateTrailingSlashAndFullPaths() {
         assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint("https://api.example.com/v1/"))
-            .isEqualTo("https://api.example.com/v1/embeddings");
+                .isEqualTo("https://api.example.com/v1/embeddings");
         assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint("https://api.example.com/v1/embeddings"))
-            .isEqualTo("https://api.example.com/v1/embeddings");
-        assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint("https://api.example.com/v1/chat/completions"))
-            .isEqualTo("https://api.example.com/v1/embeddings");
+                .isEqualTo("https://api.example.com/v1/embeddings");
+        assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(
+                        "https://api.example.com/v1/chat/completions"))
+                .isEqualTo("https://api.example.com/v1/embeddings");
     }
 
     @Test
     void resolveEmbeddingEndpointShouldFallBackToRelativePathWhenBaseUrlBlank() {
-        assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(null)).isEqualTo("/embeddings");
+        assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint(null))
+                .isEqualTo("/embeddings");
         assertThat(OpenAiCompatibleEmbeddingClient.resolveEmbeddingEndpoint("")).isEqualTo("/embeddings");
     }
 
     @Test
     void embeddingConfigShouldFallBackToChatConfigWhenNotSetSeparately() {
         EffectiveAiConfig chatOnly = EffectiveAiConfig.builder()
-            .baseUrl("https://api.deepseek.com/v1")
-            .apiKey("sk-chat-key")
-            .build();
+                .baseUrl("https://api.deepseek.com/v1")
+                .apiKey("sk-chat-key")
+                .build();
 
         assertThat(chatOnly.getEffectiveEmbeddingBaseUrl()).isEqualTo("https://api.deepseek.com/v1");
         assertThat(chatOnly.getEffectiveEmbeddingApiKey()).isEqualTo("sk-chat-key");
@@ -62,11 +63,11 @@ class OpenAiCompatibleEmbeddingClientTest {
     @Test
     void embeddingConfigShouldPreferDedicatedEndpointAndCredentials() {
         EffectiveAiConfig split = EffectiveAiConfig.builder()
-            .baseUrl("https://api.deepseek.com/v1")
-            .apiKey("sk-chat-key")
-            .embeddingBaseUrl("https://api.siliconflow.cn/v1")
-            .embeddingApiKey("sk-embed-key")
-            .build();
+                .baseUrl("https://api.deepseek.com/v1")
+                .apiKey("sk-chat-key")
+                .embeddingBaseUrl("https://api.siliconflow.cn/v1")
+                .embeddingApiKey("sk-embed-key")
+                .build();
 
         assertThat(split.getEffectiveEmbeddingBaseUrl()).isEqualTo("https://api.siliconflow.cn/v1");
         assertThat(split.getEffectiveEmbeddingApiKey()).isEqualTo("sk-embed-key");
@@ -77,13 +78,13 @@ class OpenAiCompatibleEmbeddingClientTest {
         // The admin row carries chat credentials only; pointing embeddings at a
         // different provider has to work without touching that row.
         EffectiveAiConfig dbRow = EffectiveAiConfig.builder()
-            .baseUrl("https://api.deepseek.com/v1")
-            .apiKey("sk-chat-key")
-            .embeddingModel("BAAI/bge-m3")
-            .embeddingBaseUrl("https://api.siliconflow.cn/v1")
-            .embeddingApiKey("sk-embed-key")
-            .vectorSearchEnabled(true)
-            .build();
+                .baseUrl("https://api.deepseek.com/v1")
+                .apiKey("sk-chat-key")
+                .embeddingModel("BAAI/bge-m3")
+                .embeddingBaseUrl("https://api.siliconflow.cn/v1")
+                .embeddingApiKey("sk-embed-key")
+                .vectorSearchEnabled(true)
+                .build();
         AiConfigService aiConfigService = mock(AiConfigService.class);
         when(aiConfigService.getEffectiveConfig()).thenReturn(dbRow);
 
@@ -98,12 +99,12 @@ class OpenAiCompatibleEmbeddingClientTest {
     @Test
     void isAvailableShouldBeFalseWhenTheAdminRowDisablesVectorSearch() {
         EffectiveAiConfig dbRow = EffectiveAiConfig.builder()
-            .baseUrl("https://api.example.com/v1")
-            .apiKey("sk-key")
-            .embeddingBaseUrl("https://api.example.com/v1")
-            .embeddingApiKey("sk-key")
-            .vectorSearchEnabled(false)
-            .build();
+                .baseUrl("https://api.example.com/v1")
+                .apiKey("sk-key")
+                .embeddingBaseUrl("https://api.example.com/v1")
+                .embeddingApiKey("sk-key")
+                .vectorSearchEnabled(false)
+                .build();
         AiConfigService aiConfigService = mock(AiConfigService.class);
         when(aiConfigService.getEffectiveConfig()).thenReturn(dbRow);
 

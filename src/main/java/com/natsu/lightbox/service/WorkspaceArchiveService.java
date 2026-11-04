@@ -10,18 +10,15 @@ import com.natsu.lightbox.mapper.*;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.demo.*;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
-
-import lombok.RequiredArgsConstructor;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
-
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.zip.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
@@ -56,14 +53,9 @@ public class WorkspaceArchiveService {
             List<String> tagKeys) {}
 
     public record Archive(
-            int archiveVersion,
-            List<Folder> folders,
-            List<Tag> tags,
-            List<Note> notes,
-            Map<String, String> assets) {}
+            int archiveVersion, List<Folder> folders, List<Tag> tags, List<Note> notes, Map<String, String> assets) {}
 
-    public record ImportResult(
-            Map<String, Long> notes, int folders, int images, List<String> warnings) {}
+    public record ImportResult(Map<String, Long> notes, int folders, int images, List<String> warnings) {}
 
     private static BusinessException invalid(String message) {
         return new BusinessException(ResultCode.BAD_REQUEST, message);
@@ -76,49 +68,40 @@ public class WorkspaceArchiveService {
     @Transactional(readOnly = true)
     public byte[] exportWorkspace() {
         Long user = SecurityUtils.getCurrentUserId();
-        var sourceNotes =
-                notes.selectList(
-                        new LambdaQueryWrapper<NoteEntity>()
-                                .eq(NoteEntity::getUserId, user)
-                                .isNull(NoteEntity::getDeletedAt)
-                                .orderByAsc(NoteEntity::getId)
-                                .last("LIMIT 501"));
-        var sourceTags =
-                tags.selectList(
-                        new LambdaQueryWrapper<TagEntity>()
-                                .eq(TagEntity::getUserId, user)
-                                .last("LIMIT 501"));
-        if (sourceNotes.size() > 500 || sourceTags.size() > 500)
-            throw invalid("单次导出最多 500 篇笔记和标签");
+        var sourceNotes = notes.selectList(new LambdaQueryWrapper<NoteEntity>()
+                .eq(NoteEntity::getUserId, user)
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByAsc(NoteEntity::getId)
+                .last("LIMIT 501"));
+        var sourceTags = tags.selectList(new LambdaQueryWrapper<TagEntity>()
+                .eq(TagEntity::getUserId, user)
+                .last("LIMIT 501"));
+        if (sourceNotes.size() > 500 || sourceTags.size() > 500) throw invalid("单次导出最多 500 篇笔记和标签");
         Map<Long, List<String>> tagMap = new HashMap<>();
         if (!sourceNotes.isEmpty()) {
-            var links =
-                    noteTags.selectList(
-                            new LambdaQueryWrapper<NoteTagEntity>()
-                                    .in(
-                                            NoteTagEntity::getNoteId,
-                                            sourceNotes.stream().map(NoteEntity::getId).toList()));
+            var links = noteTags.selectList(new LambdaQueryWrapper<NoteTagEntity>()
+                    .in(
+                            NoteTagEntity::getNoteId,
+                            sourceNotes.stream().map(NoteEntity::getId).toList()));
             for (var link : links)
                 tagMap.computeIfAbsent(link.getNoteId(), id -> new ArrayList<>())
                         .add(key(link.getTagId()));
         }
-        Set<Long> exportedIds = sourceNotes.stream().map(NoteEntity::getId).collect(java.util.stream.Collectors.toSet());
-        var exportedNotes =
-                sourceNotes.stream()
-                        .map(
-                                n ->
-                                        new Note(
-                                                key(n.getId()),
-                                                n.getTitle(),
-                                                n.getContentMd(),
-                                                null,
-                                                exportedIds.contains(n.getParentId()) ? key(n.getParentId()) : null,
-                                                n.getSortOrder() == null ? 0 : n.getSortOrder(),
-                                                Boolean.TRUE.equals(n.getPinned()),
-                                                n.getIcon(),
-                                                n.getCover(),
-                                                tagMap.getOrDefault(n.getId(), List.of())))
-                        .toList();
+        Set<Long> exportedIds =
+                sourceNotes.stream().map(NoteEntity::getId).collect(java.util.stream.Collectors.toSet());
+        var exportedNotes = sourceNotes.stream()
+                .map(n -> new Note(
+                        key(n.getId()),
+                        n.getTitle(),
+                        n.getContentMd(),
+                        null,
+                        exportedIds.contains(n.getParentId()) ? key(n.getParentId()) : null,
+                        n.getSortOrder() == null ? 0 : n.getSortOrder(),
+                        Boolean.TRUE.equals(n.getPinned()),
+                        n.getIcon(),
+                        n.getCover(),
+                        tagMap.getOrDefault(n.getId(), List.of())))
+                .toList();
         Map<String, String> assets = new LinkedHashMap<>();
         Map<String, byte[]> contents = new LinkedHashMap<>();
         int total = 0;
@@ -128,37 +111,31 @@ public class WorkspaceArchiveService {
                 total += text.length;
                 contents.put("notes/" + note.key() + ".md", text);
                 for (String image : images.extractImageObjectKeys(note.contentMd())) {
-                    if (!image.startsWith(images.imagePrefix() + "/" + user + "/")
-                            || assets.containsKey(image)) continue;
+                    if (!image.startsWith(images.imagePrefix() + "/" + user + "/") || assets.containsKey(image))
+                        continue;
                     var stored = images.openPublicImage(image);
                     byte[] bytes;
                     try (InputStream input = stored.inputStream()) {
-                        if (stored.contentLength() > MAX_BYTES - total)
-                            throw invalid("导出内容超过 32MB，请分批整理数据");
+                        if (stored.contentLength() > MAX_BYTES - total) throw invalid("导出内容超过 32MB，请分批整理数据");
                         bytes = readBounded(input, MAX_BYTES - total);
                     }
                     total += bytes.length;
-                    String name =
-                            "assets/"
-                                    + assets.size()
-                                    + "-"
-                                    + image.substring(image.lastIndexOf('/') + 1);
+                    String name = "assets/" + assets.size() + "-" + image.substring(image.lastIndexOf('/') + 1);
                     assets.put(image, name);
                     contents.put(name, bytes);
                 }
                 if (total > MAX_BYTES / 2) throw invalid("导出内容超过安全大小限制");
             }
-            Archive archive =
-                    new Archive(
-                            ARCHIVE_VERSION,
-                            // Pages live in the note tree; the folder list only exists
-                            // so archives written before the merge keep importing.
-                            List.of(),
-                            sourceTags.stream()
-                                    .map(t -> new Tag(key(t.getId()), t.getName(), t.getColor()))
-                                    .toList(),
-                            exportedNotes,
-                            assets);
+            Archive archive = new Archive(
+                    ARCHIVE_VERSION,
+                    // Pages live in the note tree; the folder list only exists
+                    // so archives written before the merge keep importing.
+                    List.of(),
+                    sourceTags.stream()
+                            .map(t -> new Tag(key(t.getId()), t.getName(), t.getColor()))
+                            .toList(),
+                    exportedNotes,
+                    assets);
             byte[] manifest = json.writeValueAsBytes(archive);
             if (total + manifest.length > MAX_BYTES) throw invalid("导出内容超过 32MB");
             contents.put("manifest.json", manifest);
@@ -204,14 +181,12 @@ public class WorkspaceArchiveService {
             } else if (name.toLowerCase(Locale.ROOT).endsWith(".md")) {
                 try (InputStream input = file.getInputStream()) {
                     entries.put(
-                            Path.of(name.replace("\\", "/")).getFileName().toString(),
-                            readBounded(input, MAX_BYTES));
+                            Path.of(name.replace("\\", "/")).getFileName().toString(), readBounded(input, MAX_BYTES));
                 }
             } else throw invalid("仅支持 .md 和 .zip");
-            Archive archive =
-                    entries.containsKey("manifest.json")
-                            ? json.readValue(entries.get("manifest.json"), Archive.class)
-                            : markdownArchive(entries);
+            Archive archive = entries.containsKey("manifest.json")
+                    ? json.readValue(entries.get("manifest.json"), Archive.class)
+                    : markdownArchive(entries);
             validate(archive);
             String generation = UUID.randomUUID().toString();
             Map<String, MultipartFile> assetFiles = new LinkedHashMap<>();
@@ -220,20 +195,16 @@ public class WorkspaceArchiveService {
                 validatePath(asset.getValue());
                 byte[] bytes = entries.get(asset.getValue());
                 if (bytes == null) throw invalid("缺少图片：" + asset.getValue());
-                String contentType =
-                        java.net.URLConnection.guessContentTypeFromName(asset.getValue());
+                String contentType = java.net.URLConnection.guessContentTypeFromName(asset.getValue());
                 var image = new BytesFile(asset.getValue(), contentType, bytes);
                 String target = images.plannedArchiveKey(image, generation);
                 assetFiles.put(asset.getKey(), image);
                 replacement.put(asset.getKey(), target);
             }
-            var manifest =
-                    replacement.isEmpty()
-                            ? null
-                            : manifests.stage(
-                                    SecurityUtils.getCurrentUserId(), replacement.values());
-            for (var asset : assetFiles.entrySet())
-                images.uploadNoteImage(asset.getValue(), generation);
+            var manifest = replacement.isEmpty()
+                    ? null
+                    : manifests.stage(SecurityUtils.getCurrentUserId(), replacement.values());
+            for (var asset : assetFiles.entrySet()) images.uploadNoteImage(asset.getValue(), generation);
             // Archived folders (only present in v1 archives and Markdown ZIPs)
             // become empty pages in the note tree.
             Map<String, Long> folderIds = new LinkedHashMap<>();
@@ -242,8 +213,7 @@ public class WorkspaceArchiveService {
                 int before = remaining.size();
                 for (var iterator = remaining.iterator(); iterator.hasNext(); ) {
                     Folder folder = iterator.next();
-                    if (folder.parentKey() != null && !folderIds.containsKey(folder.parentKey()))
-                        continue;
+                    if (folder.parentKey() != null && !folderIds.containsKey(folder.parentKey())) continue;
                     var request = new CreateNoteRequest();
                     request.setTitle(folder.name());
                     request.setContentMd("");
@@ -274,8 +244,7 @@ public class WorkspaceArchiveService {
                 int before = pending.size();
                 for (var iterator = pending.iterator(); iterator.hasNext(); ) {
                     Note note = iterator.next();
-                    if (note.parentKey() != null && !noteIds.containsKey(note.parentKey()))
-                        continue;
+                    if (note.parentKey() != null && !noteIds.containsKey(note.parentKey())) continue;
                     String content = note.contentMd();
                     for (var asset : replacement.entrySet())
                         content = content.replace(asset.getKey(), asset.getValue());
@@ -295,8 +264,7 @@ public class WorkspaceArchiveService {
             }
             for (Note note : archive.notes()) {
                 String content = note.contentMd();
-                for (var asset : replacement.entrySet())
-                    content = content.replace(asset.getKey(), asset.getValue());
+                for (var asset : replacement.entrySet()) content = content.replace(asset.getKey(), asset.getValue());
                 String remapped = remapNoteLinks(content, noteIds);
                 if (content.equals(remapped)) continue;
                 var current = noteService.getFreshNoteDetail(noteIds.get(note.key()));
@@ -315,11 +283,8 @@ public class WorkspaceArchiveService {
                     folderIds.size(),
                     replacement.size(),
                     !entries.containsKey("manifest.json")
-                                    && entries.keySet().stream()
-                                            .anyMatch(
-                                                    path ->
-                                                            !path.toLowerCase(Locale.ROOT)
-                                                                    .endsWith(".md"))
+                                    && entries.keySet().stream().anyMatch(path -> !path.toLowerCase(Locale.ROOT)
+                                            .endsWith(".md"))
                             ? List.of("普通 Markdown ZIP 仅导入文本与目录；图片往返请使用 LightBox 导出的工作区 ZIP")
                             : List.of());
         } catch (IOException ex) {
@@ -334,15 +299,12 @@ public class WorkspaceArchiveService {
     }
 
     static String remapNoteLinks(String content, Map<String, Long> ids) {
-        var matcher =
-                java.util.regex.Pattern.compile("(?<=[(\"'])/notes/([0-9]+)(?=[)#?\"'])")
-                        .matcher(content);
-        return matcher.replaceAll(
-                match -> {
-                    Long target = ids.get(match.group(1));
-                    return java.util.regex.Matcher.quoteReplacement(
-                            target == null ? match.group() : "/notes/" + target);
-                });
+        var matcher = java.util.regex.Pattern.compile("(?<=[(\"'])/notes/([0-9]+)(?=[)#?\"'])")
+                .matcher(content);
+        return matcher.replaceAll(match -> {
+            Long target = ids.get(match.group(1));
+            return java.util.regex.Matcher.quoteReplacement(target == null ? match.group() : "/notes/" + target);
+        });
     }
 
     private Archive markdownArchive(Map<String, byte[]> entries) {
@@ -358,22 +320,20 @@ public class WorkspaceArchiveService {
                 parent = path;
             }
             String title = parts[parts.length - 1].replaceFirst("(?i)\\.md$", "");
-            imported.add(
-                    new Note(
-                            entry.getKey(),
-                            title,
-                            new String(entry.getValue(), StandardCharsets.UTF_8),
-                            parent,
-                            null,
-                            0,
-                            false,
-                            null,
-                            null,
-                            List.of()));
+            imported.add(new Note(
+                    entry.getKey(),
+                    title,
+                    new String(entry.getValue(), StandardCharsets.UTF_8),
+                    parent,
+                    null,
+                    0,
+                    false,
+                    null,
+                    null,
+                    List.of()));
         }
         if (imported.isEmpty()) throw invalid("ZIP 中没有 Markdown 笔记");
-        return new Archive(
-                ARCHIVE_VERSION, new ArrayList<>(directories.values()), List.of(), imported, Map.of());
+        return new Archive(ARCHIVE_VERSION, new ArrayList<>(directories.values()), List.of(), imported, Map.of());
     }
 
     private void validate(Archive archive) {
@@ -421,16 +381,10 @@ public class WorkspaceArchiveService {
             if (f.parentKey() != null && !folders.contains(f.parentKey())) throw invalid("父目录缺失");
         for (var n : archive.notes())
             if (n.parentKey() != null && !notes.contains(n.parentKey())) throw invalid("父笔记缺失");
-        validateHierarchy(
-                archive.folders().stream()
-                        .collect(
-                                java.util.stream.Collectors.toMap(
-                                        Folder::key, f -> Objects.toString(f.parentKey(), ""))));
-        validateHierarchy(
-                archive.notes().stream()
-                        .collect(
-                                java.util.stream.Collectors.toMap(
-                                        Note::key, n -> Objects.toString(n.parentKey(), ""))));
+        validateHierarchy(archive.folders().stream()
+                .collect(java.util.stream.Collectors.toMap(Folder::key, f -> Objects.toString(f.parentKey(), ""))));
+        validateHierarchy(archive.notes().stream()
+                .collect(java.util.stream.Collectors.toMap(Note::key, n -> Objects.toString(n.parentKey(), ""))));
         for (String source : archive.assets().keySet())
             if (source == null
                     || !source.startsWith(images.imagePrefix() + "/")
@@ -441,9 +395,7 @@ public class WorkspaceArchiveService {
     private static void validateHierarchy(Map<String, String> parents) {
         for (String key : parents.keySet()) {
             Set<String> visited = new HashSet<>();
-            for (String current = key;
-                    current != null && !current.isEmpty();
-                    current = parents.get(current)) {
+            for (String current = key; current != null && !current.isEmpty(); current = parents.get(current)) {
                 if (!visited.add(current)) throw invalid("父级引用存在循环");
             }
         }
@@ -471,8 +423,7 @@ public class WorkspaceArchiveService {
         return output.toByteArray();
     }
 
-    private record BytesFile(String filename, String contentType, byte[] bytes)
-            implements MultipartFile {
+    private record BytesFile(String filename, String contentType, byte[] bytes) implements MultipartFile {
         public String getName() {
             return "file";
         }

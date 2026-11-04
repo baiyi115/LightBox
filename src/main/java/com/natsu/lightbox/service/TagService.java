@@ -1,9 +1,9 @@
 package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.BindNoteTagsRequest;
 import com.natsu.lightbox.dto.CreateTagRequest;
 import com.natsu.lightbox.dto.UpdateTagRequest;
@@ -34,10 +34,8 @@ public class TagService {
     private final NoteTagMapper noteTagMapper;
     private final NoteCacheService cacheService;
 
-    public TagService(TagMapper tagMapper,
-                      NoteMapper noteMapper,
-                      NoteTagMapper noteTagMapper,
-                      NoteCacheService cacheService) {
+    public TagService(
+            TagMapper tagMapper, NoteMapper noteMapper, NoteTagMapper noteTagMapper, NoteCacheService cacheService) {
         this.tagMapper = tagMapper;
         this.noteMapper = noteMapper;
         this.noteTagMapper = noteTagMapper;
@@ -102,8 +100,8 @@ public class TagService {
 
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>().in(NoteTagEntity::getTagId, normalizedTagIds));
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId)
-            .in(TagEntity::getId, normalizedTagIds));
+                .eq(TagEntity::getUserId, userId)
+                .in(TagEntity::getId, normalizedTagIds));
         cacheService.evictNoteLists(userId);
         return normalizedTagIds.size();
     }
@@ -111,41 +109,41 @@ public class TagService {
     @Transactional(rollbackFor = Exception.class)
     public int deleteUnusedTags() {
         Long userId = SecurityUtils.getCurrentUserId();
-        List<TagEntity> tags = tagMapper.selectList(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId));
+        List<TagEntity> tags =
+                tagMapper.selectList(new LambdaQueryWrapper<TagEntity>().eq(TagEntity::getUserId, userId));
         if (tags.isEmpty()) {
             return 0;
         }
 
-        Set<Long> tagIds = tags.stream()
-            .map(TagEntity::getId)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<Long> usedTagIds = noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>()
-                .in(NoteTagEntity::getTagId, tagIds))
-            .stream()
-            .map(NoteTagEntity::getTagId)
-            .collect(Collectors.toSet());
+        Set<Long> tagIds = tags.stream().map(TagEntity::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<Long> usedTagIds =
+                noteTagMapper
+                        .selectList(new LambdaQueryWrapper<NoteTagEntity>().in(NoteTagEntity::getTagId, tagIds))
+                        .stream()
+                        .map(NoteTagEntity::getTagId)
+                        .collect(Collectors.toSet());
         Set<Long> unusedTagIds = tagIds.stream()
-            .filter(tagId -> !usedTagIds.contains(tagId))
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+                .filter(tagId -> !usedTagIds.contains(tagId))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (unusedTagIds.isEmpty()) {
             return 0;
         }
 
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId)
-            .in(TagEntity::getId, unusedTagIds));
+                .eq(TagEntity::getUserId, userId)
+                .in(TagEntity::getId, unusedTagIds));
         return unusedTagIds.size();
     }
 
     public List<TagResponse> listTags() {
         Long userId = SecurityUtils.getCurrentUserId();
-        return tagMapper.selectList(new LambdaQueryWrapper<TagEntity>()
-                .eq(TagEntity::getUserId, userId)
-                .orderByAsc(TagEntity::getName, TagEntity::getId))
-            .stream()
-            .map(this::toTagResponse)
-            .toList();
+        return tagMapper
+                .selectList(new LambdaQueryWrapper<TagEntity>()
+                        .eq(TagEntity::getUserId, userId)
+                        .orderByAsc(TagEntity::getName, TagEntity::getId))
+                .stream()
+                .map(this::toTagResponse)
+                .toList();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -162,23 +160,24 @@ public class TagService {
         getNoteByUser(noteId, userId);
         getTagByUser(tagId, userId);
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>()
-            .eq(NoteTagEntity::getNoteId, noteId)
-            .eq(NoteTagEntity::getTagId, tagId));
+                .eq(NoteTagEntity::getNoteId, noteId)
+                .eq(NoteTagEntity::getTagId, tagId));
         cacheService.evictNoteLists(userId);
     }
 
     public List<TagResponse> listTagsByNoteId(Long noteId) {
-        List<Long> tagIds = noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>()
-                .eq(NoteTagEntity::getNoteId, noteId))
-            .stream()
-            .map(NoteTagEntity::getTagId)
-            .toList();
+        List<Long> tagIds =
+                noteTagMapper
+                        .selectList(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getNoteId, noteId))
+                        .stream()
+                        .map(NoteTagEntity::getTagId)
+                        .toList();
         if (tagIds.isEmpty()) {
             return List.of();
         }
         return tagMapper.selectBatchIds(tagIds).stream()
-            .map(this::toTagResponse)
-            .toList();
+                .map(this::toTagResponse)
+                .toList();
     }
 
     public Map<Long, List<TagResponse>> listTagsByNoteIds(Collection<Long> noteIds) {
@@ -186,21 +185,22 @@ public class TagService {
             return Map.of();
         }
 
-        List<NoteTagEntity> links = noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>()
-            .in(NoteTagEntity::getNoteId, noteIds));
+        List<NoteTagEntity> links =
+                noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>().in(NoteTagEntity::getNoteId, noteIds));
         if (links.isEmpty()) {
             return Map.of();
         }
 
         Set<Long> tagIds = links.stream().map(NoteTagEntity::getTagId).collect(Collectors.toSet());
         Map<Long, TagResponse> tagById = tagMapper.selectBatchIds(tagIds).stream()
-            .collect(Collectors.toMap(TagEntity::getId, this::toTagResponse));
+                .collect(Collectors.toMap(TagEntity::getId, this::toTagResponse));
 
         Map<Long, List<TagResponse>> result = new LinkedHashMap<>();
         for (NoteTagEntity link : links) {
             TagResponse tag = tagById.get(link.getTagId());
             if (tag != null) {
-                result.computeIfAbsent(link.getNoteId(), key -> new ArrayList<>()).add(tag);
+                result.computeIfAbsent(link.getNoteId(), key -> new ArrayList<>())
+                        .add(tag);
             }
         }
         return result;
@@ -237,11 +237,11 @@ public class TagService {
     }
 
     public Set<Long> getNoteTagIds(Long noteId) {
-        return noteTagMapper.selectList(new LambdaQueryWrapper<NoteTagEntity>()
-                .eq(NoteTagEntity::getNoteId, noteId))
-            .stream()
-            .map(NoteTagEntity::getTagId)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+        return noteTagMapper
+                .selectList(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getNoteId, noteId))
+                .stream()
+                .map(NoteTagEntity::getTagId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     public Set<Long> normalizeTagIds(List<Long> tagIds) {
@@ -249,15 +249,17 @@ public class TagService {
             return Set.of();
         }
         return tagIds.stream()
-            .filter(tagId -> tagId != null && tagId > 0)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+                .filter(tagId -> tagId != null && tagId > 0)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void applyRecommendedTagsForVersion(NoteEntity source, List<String> tagNames) {
         NoteEntity current = noteMapper.lockForAiTags(source.getId());
-        if (current == null || current.getDeletedAt() != null || !source.getUserId().equals(current.getUserId())
-            || !java.util.Objects.equals(source.getVersion(), current.getVersion())) {
+        if (current == null
+                || current.getDeletedAt() != null
+                || !source.getUserId().equals(current.getUserId())
+                || !java.util.Objects.equals(source.getVersion(), current.getVersion())) {
             throw new com.natsu.lightbox.service.async.TaskSkippedException("Tag source changed during generation");
         }
         applyRecommendedTags(source.getId(), source.getUserId(), tagNames);
@@ -271,21 +273,20 @@ public class TagService {
         }
 
         Set<String> uniqueNames = tagNames.stream()
-            .filter(name -> name != null && !name.isBlank())
-            .map(String::trim)
-            .limit(5)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+                .filter(name -> name != null && !name.isBlank())
+                .map(String::trim)
+                .limit(5)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (uniqueNames.isEmpty()) {
             return;
         }
 
         List<TagEntity> existingTags = tagMapper.selectList(new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId)
-            .in(TagEntity::getName, uniqueNames));
+                .eq(TagEntity::getUserId, userId)
+                .in(TagEntity::getName, uniqueNames));
 
-        Set<String> existingNames = existingTags.stream()
-            .map(TagEntity::getName)
-            .collect(Collectors.toSet());
+        Set<String> existingNames =
+                existingTags.stream().map(TagEntity::getName).collect(Collectors.toSet());
 
         for (String tagName : uniqueNames) {
             if (existingNames.contains(tagName)) {
@@ -312,8 +313,8 @@ public class TagService {
 
     private void checkTagNameUnique(Long userId, String name, Long excludeTagId) {
         LambdaQueryWrapper<TagEntity> wrapper = new LambdaQueryWrapper<TagEntity>()
-            .eq(TagEntity::getUserId, userId)
-            .eq(TagEntity::getName, name);
+                .eq(TagEntity::getUserId, userId)
+                .eq(TagEntity::getName, name);
         if (excludeTagId != null) {
             wrapper.ne(TagEntity::getId, excludeTagId);
         }
@@ -323,16 +324,21 @@ public class TagService {
     }
 
     private TagEntity getTagByUser(Long tagId, Long userId) {
-        return OwnershipGuard.getOwned(tagMapper,
-            TagEntity::getId, tagId, TagEntity::getUserId, userId,
-            ResultCode.NOT_FOUND, "Tag does not exist");
+        return OwnershipGuard.getOwned(
+                tagMapper,
+                TagEntity::getId,
+                tagId,
+                TagEntity::getUserId,
+                userId,
+                ResultCode.NOT_FOUND,
+                "Tag does not exist");
     }
 
     private NoteEntity getNoteByUser(Long noteId, Long userId) {
         NoteEntity noteEntity = noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
-            .eq(NoteEntity::getId, noteId)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt));
+                .eq(NoteEntity::getId, noteId)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt));
         if (noteEntity == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "Note does not exist");
         }
@@ -341,9 +347,9 @@ public class TagService {
 
     private TagResponse toTagResponse(TagEntity tagEntity) {
         return TagResponse.builder()
-            .id(tagEntity.getId())
-            .name(tagEntity.getName())
-            .color(tagEntity.getColor())
-            .build();
+                .id(tagEntity.getId())
+                .name(tagEntity.getName())
+                .color(tagEntity.getColor())
+                .build();
     }
 }

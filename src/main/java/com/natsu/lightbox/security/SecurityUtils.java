@@ -1,14 +1,13 @@
 package com.natsu.lightbox.security;
 
-import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 public final class SecurityUtils {
 
-    private SecurityUtils() {
-    }
+    private SecurityUtils() {}
 
     public static LoginUser getLoginUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -30,4 +29,3 @@ public final class SecurityUtils {
         return getLoginUser().getDemoSessionId();
     }
 }
-

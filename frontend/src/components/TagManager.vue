@@ -171,16 +171,19 @@ async function cleanUnusedTags() {
             :disabled="busy"
             @keyup.enter="createNewTag"
           />
-          <button type="button" :disabled="busy || !newTagName.trim()" @click="createNewTag">
-            新建
-          </button>
+          <button type="button" :disabled="busy || !newTagName.trim()" @click="createNewTag">新建</button>
         </div>
 
         <div class="tag-toolbar">
           <button type="button" class="plain" :disabled="tags.length === 0" @click="toggleAll">
             {{ allSelected ? '取消全选' : '全选' }}
           </button>
-          <button type="button" class="plain danger" :disabled="selectedCount === 0 || busy" @click="removeSelectedTags">
+          <button
+            type="button"
+            class="plain danger"
+            :disabled="selectedCount === 0 || busy"
+            @click="removeSelectedTags"
+          >
             <el-icon><Delete /></el-icon>
             删除 {{ selectedCount || '' }}
           </button>
@@ -210,7 +213,14 @@ async function cleanUnusedTags() {
             </label>
 
             <template v-if="editingId === tag.id">
-              <input v-model="draftName" class="tag-name-input" name="tag-name" autocomplete="off" aria-label="标签名称" @keyup.enter="saveEdit(tag)" />
+              <input
+                v-model="draftName"
+                class="tag-name-input"
+                name="tag-name"
+                autocomplete="off"
+                aria-label="标签名称"
+                @keyup.enter="saveEdit(tag)"
+              />
               <input v-model="draftColor" class="tag-color-input" type="color" name="tag-color" aria-label="标签颜色" />
               <button type="button" class="icon-action" :disabled="busy" aria-label="保存标签" @click="saveEdit(tag)">
                 <el-icon><Check /></el-icon>

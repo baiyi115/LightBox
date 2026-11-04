@@ -48,20 +48,45 @@ public class AgentMessage {
         return m;
     }
 
-    public String getRole() { return role; }
-    public void setRole(String role) { this.role = role; }
+    public String getRole() {
+        return role;
+    }
 
-    public String getContent() { return content; }
-    public void setContent(String content) { this.content = content; }
+    public void setRole(String role) {
+        this.role = role;
+    }
 
-    public String getToolCallId() { return toolCallId; }
-    public void setToolCallId(String toolCallId) { this.toolCallId = toolCallId; }
+    public String getContent() {
+        return content;
+    }
 
-    public String getToolCallName() { return toolCallName; }
-    public void setToolCallName(String toolCallName) { this.toolCallName = toolCallName; }
+    public void setContent(String content) {
+        this.content = content;
+    }
 
-    public List<AgentToolCall> getToolCalls() { return toolCalls; }
-    public void setToolCalls(List<AgentToolCall> toolCalls) { this.toolCalls = toolCalls; }
+    public String getToolCallId() {
+        return toolCallId;
+    }
+
+    public void setToolCallId(String toolCallId) {
+        this.toolCallId = toolCallId;
+    }
+
+    public String getToolCallName() {
+        return toolCallName;
+    }
+
+    public void setToolCallName(String toolCallName) {
+        this.toolCallName = toolCallName;
+    }
+
+    public List<AgentToolCall> getToolCalls() {
+        return toolCalls;
+    }
+
+    public void setToolCalls(List<AgentToolCall> toolCalls) {
+        this.toolCalls = toolCalls;
+    }
 
     public boolean hasToolCalls() {
         return toolCalls != null && !toolCalls.isEmpty();

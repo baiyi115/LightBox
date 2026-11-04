@@ -12,4 +12,3 @@ public class LoginRequest {
     @NotBlank(message = "Password cannot be blank")
     private String password;
 }
-

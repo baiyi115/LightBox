@@ -55,15 +55,21 @@ defineExpose({ focus, resizeComposer })
     <div class="composer-surface">
       <div v-if="currentNoteId && includeCurrentNote" class="context-chip">
         <span>当前页面</span>
-        <strong>{{ currentNoteTitle ? displayNoteTitle(currentNoteTitle) : (currentNoteId != null ? `#${currentNoteId}` : '') }}</strong>
-        <button type="button" aria-label="移除当前页面上下文" @click="emit('update:includeCurrentNote', false)">×</button>
+        <strong>{{
+          currentNoteTitle ? displayNoteTitle(currentNoteTitle) : currentNoteId != null ? `#${currentNoteId}` : ''
+        }}</strong>
+        <button type="button" aria-label="移除当前页面上下文" @click="emit('update:includeCurrentNote', false)">
+          ×
+        </button>
       </div>
       <button
         v-else-if="currentNoteId"
         type="button"
         class="context-add"
         @click="emit('update:includeCurrentNote', true)"
-      >添加当前页面上下文</button>
+      >
+        添加当前页面上下文
+      </button>
       <div class="composer-box">
         <textarea
           ref="composerRef"
@@ -82,7 +88,9 @@ defineExpose({ focus, resizeComposer })
           class="send-button stop-button"
           aria-label="停止生成"
           @click="emit('stop')"
-        >■</button>
+        >
+          ■
+        </button>
         <button
           v-else
           type="button"
@@ -220,7 +228,10 @@ defineExpose({ focus, resizeComposer })
   background: var(--lb-accent);
   color: #fff;
   cursor: pointer;
-  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast), transform var(--lb-motion-fast);
+  transition:
+    background var(--lb-motion-fast),
+    opacity var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
 }
 
 .send-button:hover:not(:disabled) {

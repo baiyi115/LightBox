@@ -19,6 +19,7 @@ public class AiProperties {
     private String embeddingModel = "text-embedding-3-small";
     /** Optional dedicated embeddings endpoint/credentials; blank reuses the chat ones. */
     private String embeddingBaseUrl;
+
     private String embeddingApiKey;
     private boolean vectorSearchEnabled = true;
 
@@ -49,5 +50,4 @@ public class AiProperties {
         /** agent_run_event rows older than this are purged daily. */
         private int agentEventDays = 30;
     }
-
 }

@@ -14,4 +14,3 @@ public class CreateTagRequest {
     @Size(max = 32, message = "Tag color length must be less than or equal to 32")
     private String color;
 }
-

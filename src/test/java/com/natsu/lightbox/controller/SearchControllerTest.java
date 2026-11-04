@@ -27,15 +27,15 @@ class SearchControllerTest {
         request.setPageNum(1);
         request.setPageSize(10);
         PageResponse<NoteSearchResponse> page = PageResponse.<NoteSearchResponse>builder()
-            .pageNum(1)
-            .pageSize(10)
-            .total(1)
-            .records(List.of(NoteSearchResponse.builder()
-                .noteId(100L)
-                .title("JWT")
-                .highlight("token flow")
-                .build()))
-            .build();
+                .pageNum(1)
+                .pageSize(10)
+                .total(1)
+                .records(List.of(NoteSearchResponse.builder()
+                        .noteId(100L)
+                        .title("JWT")
+                        .highlight("token flow")
+                        .build()))
+                .build();
         when(noteSearchService.search(request)).thenReturn(page);
 
         var response = controller.searchNotes(request);

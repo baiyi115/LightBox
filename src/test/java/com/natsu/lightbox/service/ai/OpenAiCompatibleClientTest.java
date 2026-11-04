@@ -11,8 +11,8 @@ import org.springframework.web.client.RestClient;
 class OpenAiCompatibleClientTest {
 
     private final AiProperties aiProperties = new AiProperties();
-    private final OpenAiCompatibleClient client = new OpenAiCompatibleClient(
-        mock(RestClient.class), aiProperties, new ObjectMapper());
+    private final OpenAiCompatibleClient client =
+            new OpenAiCompatibleClient(mock(RestClient.class), aiProperties, new ObjectMapper());
 
     @Test
     void parseStringListShouldSupportJsonArray() {

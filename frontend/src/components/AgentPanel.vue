@@ -51,19 +51,22 @@ import AgentComposer from '@/components/agent/AgentComposer.vue'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
 import { createId } from '@/utils/id'
 
-const props = withDefaults(defineProps<{
-  modelValue: boolean
-  currentNoteId?: number | null
-  currentNoteTitle?: string | null
-  unavailableNoteIds?: number[]
-  /** A question handed over from search; `seq` lets the same text fire twice. */
-  promptRequest?: { text: string; seq: number } | null
-}>(), {
-  currentNoteId: null,
-  currentNoteTitle: null,
-  unavailableNoteIds: () => [],
-  promptRequest: null,
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    currentNoteId?: number | null
+    currentNoteTitle?: string | null
+    unavailableNoteIds?: number[]
+    /** A question handed over from search; `seq` lets the same text fire twice. */
+    promptRequest?: { text: string; seq: number } | null
+  }>(),
+  {
+    currentNoteId: null,
+    currentNoteTitle: null,
+    unavailableNoteIds: () => [],
+    promptRequest: null,
+  },
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
@@ -109,6 +112,12 @@ const renameSaving = ref(false)
 const renameCancelled = ref(false)
 const moreMenuRef = ref<HTMLDetailsElement | null>(null)
 const { close: closeMoreMenu } = useDetailsDismiss(moreMenuRef)
+
+/** Inline handlers with two statements are not valid Vue expressions after formatting. */
+function runFromMoreMenu(action: () => void) {
+  closeMoreMenu()
+  action()
+}
 const expandedSources = ref<Set<string>>(new Set())
 const includeCurrentNote = ref(true)
 const renameValue = ref('')
@@ -130,14 +139,17 @@ const {
   cleanup: cleanupChatScrollPin,
 } = useChatScrollPin({ isGenerating: () => generating.value })
 
-const currentConversation = computed(() =>
-  conversations.value.find((item) => item.id === currentConversationId.value) || null)
+const currentConversation = computed(
+  () => conversations.value.find((item) => item.id === currentConversationId.value) || null,
+)
 const currentTitle = computed(() => currentConversation.value?.title || '新对话')
 const hasOlderMessages = computed(() => messages.value.length < messageTotal.value)
 const hasMoreConversations = computed(() => conversations.value.length < conversationTotal.value)
-const suggestions = computed(() => props.currentNoteId
-  ? ['总结当前笔记', '查找与当前笔记相关的页面', '改进当前笔记的结构']
-  : ['搜索我的 Java 笔记', '总结最近更新的内容', '帮我整理知识库'])
+const suggestions = computed(() =>
+  props.currentNoteId
+    ? ['总结当前笔记', '查找与当前笔记相关的页面', '改进当前笔记的结构']
+    : ['搜索我的 Java 笔记', '总结最近更新的内容', '帮我整理知识库'],
+)
 const liveAnnouncement = computed(() => {
   if (generating.value) return 'LightBox AI 正在生成回答'
   const latestAssistant = [...messages.value].reverse().find((message) => message.role === 'assistant')
@@ -147,8 +159,11 @@ const liveAnnouncement = computed(() => {
 })
 // 生成中/失败时显示为弱化状态行；完成或空闲时仅保留给屏幕阅读器，
 // 避免一条永久的"回答已完成"裸文本悬在对话区顶部像页面标题。
-const liveAnnouncementVisible = computed(() =>
-  generating.value || [...messages.value].reverse().find((message) => message.role === 'assistant')?.status === 'failed')
+const liveAnnouncementVisible = computed(
+  () =>
+    generating.value ||
+    [...messages.value].reverse().find((message) => message.role === 'assistant')?.status === 'failed',
+)
 
 watch(
   () => props.modelValue,
@@ -205,9 +220,12 @@ watch(currentConversationId, (value) => {
   }
 })
 
-watch(() => props.currentNoteId, () => {
-  includeCurrentNote.value = true
-})
+watch(
+  () => props.currentNoteId,
+  () => {
+    includeCurrentNote.value = true
+  },
+)
 
 watch(
   () => [props.modelValue, messages.value.length, messagesLoading.value] as const,
@@ -251,8 +269,8 @@ async function initialize() {
   }
   initialized.value = true
   await loadConversations(true)
-  const storedExists = currentConversationId.value != null
-    && conversations.value.some((item) => item.id === currentConversationId.value)
+  const storedExists =
+    currentConversationId.value != null && conversations.value.some((item) => item.id === currentConversationId.value)
   if (!storedExists) {
     currentConversationId.value = conversations.value[0]?.id ?? null
   }
@@ -301,9 +319,7 @@ async function loadMessages(conversationId: number, reset: boolean) {
   const previousHeight = body?.scrollHeight || 0
   try {
     const page = await listAgentMessages(conversationId, messagePage.value, 50)
-    const loaded = page.records
-      .filter((item) => item.role === 'user' || item.role === 'assistant')
-      .map(toChatMessage)
+    const loaded = page.records.filter((item) => item.role === 'user' || item.role === 'assistant').map(toChatMessage)
     messages.value = reset ? loaded : [...loaded, ...messages.value]
     messageTotal.value = page.total
     await nextTick()
@@ -325,7 +341,10 @@ async function loadMessages(conversationId: number, reset: boolean) {
 async function retryConversations() {
   await loadConversations(true)
   if (conversationsError.value) return
-  if (currentConversationId.value == null || !conversations.value.some((item) => item.id === currentConversationId.value)) {
+  if (
+    currentConversationId.value == null ||
+    !conversations.value.some((item) => item.id === currentConversationId.value)
+  ) {
     currentConversationId.value = conversations.value[0]?.id ?? null
   }
   if (currentConversationId.value != null) {
@@ -448,10 +467,7 @@ async function removeConversation(conversation: AgentConversation) {
   }
 }
 
-async function sendMessage(
-  raw?: string,
-  options: { retry?: boolean; retryMessageId?: number | null } = {},
-) {
+async function sendMessage(raw?: string, options: { retry?: boolean; retryMessageId?: number | null } = {}) {
   const query = (raw ?? composer.value).trim()
   const retry = Boolean(options.retry)
   if (!query) return
@@ -510,7 +526,7 @@ async function sendMessage(
     const resolvedId = await streamAgentChat(
       query,
       currentConversationId.value,
-      includeCurrentNote.value ? props.currentNoteId ?? null : null,
+      includeCurrentNote.value ? (props.currentNoteId ?? null) : null,
       (event) => {
         // A closed panel or a stop click aborts the transport; late frames must not
         // resurrect the bubble into "generating".
@@ -543,10 +559,7 @@ async function sendMessage(
       if (!composer.value) composer.value = query
       errorMessage.value = assistantMessage
         ? formatAgentError(error, 'AI 助手暂时不可用，请重试')
-        : formatAgentError(
-          error,
-          createdConversation ? '对话已创建，但发送失败，请重试' : '新对话创建失败，请重试',
-        )
+        : formatAgentError(error, createdConversation ? '对话已创建，但发送失败，请重试' : '新对话创建失败，请重试')
       composerComponentRef.value?.resizeComposer()
     }
   } finally {
@@ -614,12 +627,14 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       break
     }
     case 'thinking':
-      message.tools.push(reactive({
-        id: event.id || `thinking-${createId()}`,
-        name: 'thinking',
-        status: 'running' as const,
-        summary: event.data,
-      }))
+      message.tools.push(
+        reactive({
+          id: event.id || `thinking-${createId()}`,
+          name: 'thinking',
+          status: 'running' as const,
+          summary: event.data,
+        }),
+      )
       break
     case 'tool_call':
       completeThinkingSteps(message)
@@ -627,22 +642,29 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       if (message.status === 'generating' && message.content) {
         message.content = ''
       }
-      message.tools.push(reactive({
-        id: event.id || createId(),
-        name: event.name || 'unknown',
-        status: 'running' as const,
-        summary: toolLabel(event.name || 'unknown'),
-        input: event.data,
-      }))
+      message.tools.push(
+        reactive({
+          id: event.id || createId(),
+          name: event.name || 'unknown',
+          status: 'running' as const,
+          summary: toolLabel(event.name || 'unknown'),
+          input: event.data,
+        }),
+      )
       break
     case 'tool_result': {
-      const running = [...message.tools].reverse().find((step) =>
-        (event.id && step.id === event.id) || (step.name === event.name && step.status === 'running'))
+      const running = [...message.tools]
+        .reverse()
+        .find((step) => (event.id && step.id === event.id) || (step.name === event.name && step.status === 'running'))
       if (running) {
-        const pendingAction = message.actions.find((action) => action.toolCallId === running.id && !isActionExpired(action))
+        const pendingAction = message.actions.find(
+          (action) => action.toolCallId === running.id && !isActionExpired(action),
+        )
         running.status = event.data.startsWith('Tool execution error')
           ? 'failed'
-          : pendingAction ? 'waiting_confirmation' : 'completed'
+          : pendingAction
+            ? 'waiting_confirmation'
+            : 'completed'
         running.summary = pendingAction ? '等待你确认后执行' : summarizeToolResult(event.name, event.data)
         running.output = event.data
       }
@@ -679,9 +701,11 @@ function handleAgentEvent(event: AgentEvent, message: ChatMessage) {
       break
     case 'error':
       completeThinkingSteps(message)
-      message.tools.filter((step) => step.status === 'running').forEach((step) => {
-        step.status = 'failed'
-      })
+      message.tools
+        .filter((step) => step.status === 'running')
+        .forEach((step) => {
+          step.status = 'failed'
+        })
       message.status = 'failed'
       message.content ||= event.data
       errorMessage.value = event.data
@@ -840,7 +864,7 @@ function touchCurrentConversation(query: string) {
 }
 
 function replaceConversation(updated: AgentConversation) {
-  conversations.value = conversations.value.map((item) => item.id === updated.id ? updated : item)
+  conversations.value = conversations.value.map((item) => (item.id === updated.id ? updated : item))
 }
 
 function readStoredConversationId() {
@@ -858,8 +882,7 @@ function regenerate(messageIndex: number) {
   if (generating.value) return
   const target = messages.value[messageIndex]
   if (!target || target.role !== 'assistant') return
-  const previousUser = [...messages.value.slice(0, messageIndex)].reverse()
-    .find((message) => message.role === 'user')
+  const previousUser = [...messages.value.slice(0, messageIndex)].reverse().find((message) => message.role === 'user')
   if (!previousUser) return
 
   // Only the trailing answer can be swapped in place. Regenerating an older one
@@ -911,19 +934,21 @@ function regenerate(messageIndex: number) {
           <el-icon><Plus /></el-icon>
         </button>
         <details ref="moreMenuRef" class="agent-more-menu">
-          <summary title="更多" aria-label="更多对话操作"><el-icon><MoreFilled /></el-icon></summary>
+          <summary title="更多" aria-label="更多对话操作">
+            <el-icon><MoreFilled /></el-icon>
+          </summary>
           <div>
-            <button type="button" :disabled="!currentConversation" @click="closeMoreMenu(); startRename()">
+            <button type="button" :disabled="!currentConversation" @click="runFromMoreMenu(startRename)">
               <el-icon><EditPen /></el-icon>重命名
             </button>
-            <button type="button" @click="closeMoreMenu(); emit('toggle-fullscreen')">
+            <button type="button" @click="runFromMoreMenu(() => emit('toggle-fullscreen'))">
               <el-icon><FullScreen /></el-icon>切换全屏
             </button>
             <button
               type="button"
               class="danger"
               :disabled="!currentConversation"
-              @click="closeMoreMenu(); currentConversation && removeConversation(currentConversation)"
+              @click="runFromMoreMenu(() => currentConversation && removeConversation(currentConversation))"
             >
               <el-icon><Delete /></el-icon>删除对话
             </button>
@@ -955,7 +980,9 @@ function regenerate(messageIndex: number) {
       :class="{ 'agent-live--visible': liveAnnouncementVisible }"
       role="status"
       aria-live="polite"
-    >{{ liveAnnouncement }}</div>
+    >
+      {{ liveAnnouncement }}
+    </div>
     <div ref="chatBodyRef" class="agent-body lb-scroll">
       <button
         v-if="hasOlderMessages"
@@ -975,7 +1002,9 @@ function regenerate(messageIndex: number) {
       <div v-else-if="messagesError" class="panel-load-error panel-load-error--body lb-error-state" role="status">
         <strong>消息加载失败</strong>
         <p>{{ messagesError }}</p>
-        <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="retryMessages">重新加载</button>
+        <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="retryMessages">
+          重新加载
+        </button>
       </div>
 
       <div v-else-if="!messages.length" class="agent-empty">
@@ -1007,16 +1036,36 @@ function regenerate(messageIndex: number) {
             </div>
 
             <section v-if="message.tools.length" class="tool-trace" aria-label="Agent 执行过程">
-              <details class="tool-trace__shell" :open="message.status === 'generating' || message.tools.some((s) => s.status === 'running' || s.status === 'waiting_confirmation')">
+              <details
+                class="tool-trace__shell"
+                :open="
+                  message.status === 'generating' ||
+                  message.tools.some((s) => s.status === 'running' || s.status === 'waiting_confirmation')
+                "
+              >
                 <summary class="tool-trace__header">
                   <span class="tool-trace__title">
-                    <span class="tool-trace__pulse" :class="{ 'is-active': message.status === 'generating' }" aria-hidden="true" />
+                    <span
+                      class="tool-trace__pulse"
+                      :class="{ 'is-active': message.status === 'generating' }"
+                      aria-hidden="true"
+                    />
                     <strong>{{ toolTraceLabel(message) }}</strong>
                   </span>
-                  <small>{{ message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length }} 步</small>
+                  <small
+                    >{{
+                      message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length
+                    }}
+                    步</small
+                  >
                 </summary>
                 <ol class="tool-trace__list">
-                  <li v-for="step in message.tools" :key="step.id" class="tool-step" :class="`tool-step--${step.status}`">
+                  <li
+                    v-for="step in message.tools"
+                    :key="step.id"
+                    class="tool-step"
+                    :class="`tool-step--${step.status}`"
+                  >
                     <span class="tool-step__rail" aria-hidden="true">
                       <span class="tool-step__dot" />
                     </span>
@@ -1126,7 +1175,9 @@ function regenerate(messageIndex: number) {
 
     <div v-if="errorMessage" class="agent-error" role="status">
       <span>{{ errorMessage }}</span>
-      <button type="button" aria-label="关闭错误" @click="errorMessage = ''"><el-icon><Close /></el-icon></button>
+      <button type="button" aria-label="关闭错误" @click="errorMessage = ''">
+        <el-icon><Close /></el-icon>
+      </button>
     </div>
 
     <AgentComposer
@@ -1310,7 +1361,6 @@ function regenerate(messageIndex: number) {
 .agent-more-menu > div button.danger {
   color: var(--lb-danger);
 }
-
 
 .panel-load-error--body {
   min-height: 100%;
@@ -1861,10 +1911,10 @@ function regenerate(messageIndex: number) {
   font-size: 11px;
 }
 
-
-
 @keyframes caret-blink {
-  50% { opacity: 0; }
+  50% {
+    opacity: 0;
+  }
 }
 
 @media (max-width: 768px) {

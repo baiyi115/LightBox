@@ -6,10 +6,10 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.natsu.lightbox.common.MarkdownUtils;
-import com.natsu.lightbox.common.TreeBuilder;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.TreeBuilder;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.MoveNoteRequest;
@@ -24,9 +24,9 @@ import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.ai.AiSummaryService;
 import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
-import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
+import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -44,9 +44,11 @@ import org.springframework.util.StringUtils;
 @Service
 public class NoteService {
 
-    private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE = new TypeReference<>() {};
+    private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE =
+            new TypeReference<>() {};
     /** Sibling positions are spaced out so one move rarely needs a full renumber. */
     private static final int SORT_GAP = 100;
+
     private static final Pattern COVER_PRESET = Pattern.compile("^[a-z0-9-]{1,32}$");
     private static final Pattern COVER_URL = Pattern.compile("^https?://\\S{1,248}$");
 
@@ -61,16 +63,17 @@ public class NoteService {
     private final NoteConflictSnapshotReader conflictSnapshotReader;
     private final ImageService imageService;
 
-    public NoteService(NoteMapper noteMapper,
-                       NoteTagMapper noteTagMapper,
-                       TagService tagService,
-                       NoteRevisionService noteRevisionService,
-                       NoteLinkService noteLinkService,
-                       NoteShareService noteShareService,
-                       NoteCacheService cacheService,
-                       NoteMutationSideEffects mutationSideEffects,
-                       NoteConflictSnapshotReader conflictSnapshotReader,
-                       ImageService imageService) {
+    public NoteService(
+            NoteMapper noteMapper,
+            NoteTagMapper noteTagMapper,
+            TagService tagService,
+            NoteRevisionService noteRevisionService,
+            NoteLinkService noteLinkService,
+            NoteShareService noteShareService,
+            NoteCacheService cacheService,
+            NoteMutationSideEffects mutationSideEffects,
+            NoteConflictSnapshotReader conflictSnapshotReader,
+            ImageService imageService) {
         this.noteMapper = noteMapper;
         this.noteTagMapper = noteTagMapper;
         this.tagService = tagService;
@@ -145,7 +148,7 @@ public class NoteService {
         }
         noteLinkService.replaceLinks(noteId, userId, contentMd);
         noteRevisionService.saveSnapshotIfChanged(
-            preUpdateState, title, contentMd, contentPlain, parentId, sortOrder, pinned);
+                preUpdateState, title, contentMd, contentPlain, parentId, sortOrder, pinned);
         mutationSideEffects.afterContentChange(noteEntity);
         return toVersionResponse(noteEntity);
     }
@@ -162,13 +165,13 @@ public class NoteService {
         Long parentId = validateParentNote(request.getParentId(), userId, noteId);
 
         List<NoteEntity> siblings = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getSortOrder)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .ne(NoteEntity::getId, noteId)
-            .eq(request.getParentId() != null, NoteEntity::getParentId, request.getParentId())
-            .isNull(request.getParentId() == null, NoteEntity::getParentId)
-            .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
+                .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getSortOrder)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt)
+                .ne(NoteEntity::getId, noteId)
+                .eq(request.getParentId() != null, NoteEntity::getParentId, request.getParentId())
+                .isNull(request.getParentId() == null, NoteEntity::getParentId)
+                .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
 
         int index = siblings.size();
         Long beforeId = request.getBeforeId();
@@ -194,13 +197,15 @@ public class NoteService {
             int sortOrder = position * SORT_GAP;
             boolean moved = sibling.getId().equals(noteId);
             if (!Objects.equals(sibling.getSortOrder(), sortOrder)
-                || (moved && !Objects.equals(sibling.getParentId(), parentId))) {
-                noteMapper.update(null, new LambdaUpdateWrapper<NoteEntity>()
-                    .eq(NoteEntity::getId, sibling.getId())
-                    .eq(NoteEntity::getUserId, userId)
-                    .isNull(NoteEntity::getDeletedAt)
-                    .set(moved, NoteEntity::getParentId, parentId)
-                    .set(NoteEntity::getSortOrder, sortOrder));
+                    || (moved && !Objects.equals(sibling.getParentId(), parentId))) {
+                noteMapper.update(
+                        null,
+                        new LambdaUpdateWrapper<NoteEntity>()
+                                .eq(NoteEntity::getId, sibling.getId())
+                                .eq(NoteEntity::getUserId, userId)
+                                .isNull(NoteEntity::getDeletedAt)
+                                .set(moved, NoteEntity::getParentId, parentId)
+                                .set(NoteEntity::getSortOrder, sortOrder));
             }
         }
         mutationSideEffects.afterIndexMetadataChange(noteEntity);
@@ -208,11 +213,11 @@ public class NoteService {
 
     private NoteVersionResponse toVersionResponse(NoteEntity noteEntity) {
         return NoteVersionResponse.builder()
-            .id(noteEntity.getId())
-            .title(noteEntity.getTitle())
-            .version(noteEntity.getVersion())
-            .updatedAt(noteEntity.getUpdatedAt())
-            .build();
+                .id(noteEntity.getId())
+                .title(noteEntity.getTitle())
+                .version(noteEntity.getVersion())
+                .updatedAt(noteEntity.getUpdatedAt())
+                .build();
     }
 
     private BusinessException conflict(Long noteId, String message) {
@@ -241,15 +246,16 @@ public class NoteService {
         if (noteEntity.getDeletedAt() == null) {
             return;
         }
-        boolean detachParent = noteEntity.getParentId() != null && findActiveNoteByUser(noteEntity.getParentId(), userId) == null;
+        boolean detachParent =
+                noteEntity.getParentId() != null && findActiveNoteByUser(noteEntity.getParentId(), userId) == null;
         LocalDateTime now = LocalDateTime.now();
 
         UpdateWrapper<NoteEntity> updateWrapper = new UpdateWrapper<NoteEntity>()
-            .eq("id", noteId)
-            .eq("user_id", userId)
-            .isNotNull("deleted_at")
-            .set("deleted_at", null)
-            .set("updated_at", now);
+                .eq("id", noteId)
+                .eq("user_id", userId)
+                .isNotNull("deleted_at")
+                .set("deleted_at", null)
+                .set("updated_at", now);
         if (detachParent) {
             updateWrapper.set("parent_id", null);
             noteEntity.setParentId(null);
@@ -293,90 +299,104 @@ public class NoteService {
 
     public PageResponse<NoteSummaryResponse> listNotes(NoteQueryRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoadNoteList(userId, "active", request, NOTE_SUMMARY_PAGE_TYPE,
-            () -> listActiveNotes(userId, request));
+        return cacheService.getOrLoadNoteList(
+                userId, "active", request, NOTE_SUMMARY_PAGE_TYPE, () -> listActiveNotes(userId, request));
     }
 
     private PageResponse<NoteSummaryResponse> listActiveNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
-                NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
-                NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .orderByDesc(NoteEntity::getPinned, NoteEntity::getUpdatedAt, NoteEntity::getId);
+                .select(
+                        NoteEntity::getId,
+                        NoteEntity::getTitle,
+                        NoteEntity::getIcon,
+                        NoteEntity::getParentId,
+                        NoteEntity::getSortOrder,
+                        NoteEntity::getPinned,
+                        NoteEntity::getUpdatedAt,
+                        NoteEntity::getDeletedAt)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByDesc(NoteEntity::getPinned, NoteEntity::getUpdatedAt, NoteEntity::getId);
 
         if (request.getPinned() != null) {
             wrapper.eq(NoteEntity::getPinned, request.getPinned());
         }
         if (request.getTagId() != null) {
             wrapper.apply(
-                "EXISTS (SELECT 1 FROM note_tag nt WHERE nt.note_id = id AND nt.tag_id = {0})",
-                request.getTagId());
+                    "EXISTS (SELECT 1 FROM note_tag nt WHERE nt.note_id = id AND nt.tag_id = {0})", request.getTagId());
         }
 
         Page<NoteEntity> page = noteMapper.selectPage(new Page<>(request.getPageNum(), request.getPageSize()), wrapper);
         List<NoteSummaryResponse> records = toSummaryResponses(page.getRecords());
 
         return PageResponse.<NoteSummaryResponse>builder()
-            .pageNum(page.getCurrent())
-            .pageSize(page.getSize())
-            .total(page.getTotal())
-            .records(records)
-            .build();
+                .pageNum(page.getCurrent())
+                .pageSize(page.getSize())
+                .total(page.getTotal())
+                .records(records)
+                .build();
     }
 
     public PageResponse<NoteSummaryResponse> listTrash(NoteQueryRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoadNoteList(userId, "trash", request, NOTE_SUMMARY_PAGE_TYPE,
-            () -> listDeletedNotes(userId, request));
+        return cacheService.getOrLoadNoteList(
+                userId, "trash", request, NOTE_SUMMARY_PAGE_TYPE, () -> listDeletedNotes(userId, request));
     }
 
     private PageResponse<NoteSummaryResponse> listDeletedNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
-                NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
-                NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
-            .eq(NoteEntity::getUserId, userId)
-            .isNotNull(NoteEntity::getDeletedAt)
-            .orderByDesc(NoteEntity::getDeletedAt, NoteEntity::getId);
+                .select(
+                        NoteEntity::getId,
+                        NoteEntity::getTitle,
+                        NoteEntity::getIcon,
+                        NoteEntity::getParentId,
+                        NoteEntity::getSortOrder,
+                        NoteEntity::getPinned,
+                        NoteEntity::getUpdatedAt,
+                        NoteEntity::getDeletedAt)
+                .eq(NoteEntity::getUserId, userId)
+                .isNotNull(NoteEntity::getDeletedAt)
+                .orderByDesc(NoteEntity::getDeletedAt, NoteEntity::getId);
 
         Page<NoteEntity> page = noteMapper.selectPage(new Page<>(request.getPageNum(), request.getPageSize()), wrapper);
         return PageResponse.<NoteSummaryResponse>builder()
-            .pageNum(page.getCurrent())
-            .pageSize(page.getSize())
-            .total(page.getTotal())
-            .records(toSummaryResponses(page.getRecords()))
-            .build();
+                .pageNum(page.getCurrent())
+                .pageSize(page.getSize())
+                .total(page.getTotal())
+                .records(toSummaryResponses(page.getRecords()))
+                .build();
     }
 
     public List<NoteTreeNodeResponse> getNoteTree() {
         Long userId = SecurityUtils.getCurrentUserId();
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
-                NoteEntity::getParentId, NoteEntity::getSortOrder)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
+                .select(
+                        NoteEntity::getId,
+                        NoteEntity::getTitle,
+                        NoteEntity::getIcon,
+                        NoteEntity::getParentId,
+                        NoteEntity::getSortOrder)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
 
         List<NoteTreeNodeResponse> nodes = new ArrayList<>(notes.size());
         for (NoteEntity note : notes) {
             nodes.add(NoteTreeNodeResponse.builder()
-                .id(note.getId())
-                .title(note.getTitle())
-                .icon(note.getIcon())
-                .parentId(note.getParentId())
-                .sortOrder(normalizeSortOrder(note.getSortOrder()))
-                .build());
+                    .id(note.getId())
+                    .title(note.getTitle())
+                    .icon(note.getIcon())
+                    .parentId(note.getParentId())
+                    .sortOrder(normalizeSortOrder(note.getSortOrder()))
+                    .build());
         }
 
         return TreeBuilder.build(
-            nodes,
-            NoteTreeNodeResponse::getId,
-            NoteTreeNodeResponse::getParentId,
-            NoteTreeNodeResponse::getChildren,
-            Comparator.comparing(NoteTreeNodeResponse::getSortOrder)
-                .thenComparing(NoteTreeNodeResponse::getId));
+                nodes,
+                NoteTreeNodeResponse::getId,
+                NoteTreeNodeResponse::getParentId,
+                NoteTreeNodeResponse::getChildren,
+                Comparator.comparing(NoteTreeNodeResponse::getSortOrder).thenComparing(NoteTreeNodeResponse::getId));
     }
 
     /**
@@ -390,8 +410,8 @@ public class NoteService {
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
         String icon = normalizeIcon(request.getIcon());
         String cover = normalizeCover(request.getCover());
-        boolean pinnedChanged = request.getPinned() != null
-            && !request.getPinned().equals(noteEntity.getPinned());
+        boolean pinnedChanged =
+                request.getPinned() != null && !request.getPinned().equals(noteEntity.getPinned());
         // A null field means "leave unchanged"; an empty string clears it.
         boolean iconChanged = request.getIcon() != null && !Objects.equals(icon, noteEntity.getIcon());
         boolean coverChanged = request.getCover() != null && !Objects.equals(cover, noteEntity.getCover());
@@ -399,9 +419,9 @@ public class NoteService {
             return;
         }
         LambdaUpdateWrapper<NoteEntity> update = new LambdaUpdateWrapper<NoteEntity>()
-            .eq(NoteEntity::getId, noteId)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt);
+                .eq(NoteEntity::getId, noteId)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt);
         if (pinnedChanged) {
             update.set(NoteEntity::getPinned, request.getPinned());
         }
@@ -438,7 +458,8 @@ public class NoteService {
         if (trimmed.isEmpty()) {
             return null;
         }
-        if (!COVER_PRESET.matcher(trimmed).matches() && !COVER_URL.matcher(trimmed).matches()) {
+        if (!COVER_PRESET.matcher(trimmed).matches()
+                && !COVER_URL.matcher(trimmed).matches()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported page cover value");
         }
         return trimmed;
@@ -482,13 +503,19 @@ public class NoteService {
     }
 
     private static String yamlQuote(String value) {
-        String safe = value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-            .replace("\r", " ").replace("\n", " ");
+        String safe = value == null
+                ? ""
+                : value.replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\r", " ")
+                        .replace("\n", " ");
         return "\"" + safe + "\"";
     }
 
     private static String markdownFileName(String title) {
-        String name = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "-").trim();
+        String name = title == null
+                ? ""
+                : title.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "-").trim();
         if (name.isEmpty()) {
             name = "未命名页面";
         }
@@ -511,46 +538,52 @@ public class NoteService {
 
     private NoteDetailResponse toDetailResponse(NoteEntity noteEntity) {
         return NoteDetailResponse.builder()
-            .id(noteEntity.getId())
-            .title(noteEntity.getTitle())
-            .icon(noteEntity.getIcon())
-            .cover(noteEntity.getCover())
-            .contentMd(noteEntity.getContentMd())
-            .summary(noteEntity.getSummary()).summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
-            .summaryStale(noteEntity.getSummary() != null && !AiSummaryService.isCurrent(noteEntity))
-            .parentId(noteEntity.getParentId())
-            .sortOrder(normalizeSortOrder(noteEntity.getSortOrder()))
-            .pinned(noteEntity.getPinned())
-            .version(noteEntity.getVersion())
-            .tags(tagService.listTagsByNoteId(noteEntity.getId()))
-            .createdAt(noteEntity.getCreatedAt())
-            .updatedAt(noteEntity.getUpdatedAt())
-            .deletedAt(noteEntity.getDeletedAt())
-            .build();
+                .id(noteEntity.getId())
+                .title(noteEntity.getTitle())
+                .icon(noteEntity.getIcon())
+                .cover(noteEntity.getCover())
+                .contentMd(noteEntity.getContentMd())
+                .summary(noteEntity.getSummary())
+                .summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
+                .summaryStale(noteEntity.getSummary() != null && !AiSummaryService.isCurrent(noteEntity))
+                .parentId(noteEntity.getParentId())
+                .sortOrder(normalizeSortOrder(noteEntity.getSortOrder()))
+                .pinned(noteEntity.getPinned())
+                .version(noteEntity.getVersion())
+                .tags(tagService.listTagsByNoteId(noteEntity.getId()))
+                .createdAt(noteEntity.getCreatedAt())
+                .updatedAt(noteEntity.getUpdatedAt())
+                .deletedAt(noteEntity.getDeletedAt())
+                .build();
     }
 
     private List<NoteSummaryResponse> toSummaryResponses(List<NoteEntity> notes) {
         List<Long> noteIds = notes.stream().map(NoteEntity::getId).toList();
         Map<Long, List<TagResponse>> tagsByNoteId = tagService.listTagsByNoteIds(noteIds);
         return notes.stream()
-            .map(note -> NoteSummaryResponse.builder()
-                .id(note.getId())
-                .title(note.getTitle())
-                .icon(note.getIcon())
-                .parentId(note.getParentId())
-                .sortOrder(normalizeSortOrder(note.getSortOrder()))
-                .pinned(note.getPinned())
-                .tags(tagsByNoteId.getOrDefault(note.getId(), List.of()))
-                .updatedAt(note.getUpdatedAt())
-                .deletedAt(note.getDeletedAt())
-                .build())
-            .toList();
+                .map(note -> NoteSummaryResponse.builder()
+                        .id(note.getId())
+                        .title(note.getTitle())
+                        .icon(note.getIcon())
+                        .parentId(note.getParentId())
+                        .sortOrder(normalizeSortOrder(note.getSortOrder()))
+                        .pinned(note.getPinned())
+                        .tags(tagsByNoteId.getOrDefault(note.getId(), List.of()))
+                        .updatedAt(note.getUpdatedAt())
+                        .deletedAt(note.getDeletedAt())
+                        .build())
+                .toList();
     }
 
     private NoteEntity getNoteByUser(Long noteId, Long userId) {
-        return OwnershipGuard.getOwned(noteMapper,
-            NoteEntity::getId, noteId, NoteEntity::getUserId, userId,
-            ResultCode.NOT_FOUND, "Note does not exist");
+        return OwnershipGuard.getOwned(
+                noteMapper,
+                NoteEntity::getId,
+                noteId,
+                NoteEntity::getUserId,
+                userId,
+                ResultCode.NOT_FOUND,
+                "Note does not exist");
     }
 
     private NoteEntity getActiveNoteByUser(Long noteId, Long userId) {
@@ -563,9 +596,9 @@ public class NoteService {
 
     private NoteEntity findActiveNoteByUser(Long noteId, Long userId) {
         return noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
-            .eq(NoteEntity::getId, noteId)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt));
+                .eq(NoteEntity::getId, noteId)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt));
     }
 
     private Long validateParentNote(Long parentId, Long userId, Long currentNoteId) {
@@ -599,16 +632,17 @@ public class NoteService {
         return contentMd == null ? "" : contentMd;
     }
 
-    private boolean hasNoteChanged(NoteEntity noteEntity,
-                                   String title,
-                                   String contentMd,
-                                   String contentPlain,
-                                   Long parentId,
-                                   Integer sortOrder) {
+    private boolean hasNoteChanged(
+            NoteEntity noteEntity,
+            String title,
+            String contentMd,
+            String contentPlain,
+            Long parentId,
+            Integer sortOrder) {
         return !title.equals(noteEntity.getTitle())
-            || !contentMd.equals(noteEntity.getContentMd())
-            || !contentPlain.equals(noteEntity.getContentPlain())
-            || !Objects.equals(parentId, noteEntity.getParentId())
-            || !Objects.equals(sortOrder, noteEntity.getSortOrder());
+                || !contentMd.equals(noteEntity.getContentMd())
+                || !contentPlain.equals(noteEntity.getContentPlain())
+                || !Objects.equals(parentId, noteEntity.getParentId())
+                || !Objects.equals(sortOrder, noteEntity.getSortOrder());
     }
 }

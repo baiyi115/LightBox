@@ -15,5 +15,6 @@ public class NoteSearchResponse {
     private String highlight;
     /** Ancestor page titles from the root down, joined with " / ". */
     private String path;
+
     private LocalDateTime updatedAt;
 }

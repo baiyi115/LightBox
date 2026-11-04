@@ -12,15 +12,13 @@ public class DemoCapabilityAspect {
     private final DemoAccessPolicy accessPolicy;
     private final DemoAiQuotaService aiQuotaService;
 
-    public DemoCapabilityAspect(DemoAccessPolicy accessPolicy,
-                                DemoAiQuotaService aiQuotaService) {
+    public DemoCapabilityAspect(DemoAccessPolicy accessPolicy, DemoAiQuotaService aiQuotaService) {
         this.accessPolicy = accessPolicy;
         this.aiQuotaService = aiQuotaService;
     }
 
     @Around("@annotation(requireDemoCapability)")
-    public Object around(ProceedingJoinPoint joinPoint,
-                         RequireDemoCapability requireDemoCapability) throws Throwable {
+    public Object around(ProceedingJoinPoint joinPoint, RequireDemoCapability requireDemoCapability) throws Throwable {
         accessPolicy.require(requireDemoCapability.value());
         if (requireDemoCapability.consumeAiQuota()) {
             aiQuotaService.consume();
@@ -29,8 +27,8 @@ public class DemoCapabilityAspect {
     }
 
     @Around("@within(requireDemoCapability)")
-    public Object aroundType(ProceedingJoinPoint joinPoint,
-                             RequireDemoCapability requireDemoCapability) throws Throwable {
+    public Object aroundType(ProceedingJoinPoint joinPoint, RequireDemoCapability requireDemoCapability)
+            throws Throwable {
         accessPolicy.require(requireDemoCapability.value());
         if (requireDemoCapability.consumeAiQuota()) {
             aiQuotaService.consume();

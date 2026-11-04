@@ -51,9 +51,7 @@ onMounted(refresh)
 <template>
   <section class="vector-maintenance" aria-label="语义索引维护">
     <h3>存量笔记索引</h3>
-    <p class="vector-maintenance__hint">
-      首次启用、切换模型或恢复备份后，请重建存量索引。任务在后台执行。
-    </p>
+    <p class="vector-maintenance__hint">首次启用、切换模型或恢复备份后，请重建存量索引。任务在后台执行。</p>
 
     <p v-if="status" class="vector-maintenance__line">
       当前 {{ status.totalNotes }} 篇有效笔记 ·
@@ -70,7 +68,9 @@ onMounted(refresh)
         class="vector-maintenance__btn vector-maintenance__btn--primary"
         :disabled="busy"
         @click="rebuild"
-      >{{ busy ? `已提交 ${queued} 篇…` : '重建全部笔记索引' }}</button>
+      >
+        {{ busy ? `已提交 ${queued} 篇…` : '重建全部笔记索引' }}
+      </button>
       <button type="button" class="vector-maintenance__btn" @click="refresh">刷新状态</button>
     </div>
 

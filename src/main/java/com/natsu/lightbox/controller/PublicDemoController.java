@@ -25,10 +25,11 @@ public class PublicDemoController {
     private final DemoPreviewCodeService previewCodeService;
     private final ClientIpResolver clientIpResolver;
 
-    public PublicDemoController(DemoConfigService demoConfigService,
-                                DemoSessionService demoSessionService,
-                                DemoPreviewCodeService previewCodeService,
-                                ClientIpResolver clientIpResolver) {
+    public PublicDemoController(
+            DemoConfigService demoConfigService,
+            DemoSessionService demoSessionService,
+            DemoPreviewCodeService previewCodeService,
+            ClientIpResolver clientIpResolver) {
         this.demoConfigService = demoConfigService;
         this.demoSessionService = demoSessionService;
         this.previewCodeService = previewCodeService;
@@ -48,8 +49,8 @@ public class PublicDemoController {
 
     @RateLimit(permits = 10, windowSeconds = 600, key = "public-demo-preview")
     @PostMapping("/preview/exchange")
-    public ApiResponse<DemoSessionResponse> exchangePreview(@RequestBody Map<String, String> body,
-                                                            HttpServletRequest request) {
+    public ApiResponse<DemoSessionResponse> exchangePreview(
+            @RequestBody Map<String, String> body, HttpServletRequest request) {
         String code = body == null ? null : body.get("code");
         return ApiResponse.success(previewCodeService.exchange(code, clientIpResolver.resolve(request)));
     }

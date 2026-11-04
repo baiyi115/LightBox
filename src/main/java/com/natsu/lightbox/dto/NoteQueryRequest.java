@@ -14,9 +14,7 @@ public class NoteQueryRequest {
     @Max(value = 100, message = "Page size must not exceed 100")
     private long pageSize = 10;
 
-
     private Long tagId;
 
     private Boolean pinned;
 }
-

@@ -11,7 +11,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoWorkspaceResourceCleanerTest {
 
-    @Mock private NoteCacheService cacheService;
+    @Mock
+    private NoteCacheService cacheService;
 
     @Test
     void cleanupShouldRemoveOnlySessionUserResources() {

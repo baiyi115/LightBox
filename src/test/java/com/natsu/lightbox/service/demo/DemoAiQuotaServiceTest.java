@@ -28,9 +28,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @ExtendWith(MockitoExtension.class)
 class DemoAiQuotaServiceTest {
 
-    @Mock private StringRedisTemplate redisTemplate;
-    @Mock private DemoAccessPolicy accessPolicy;
-    @Mock private DemoConfigMapper demoConfigMapper;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private DemoAccessPolicy accessPolicy;
+
+    @Mock
+    private DemoConfigMapper demoConfigMapper;
 
     @AfterEach
     void tearDown() {
@@ -51,7 +56,8 @@ class DemoAiQuotaServiceTest {
         authenticate("DEMO_SESSION", AuthTokenType.DEMO, "session-1");
         when(accessPolicy.requireActiveSession()).thenReturn(session());
         when(demoConfigMapper.selectById(1L)).thenReturn(config());
-        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenReturn(1L);
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(1L);
 
         new DemoAiQuotaService(redisTemplate, accessPolicy, demoConfigMapper).consume();
 
@@ -63,12 +69,12 @@ class DemoAiQuotaServiceTest {
         authenticate("DEMO_SESSION", AuthTokenType.DEMO, "session-1");
         when(accessPolicy.requireActiveSession()).thenReturn(session());
         when(demoConfigMapper.selectById(1L)).thenReturn(config());
-        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenReturn(-1L);
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(-1L);
 
-        assertThatThrownBy(() -> new DemoAiQuotaService(
-            redisTemplate, accessPolicy, demoConfigMapper).consume())
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Demo AI quota has been exhausted");
+        assertThatThrownBy(() -> new DemoAiQuotaService(redisTemplate, accessPolicy, demoConfigMapper).consume())
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Demo AI quota has been exhausted");
     }
 
     private void authenticate(String accountType, AuthTokenType tokenType, String sessionId) {
@@ -80,8 +86,9 @@ class DemoAiQuotaServiceTest {
         user.setAccountType(accountType);
         user.setStatus("ACTIVE");
         LoginUser loginUser = new LoginUser(user).withTokenContext(tokenType, 10L, sessionId);
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
     private DemoSessionEntity session() {

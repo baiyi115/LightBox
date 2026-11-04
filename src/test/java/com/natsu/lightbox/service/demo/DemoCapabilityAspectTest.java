@@ -13,10 +13,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoCapabilityAspectTest {
 
-    @Mock private DemoAccessPolicy accessPolicy;
-    @Mock private DemoAiQuotaService aiQuotaService;
-    @Mock private ProceedingJoinPoint joinPoint;
-    @Mock private RequireDemoCapability annotation;
+    @Mock
+    private DemoAccessPolicy accessPolicy;
+
+    @Mock
+    private DemoAiQuotaService aiQuotaService;
+
+    @Mock
+    private ProceedingJoinPoint joinPoint;
+
+    @Mock
+    private RequireDemoCapability annotation;
 
     @Test
     void aroundShouldCheckCapabilityBeforeInvokingController() throws Throwable {

@@ -1,13 +1,6 @@
 package com.natsu.lightbox.service.agent;
 
-public record AgentEvent(
-    String type,
-    String id,
-    String name,
-    String data,
-    Long runId,
-    Long seq
-) {
+public record AgentEvent(String type, String id, String name, String data, Long runId, Long seq) {
     public AgentEvent(String type, String id, String name, String data) {
         this(type, id, name, data, null, null);
     }

@@ -40,10 +40,7 @@ public class LoginUser implements UserDetails {
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
-    private LoginUser(LoginUser source,
-                      AuthTokenType tokenType,
-                      Long actorUserId,
-                      String demoSessionId) {
+    private LoginUser(LoginUser source, AuthTokenType tokenType, Long actorUserId, String demoSessionId) {
         this.userId = source.userId;
         this.username = source.username;
         this.email = source.email;
@@ -97,4 +94,3 @@ public class LoginUser implements UserDetails {
         return status == UserStatus.ACTIVE;
     }
 }
-

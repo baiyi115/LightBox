@@ -1,0 +1,7 @@
+dist/
+node_modules/
+public/
+package-lock.json
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts

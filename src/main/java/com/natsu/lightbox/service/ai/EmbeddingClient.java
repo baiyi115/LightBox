@@ -29,7 +29,7 @@ public interface EmbeddingClient {
     boolean isAvailable();
 
     /** Identifies the semantic space; never contains credentials. */
-    default String indexSignature() { return getClass().getName(); }
-
-
+    default String indexSignature() {
+        return getClass().getName();
+    }
 }

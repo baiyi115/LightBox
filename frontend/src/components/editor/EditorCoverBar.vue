@@ -29,14 +29,18 @@ const emit = defineEmits<{
         :aria-expanded="pickerOpen"
         :aria-label="pageCover ? 'change cover' : 'add cover'"
         @click.stop="emit('toggle-picker')"
-      >{{ pageCover ? '更换封面' : '添加封面' }}</button>
+      >
+        {{ pageCover ? '更换封面' : '添加封面' }}
+      </button>
       <button
         v-if="pageCover"
         type="button"
         class="page-cover__btn"
         aria-label="remove cover"
         @click.stop="emit('clear')"
-      >移除</button>
+      >
+        移除
+      </button>
       <div v-if="pickerOpen" class="cover-picker" role="listbox" aria-label="cover colors">
         <div class="cover-picker__head">
           <span>封面颜色</span>

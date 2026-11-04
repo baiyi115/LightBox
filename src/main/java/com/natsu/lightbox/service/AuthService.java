@@ -1,8 +1,8 @@
 package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.LoginRequest;
 import com.natsu.lightbox.dto.RegisterRequest;
 import com.natsu.lightbox.entity.UserEntity;
@@ -35,12 +35,13 @@ public class AuthService {
     private final SiteConfigService siteConfigService;
     private final TokenBlacklist tokenBlacklist;
 
-    public AuthService(UserMapper userMapper,
-                       PasswordEncoder passwordEncoder,
-                       JwtTokenProvider jwtTokenProvider,
-                       LoginAttemptLimiter loginAttemptLimiter,
-                       SiteConfigService siteConfigService,
-                       TokenBlacklist tokenBlacklist) {
+    public AuthService(
+            UserMapper userMapper,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider,
+            LoginAttemptLimiter loginAttemptLimiter,
+            SiteConfigService siteConfigService,
+            TokenBlacklist tokenBlacklist) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
@@ -53,11 +54,13 @@ public class AuthService {
         if (!siteConfigService.isRegistrationEnabled()) {
             throw new BusinessException(ResultCode.FORBIDDEN, "Registration is disabled");
         }
-        boolean usernameExists = userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getUsername, request.getUsername())) > 0;
+        boolean usernameExists = userMapper.selectCount(
+                        new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getUsername, request.getUsername()))
+                > 0;
 
-        boolean emailExists = userMapper.selectCount(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getEmail, request.getEmail())) > 0;
+        boolean emailExists = userMapper.selectCount(
+                        new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getEmail, request.getEmail()))
+                > 0;
         // One unified message for both cases so responses cannot be used to probe
         // which usernames or emails are already registered.
         if (usernameExists || emailExists) {
@@ -78,14 +81,14 @@ public class AuthService {
 
     public LoginResponse login(LoginRequest request) {
         loginAttemptLimiter.checkAllowed(request.getUsername());
-        UserEntity userEntity = userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getUsername, request.getUsername()));
+        UserEntity userEntity = userMapper.selectOne(
+                new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getUsername, request.getUsername()));
         if (userEntity == null || !passwordEncoder.matches(request.getPassword(), userEntity.getPassword())) {
             loginAttemptLimiter.recordFailure(request.getUsername());
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Username or password is incorrect");
         }
         if (UserAccountType.from(userEntity.getAccountType()) != UserAccountType.NORMAL
-            || UserStatus.from(userEntity.getStatus()) != UserStatus.ACTIVE) {
+                || UserStatus.from(userEntity.getStatus()) != UserStatus.ACTIVE) {
             loginAttemptLimiter.recordFailure(request.getUsername());
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Username or password is incorrect");
         }
@@ -93,10 +96,10 @@ public class AuthService {
         loginAttemptLimiter.clear(request.getUsername());
         String token = jwtTokenProvider.generateToken(new LoginUser(userEntity));
         return LoginResponse.builder()
-            .accessToken(token)
-            .tokenType("Bearer")
-            .user(toUserProfile(userEntity))
-            .build();
+                .accessToken(token)
+                .tokenType("Bearer")
+                .user(toUserProfile(userEntity))
+                .build();
     }
 
     /**
@@ -122,12 +125,11 @@ public class AuthService {
 
     private UserProfileResponse toUserProfile(UserEntity userEntity) {
         return UserProfileResponse.builder()
-            .id(userEntity.getId())
-            .username(userEntity.getUsername())
-            .email(userEntity.getEmail())
-            .role(UserRole.from(userEntity.getRole()).name())
-            .accountType(UserAccountType.from(userEntity.getAccountType()).name())
-            .build();
+                .id(userEntity.getId())
+                .username(userEntity.getUsername())
+                .email(userEntity.getEmail())
+                .role(UserRole.from(userEntity.getRole()).name())
+                .accountType(UserAccountType.from(userEntity.getAccountType()).name())
+                .build();
     }
 }
-

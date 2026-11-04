@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class DemoAccessPolicy {
 
-    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() { };
+    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() {};
 
     private final DemoSessionMapper demoSessionMapper;
     private final ObjectMapper objectMapper;
@@ -31,8 +31,7 @@ public class DemoAccessPolicy {
     public boolean isIsolatedWorkspace() {
         try {
             UserAccountType accountType = SecurityUtils.getLoginUser().getAccountType();
-            return accountType == UserAccountType.DEMO_TEMPLATE
-                || accountType == UserAccountType.DEMO_SESSION;
+            return accountType == UserAccountType.DEMO_TEMPLATE || accountType == UserAccountType.DEMO_SESSION;
         } catch (BusinessException ex) {
             return false;
         }
@@ -55,8 +54,8 @@ public class DemoAccessPolicy {
 
     private DemoSessionEntity requireActiveSession(LoginUser loginUser) {
         if (loginUser.getTokenType() != AuthTokenType.DEMO
-            || loginUser.getDemoSessionId() == null
-            || loginUser.getDemoSessionId().isBlank()) {
+                || loginUser.getDemoSessionId() == null
+                || loginUser.getDemoSessionId().isBlank()) {
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Invalid Demo session");
         }
         DemoSessionEntity session = demoSessionMapper.selectById(loginUser.getDemoSessionId());

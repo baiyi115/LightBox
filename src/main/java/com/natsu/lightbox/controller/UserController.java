@@ -5,8 +5,8 @@ import com.natsu.lightbox.dto.ChangePasswordRequest;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.UserService;
 import com.natsu.lightbox.service.ai.UserAiQuotaService;
-import com.natsu.lightbox.vo.UserProfileResponse;
 import com.natsu.lightbox.vo.UserAiQuotaResponse;
+import com.natsu.lightbox.vo.UserProfileResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,4 +45,3 @@ public class UserController {
         return ApiResponse.success();
     }
 }
-

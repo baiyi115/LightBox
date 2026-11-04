@@ -120,9 +120,13 @@ const compactShareUrl = computed(() => {
 })
 
 const shareExpiresAt = ref('')
-watch(() => [activeNote.value?.id, activeShare.value?.expiresAt] as const, () => {
-  shareExpiresAt.value = activeShare.value?.expiresAt?.slice(0, 16) || ''
-}, { immediate: true })
+watch(
+  () => [activeNote.value?.id, activeShare.value?.expiresAt] as const,
+  () => {
+    shareExpiresAt.value = activeShare.value?.expiresAt?.slice(0, 16) || ''
+  },
+  { immediate: true },
+)
 
 const selectedTagIds = computed(() => new Set(activeNote.value?.tags?.map((tag) => tag.id) ?? []))
 
@@ -261,10 +265,7 @@ async function saveTagSelection(tagIds: number[]) {
   tagSaving.value = true
   try {
     await bindNoteTags(noteId, tagIds)
-    await Promise.all([
-      workspace.reloadActiveNote(),
-      workspace.loadNotes(false, { activate: false }),
-    ])
+    await Promise.all([workspace.reloadActiveNote(), workspace.loadNotes(false, { activate: false })])
     toast.success('标签已更新')
   } catch (error) {
     reportAsyncActionError(error, '标签更新失败')
@@ -303,8 +304,6 @@ function copyShareLink() {
     toast.success('已复制分享链接')
   }, '复制分享链接失败')
 }
-
-
 </script>
 
 <template>
@@ -441,9 +440,7 @@ function copyShareLink() {
               <span>{{ backlink.title || '未命名页面' }}</span>
               <small>{{ formatTime(backlink.updatedAt) }}</small>
             </button>
-            <p v-if="!backlinksLoading && backlinks.length === 0" class="backlink-empty">
-              还没有页面链接到这里
-            </p>
+            <p v-if="!backlinksLoading && backlinks.length === 0" class="backlink-empty">还没有页面链接到这里</p>
           </div>
         </section>
 
@@ -465,7 +462,11 @@ function copyShareLink() {
           </div>
         </section>
 
-        <NoteAiStatus :note-id="activeNote.id" :version="activeNote.version" :flush-pending-save="props.flushPendingSave" />
+        <NoteAiStatus
+          :note-id="activeNote.id"
+          :version="activeNote.version"
+          :flush-pending-save="props.flushPendingSave"
+        />
 
         <section
           ref="shareSectionEl"
@@ -476,15 +477,31 @@ function copyShareLink() {
             <el-icon><Share /></el-icon>
             公开分享
           </h3>
-          <label class="property-row">分享有效期（留空为长期）
-            <input v-model="shareExpiresAt" :disabled="!!displayShareUrl" type="datetime-local" aria-label="分享到期时间" />
+          <label class="property-row"
+            >分享有效期（留空为长期）
+            <input
+              v-model="shareExpiresAt"
+              :disabled="!!displayShareUrl"
+              type="datetime-local"
+              aria-label="分享到期时间"
+            />
           </label>
-          <small v-if="displayShareUrl">{{ activeShare?.expiresAt ? `到期：${formatTime(activeShare.expiresAt)}` : '长期有效' }}；修改有效期请先关闭再开启。</small>
+          <small v-if="displayShareUrl"
+            >{{
+              activeShare?.expiresAt ? `到期：${formatTime(activeShare.expiresAt)}` : '长期有效'
+            }}；修改有效期请先关闭再开启。</small
+          >
           <div v-loading="shareLoading" class="share-box">
             <div class="share-setting-row">
               <div>
                 <strong>公开分享</strong>
-                <p>{{ displayShareUrl ? '已开启，任何获得链接的人可查看。' : '开启后，任何拥有链接的人都可以只读访问这篇笔记。' }}</p>
+                <p>
+                  {{
+                    displayShareUrl
+                      ? '已开启，任何获得链接的人可查看。'
+                      : '开启后，任何拥有链接的人都可以只读访问这篇笔记。'
+                  }}
+                </p>
               </div>
               <button
                 type="button"
@@ -533,9 +550,7 @@ function copyShareLink() {
         </section>
       </template>
 
-      <div v-else class="inspector-empty">
-        选择一篇笔记查看属性
-      </div>
+      <div v-else class="inspector-empty">选择一篇笔记查看属性</div>
     </div>
   </aside>
 </template>
@@ -1064,4 +1079,3 @@ function copyShareLink() {
   font-size: 13px;
 }
 </style>
-

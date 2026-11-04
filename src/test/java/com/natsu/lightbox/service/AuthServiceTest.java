@@ -33,10 +33,13 @@ class AuthServiceTest {
 
     @Mock
     private UserMapper userMapper;
+
     @Mock
     private LoginAttemptLimiter loginAttemptLimiter;
+
     @Mock
     private SiteConfigService siteConfigService;
+
     @Mock
     private TokenBlacklist tokenBlacklist;
 
@@ -51,8 +54,7 @@ class AuthServiceTest {
         jwtTokenProvider = new JwtTokenProvider(jwtProperties);
         passwordEncoder = new BCryptPasswordEncoder();
         authService = new AuthService(
-            userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter, siteConfigService,
-            tokenBlacklist);
+                userMapper, passwordEncoder, jwtTokenProvider, loginAttemptLimiter, siteConfigService, tokenBlacklist);
     }
 
     @Test
@@ -116,8 +118,8 @@ class AuthServiceTest {
         when(userMapper.selectOne(any())).thenReturn(userEntity);
 
         assertThatThrownBy(() -> authService.login(request))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Username or password is incorrect");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Username or password is incorrect");
         verify(loginAttemptLimiter).recordFailure("natsu");
     }
 
@@ -126,13 +128,15 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest();
         request.setUsername("natsu");
         request.setPassword("123456");
-        doThrow(new BusinessException(com.natsu.lightbox.common.ResultCode.TOO_MANY_REQUESTS,
-            "Too many failed login attempts, please try again later"))
-            .when(loginAttemptLimiter).checkAllowed("natsu");
+        doThrow(new BusinessException(
+                        com.natsu.lightbox.common.ResultCode.TOO_MANY_REQUESTS,
+                        "Too many failed login attempts, please try again later"))
+                .when(loginAttemptLimiter)
+                .checkAllowed("natsu");
 
         assertThatThrownBy(() -> authService.login(request))
-            .isInstanceOf(BusinessException.class)
-            .hasMessage("Too many failed login attempts, please try again later");
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Too many failed login attempts, please try again later");
     }
 
     @Test
@@ -163,4 +167,3 @@ class AuthServiceTest {
         verifyNoInteractions(tokenBlacklist);
     }
 }
-

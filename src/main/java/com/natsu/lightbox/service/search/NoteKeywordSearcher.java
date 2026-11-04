@@ -41,7 +41,8 @@ public class NoteKeywordSearcher {
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {
         long startNanos = System.nanoTime();
         Long userId = SecurityUtils.getCurrentUserId();
-        String keyword = request.getKeyword() == null ? "" : request.getKeyword().trim();
+        String keyword =
+                request.getKeyword() == null ? "" : request.getKeyword().trim();
 
         PageResponse<NoteSearchResponse> response;
         if (keyword.length() < MIN_FULLTEXT_KEYWORD_LENGTH) {
@@ -58,32 +59,28 @@ public class NoteKeywordSearcher {
         return response;
     }
 
-    private PageResponse<NoteSearchResponse> searchByFulltext(Long userId,
-                                                              NoteSearchRequest request,
-                                                              String keyword) {
+    private PageResponse<NoteSearchResponse> searchByFulltext(Long userId, NoteSearchRequest request, String keyword) {
         int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
         int offset = (request.getPageNum() - 1) * pageSize;
         List<NoteEntity> entities = noteMapper.searchByFulltext(userId, keyword, pageSize, offset);
         return PageResponse.<NoteSearchResponse>builder()
-            .pageNum(request.getPageNum())
-            .pageSize(pageSize)
-            .total(noteMapper.countByFulltext(userId, keyword))
-            .records(toResponses(userId, entities, keyword))
-            .build();
+                .pageNum(request.getPageNum())
+                .pageSize(pageSize)
+                .total(noteMapper.countByFulltext(userId, keyword))
+                .records(toResponses(userId, entities, keyword))
+                .build();
     }
 
-    private PageResponse<NoteSearchResponse> searchByDbLike(Long userId,
-                                                            NoteSearchRequest request,
-                                                            String keyword) {
+    private PageResponse<NoteSearchResponse> searchByDbLike(Long userId, NoteSearchRequest request, String keyword) {
         int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
         int offset = (request.getPageNum() - 1) * pageSize;
         List<NoteEntity> entities = noteMapper.searchByLike(userId, escapeLike(keyword), pageSize, offset);
         return PageResponse.<NoteSearchResponse>builder()
-            .pageNum(request.getPageNum())
-            .pageSize(pageSize)
-            .total(noteMapper.countByLike(userId, escapeLike(keyword)))
-            .records(toResponses(userId, entities, keyword))
-            .build();
+                .pageNum(request.getPageNum())
+                .pageSize(pageSize)
+                .total(noteMapper.countByLike(userId, escapeLike(keyword)))
+                .records(toResponses(userId, entities, keyword))
+                .build();
     }
 
     private List<NoteSearchResponse> toResponses(Long userId, List<NoteEntity> entities, String keyword) {
@@ -92,24 +89,23 @@ public class NoteKeywordSearcher {
         }
         Map<Long, NoteEntity> hierarchy = loadHierarchy(userId);
         return entities.stream()
-            .map(e -> NoteSearchResponse.builder()
-                .noteId(e.getId())
-                .title(e.getTitle())
-                .icon(e.getIcon())
-                .highlight(snippet(e.getContentPlain(), keyword, SNIPPET_LENGTH))
-                .path(pathOf(e, hierarchy))
-                .updatedAt(e.getUpdatedAt())
-                .build())
-            .toList();
+                .map(e -> NoteSearchResponse.builder()
+                        .noteId(e.getId())
+                        .title(e.getTitle())
+                        .icon(e.getIcon())
+                        .highlight(snippet(e.getContentPlain(), keyword, SNIPPET_LENGTH))
+                        .path(pathOf(e, hierarchy))
+                        .updatedAt(e.getUpdatedAt())
+                        .build())
+                .toList();
     }
 
     /** One lightweight read for the ancestor titles used by result paths. */
     private Map<Long, NoteEntity> loadHierarchy(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getTitle,
-                NoteEntity::getIcon)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt));
+                .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getTitle, NoteEntity::getIcon)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt));
         Map<Long, NoteEntity> byId = new HashMap<>(notes.size());
         for (NoteEntity note : notes) {
             byId.put(note.getId(), note);
@@ -200,9 +196,6 @@ public class NoteKeywordSearcher {
      * escaping, a keyword of "%"/"_" would match everything and distort counts.
      */
     static String escapeLike(String keyword) {
-        return keyword
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_");
+        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

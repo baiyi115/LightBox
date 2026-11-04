@@ -36,19 +36,21 @@ public class AsyncTaskQueryService {
         NoteEntity note = noteMapper.selectById(noteId);
         if (note == null || note.getDeletedAt() != null || !userId.equals(note.getUserId()))
             throw new BusinessException(ResultCode.NOT_FOUND);
-        int changed = asyncTaskMapper.update(null, new LambdaUpdateWrapper<AsyncTaskEntity>()
-            .eq(AsyncTaskEntity::getId, taskId)
-            .eq(AsyncTaskEntity::getUserId, userId)
-            .eq(AsyncTaskEntity::getAggregateType, "NOTE")
-            .eq(AsyncTaskEntity::getAggregateId, noteId)
-            .in(AsyncTaskEntity::getTaskType, AsyncTaskType.USER_RETRYABLE)
-            .in(AsyncTaskEntity::getStatus, AsyncTaskStatus.DEAD.name(), AsyncTaskStatus.RETRY_WAIT.name())
-            .set(AsyncTaskEntity::getStatus, AsyncTaskStatus.PENDING.name())
-            // A retry runs against whatever the note holds now.
-            .set(AsyncTaskEntity::getFingerprint, null)
-            .set(AsyncTaskEntity::getAttempts, 0)
-            .set(AsyncTaskEntity::getLastError, null)
-            .set(AsyncTaskEntity::getNextRunAt, LocalDateTime.now()));
+        int changed = asyncTaskMapper.update(
+                null,
+                new LambdaUpdateWrapper<AsyncTaskEntity>()
+                        .eq(AsyncTaskEntity::getId, taskId)
+                        .eq(AsyncTaskEntity::getUserId, userId)
+                        .eq(AsyncTaskEntity::getAggregateType, "NOTE")
+                        .eq(AsyncTaskEntity::getAggregateId, noteId)
+                        .in(AsyncTaskEntity::getTaskType, AsyncTaskType.USER_RETRYABLE)
+                        .in(AsyncTaskEntity::getStatus, AsyncTaskStatus.DEAD.name(), AsyncTaskStatus.RETRY_WAIT.name())
+                        .set(AsyncTaskEntity::getStatus, AsyncTaskStatus.PENDING.name())
+                        // A retry runs against whatever the note holds now.
+                        .set(AsyncTaskEntity::getFingerprint, null)
+                        .set(AsyncTaskEntity::getAttempts, 0)
+                        .set(AsyncTaskEntity::getLastError, null)
+                        .set(AsyncTaskEntity::getNextRunAt, LocalDateTime.now()));
         if (changed != 1) throw new BusinessException(ResultCode.CONFLICT, "任务当前无法重试，请刷新状态");
     }
 
@@ -61,22 +63,24 @@ public class AsyncTaskQueryService {
             // task list must not leak note ownership.
             throw new BusinessException(ResultCode.NOT_FOUND);
         }
-        return asyncTaskMapper.selectList(new LambdaQueryWrapper<AsyncTaskEntity>()
-                .eq(AsyncTaskEntity::getAggregateType, "NOTE")
-                .eq(AsyncTaskEntity::getAggregateId, noteId)
-                .orderByDesc(AsyncTaskEntity::getId).last("LIMIT 30"))
-            .stream()
-            .map(task -> AsyncTaskResponse.builder()
-                .id(task.getId())
-                .taskType(task.getTaskType())
-                .status(task.getStatus())
-                .attempts(task.getAttempts())
-                .maxAttempts(task.getMaxAttempts())
-                .nextRunAt(task.getNextRunAt())
-                .lastError(task.getLastError())
-                .createdAt(task.getCreatedAt())
-                .updatedAt(task.getUpdatedAt())
-                .build())
-            .toList();
+        return asyncTaskMapper
+                .selectList(new LambdaQueryWrapper<AsyncTaskEntity>()
+                        .eq(AsyncTaskEntity::getAggregateType, "NOTE")
+                        .eq(AsyncTaskEntity::getAggregateId, noteId)
+                        .orderByDesc(AsyncTaskEntity::getId)
+                        .last("LIMIT 30"))
+                .stream()
+                .map(task -> AsyncTaskResponse.builder()
+                        .id(task.getId())
+                        .taskType(task.getTaskType())
+                        .status(task.getStatus())
+                        .attempts(task.getAttempts())
+                        .maxAttempts(task.getMaxAttempts())
+                        .nextRunAt(task.getNextRunAt())
+                        .lastError(task.getLastError())
+                        .createdAt(task.getCreatedAt())
+                        .updatedAt(task.getUpdatedAt())
+                        .build())
+                .toList();
     }
 }

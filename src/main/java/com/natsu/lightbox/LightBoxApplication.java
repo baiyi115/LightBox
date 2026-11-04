@@ -11,6 +11,4 @@ public class LightBoxApplication {
     public static void main(String[] args) {
         SpringApplication.run(LightBoxApplication.class, args);
     }
-
 }
-

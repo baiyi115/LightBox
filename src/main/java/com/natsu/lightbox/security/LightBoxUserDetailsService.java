@@ -19,12 +19,11 @@ public class LightBoxUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        UserEntity userEntity = userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
-            .eq(UserEntity::getUsername, username));
+        UserEntity userEntity =
+                userMapper.selectOne(new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getUsername, username));
         if (userEntity == null) {
             throw new UsernameNotFoundException("User not found");
         }
         return new LoginUser(userEntity);
     }
 }
-

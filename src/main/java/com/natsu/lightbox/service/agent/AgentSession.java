@@ -15,17 +15,37 @@ public class AgentSession {
         this.sessionId = sessionId;
     }
 
-    public String getSessionId() { return sessionId; }
-    public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+    public String getSessionId() {
+        return sessionId;
+    }
 
-    public List<AgentMessage> getMessages() { return messages; }
-    public void setMessages(List<AgentMessage> messages) { this.messages = messages; }
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
+    }
 
-    public long getCreatedAt() { return createdAt; }
-    public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+    public List<AgentMessage> getMessages() {
+        return messages;
+    }
 
-    public long getLastAccessAt() { return lastAccessAt; }
-    public void setLastAccessAt(long lastAccessAt) { this.lastAccessAt = lastAccessAt; }
+    public void setMessages(List<AgentMessage> messages) {
+        this.messages = messages;
+    }
+
+    public long getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(long createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public long getLastAccessAt() {
+        return lastAccessAt;
+    }
+
+    public void setLastAccessAt(long lastAccessAt) {
+        this.lastAccessAt = lastAccessAt;
+    }
 
     public void addMessage(AgentMessage message) {
         this.messages.add(message);

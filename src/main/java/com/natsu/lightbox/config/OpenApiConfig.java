@@ -12,9 +12,10 @@ public class OpenApiConfig {
 
     @Bean
     public OpenAPI lightBoxOpenApi() {
-        return new OpenAPI().info(new Info()
-            .title("LightBox API")
-            .version("v1")
-            .description("Backend APIs for the LightBox personal knowledge base."));
+        return new OpenAPI()
+                .info(new Info()
+                        .title("LightBox API")
+                        .version("v1")
+                        .description("Backend APIs for the LightBox personal knowledge base."));
     }
 }

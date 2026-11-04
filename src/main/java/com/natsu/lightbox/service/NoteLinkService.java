@@ -46,8 +46,8 @@ public class NoteLinkService {
     @Transactional(rollbackFor = Exception.class)
     public void replaceLinks(Long sourceId, Long userId, String contentMd) {
         noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>()
-            .eq(NoteLinkEntity::getSourceId, sourceId)
-            .eq(NoteLinkEntity::getUserId, userId));
+                .eq(NoteLinkEntity::getSourceId, sourceId)
+                .eq(NoteLinkEntity::getUserId, userId));
         writeLinks(sourceId, userId, contentMd);
     }
 
@@ -62,11 +62,10 @@ public class NoteLinkService {
     @Transactional(rollbackFor = Exception.class)
     public void rebuildForUser(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getContentMd)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt));
-        noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>()
-            .eq(NoteLinkEntity::getUserId, userId));
+                .select(NoteEntity::getId, NoteEntity::getContentMd)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt));
+        noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>().eq(NoteLinkEntity::getUserId, userId));
         for (NoteEntity note : notes) {
             writeLinks(note.getId(), userId, note.getContentMd());
         }
@@ -120,21 +119,23 @@ public class NoteLinkService {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                .select(NoteEntity::getId)
-                .eq(NoteEntity::getUserId, userId)
-                .isNull(NoteEntity::getDeletedAt)
-                .in(NoteEntity::getId, ids))
-            .stream()
-            .map(NoteEntity::getId)
-            .toList();
+        return noteMapper
+                .selectList(new LambdaQueryWrapper<NoteEntity>()
+                        .select(NoteEntity::getId)
+                        .eq(NoteEntity::getUserId, userId)
+                        .isNull(NoteEntity::getDeletedAt)
+                        .in(NoteEntity::getId, ids))
+                .stream()
+                .map(NoteEntity::getId)
+                .toList();
     }
 
     private List<Long> numericTitles(Long userId, Set<String> titles) {
         Set<Long> numeric = titles.stream()
-            .filter(title -> title.length() <= 18 && NUMERIC_TITLE.matcher(title).matches())
-            .map(Long::valueOf)
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+                .filter(title ->
+                        title.length() <= 18 && NUMERIC_TITLE.matcher(title).matches())
+                .map(Long::valueOf)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         if (numeric.isEmpty()) {
             return List.of();
         }
@@ -150,12 +151,12 @@ public class NoteLinkService {
             return List.of();
         }
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getUpdatedAt)
-            .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .in(NoteEntity::getTitle, titles)
-            .orderByDesc(NoteEntity::getUpdatedAt)
-            .orderByDesc(NoteEntity::getId));
+                .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getUpdatedAt)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt)
+                .in(NoteEntity::getTitle, titles)
+                .orderByDesc(NoteEntity::getUpdatedAt)
+                .orderByDesc(NoteEntity::getId));
         Map<String, Long> firstByTitle = new java.util.LinkedHashMap<>();
         for (NoteEntity note : notes) {
             firstByTitle.putIfAbsent(note.getTitle(), note.getId());

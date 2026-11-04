@@ -20,10 +20,7 @@ const expired = computed(() => isActionExpired(props.action))
 </script>
 
 <template>
-  <article
-    class="action-card"
-    :class="{ 'action-card--embedded': embedded, 'action-card--expired': expired }"
-  >
+  <article class="action-card" :class="{ 'action-card--embedded': embedded, 'action-card--expired': expired }">
     <span class="action-card__eyebrow">
       {{ expired ? '操作已过期' : '需要确认' }}
     </span>
@@ -38,18 +35,10 @@ const expired = computed(() => isActionExpired(props.action))
     />
     <p v-if="error" class="action-card__error" role="status">{{ error }}</p>
     <footer v-if="!expired">
-      <button
-        type="button"
-        class="action-secondary"
-        :disabled="busy"
-        @click="emit('reject')"
-      >取消</button>
-      <button
-        type="button"
-        class="action-primary"
-        :disabled="busy"
-        @click="emit('approve')"
-      >{{ busy ? '处理中…' : error ? '重试执行' : '确认执行' }}</button>
+      <button type="button" class="action-secondary" :disabled="busy" @click="emit('reject')">取消</button>
+      <button type="button" class="action-primary" :disabled="busy" @click="emit('approve')">
+        {{ busy ? '处理中…' : error ? '重试执行' : '确认执行' }}
+      </button>
     </footer>
   </article>
 </template>
@@ -133,7 +122,9 @@ const expired = computed(() => isActionExpired(props.action))
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
-  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast);
+  transition:
+    background var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
 }
 
 .action-secondary {

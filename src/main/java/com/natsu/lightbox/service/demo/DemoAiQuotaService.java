@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
 public class DemoAiQuotaService {
 
     private static final long CONFIG_ID = 1L;
-    private static final DefaultRedisScript<Long> CONSUME_SCRIPT = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<Long> CONSUME_SCRIPT = new DefaultRedisScript<>(
+            """
         local sessionUsed = tonumber(redis.call('GET', KEYS[1]) or '0')
         local dailyUsed = tonumber(redis.call('GET', KEYS[2]) or '0')
         if sessionUsed >= tonumber(ARGV[1]) then return -1 end
@@ -31,15 +32,15 @@ public class DemoAiQuotaService {
         dailyUsed = redis.call('INCR', KEYS[2])
         if dailyUsed == 1 then redis.call('EXPIRE', KEYS[2], ARGV[4]) end
         return 1
-        """, Long.class);
+        """,
+            Long.class);
 
     private final StringRedisTemplate redisTemplate;
     private final DemoAccessPolicy accessPolicy;
     private final DemoConfigMapper demoConfigMapper;
 
-    public DemoAiQuotaService(StringRedisTemplate redisTemplate,
-                              DemoAccessPolicy accessPolicy,
-                              DemoConfigMapper demoConfigMapper) {
+    public DemoAiQuotaService(
+            StringRedisTemplate redisTemplate, DemoAccessPolicy accessPolicy, DemoConfigMapper demoConfigMapper) {
         this.redisTemplate = redisTemplate;
         this.accessPolicy = accessPolicy;
         this.demoConfigMapper = demoConfigMapper;
@@ -51,17 +52,18 @@ public class DemoAiQuotaService {
         }
         DemoSessionEntity session = accessPolicy.requireActiveSession();
         DemoConfigEntity config = requireConfig();
-        long sessionTtl = Math.max(1, Duration.between(LocalDateTime.now(), session.getExpiresAt()).toSeconds());
+        long sessionTtl = Math.max(
+                1, Duration.between(LocalDateTime.now(), session.getExpiresAt()).toSeconds());
         long dailyTtl = secondsUntilTomorrow();
         Long result;
         try {
             result = redisTemplate.execute(
-                CONSUME_SCRIPT,
-                List.of(sessionKey(session.getId()), dailyKey()),
-                String.valueOf(session.getAiQuota() == null ? 0 : session.getAiQuota()),
-                String.valueOf(config.getDailyAiQuota() == null ? 0 : config.getDailyAiQuota()),
-                String.valueOf(sessionTtl),
-                String.valueOf(dailyTtl));
+                    CONSUME_SCRIPT,
+                    List.of(sessionKey(session.getId()), dailyKey()),
+                    String.valueOf(session.getAiQuota() == null ? 0 : session.getAiQuota()),
+                    String.valueOf(config.getDailyAiQuota() == null ? 0 : config.getDailyAiQuota()),
+                    String.valueOf(sessionTtl),
+                    String.valueOf(dailyTtl));
         } catch (Exception ex) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Demo AI quota service is unavailable");
         }
@@ -84,13 +86,12 @@ public class DemoAiQuotaService {
         int sessionLimit = session.getAiQuota() == null ? 0 : session.getAiQuota();
         int dailyLimit = config.getDailyAiQuota() == null ? 0 : config.getDailyAiQuota();
         return new DemoQuotaResponse(
-            sessionLimit,
-            sessionUsed,
-            Math.max(0, sessionLimit - sessionUsed),
-            dailyLimit,
-            dailyUsed,
-            Math.max(0, dailyLimit - dailyUsed)
-        );
+                sessionLimit,
+                sessionUsed,
+                Math.max(0, sessionLimit - sessionUsed),
+                dailyLimit,
+                dailyUsed,
+                Math.max(0, dailyLimit - dailyUsed));
     }
 
     public long dailyUsed() {
@@ -127,7 +128,11 @@ public class DemoAiQuotaService {
 
     private long secondsUntilTomorrow() {
         ZoneId zone = ZoneId.systemDefault();
-        return Math.max(1, Duration.between(
-            LocalDateTime.now(), LocalDate.now(zone).plusDays(1).atStartOfDay()).toSeconds());
+        return Math.max(
+                1,
+                Duration.between(
+                                LocalDateTime.now(),
+                                LocalDate.now(zone).plusDays(1).atStartOfDay())
+                        .toSeconds());
     }
 }

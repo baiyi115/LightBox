@@ -112,13 +112,7 @@ function loadMore() {
         </button>
       </article>
 
-      <button
-        v-if="notesHasMore"
-        type="button"
-        class="switcher-more"
-        :disabled="notesLoading"
-        @click="loadMore"
-      >
+      <button v-if="notesHasMore" type="button" class="switcher-more" :disabled="notesLoading" @click="loadMore">
         加载更多<span>（已显示 {{ notes.length }} / {{ noteTotal }}）</span>
       </button>
     </div>
@@ -247,7 +241,7 @@ function loadMore() {
 }
 
 .switcher-row--active::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 2px;
   top: 10px;

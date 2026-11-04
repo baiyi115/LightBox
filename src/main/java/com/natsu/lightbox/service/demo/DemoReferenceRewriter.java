@@ -19,8 +19,7 @@ import org.springframework.stereotype.Component;
 public class DemoReferenceRewriter {
 
     private static final Pattern NOTE_LINK = Pattern.compile("(?<![A-Za-z0-9:/])(/notes/)(\\d+)");
-    private static final Pattern IMAGE_OBJECT =
-        Pattern.compile("((?:/api/public/files/)?note-images/)(\\d+)(/)");
+    private static final Pattern IMAGE_OBJECT = Pattern.compile("((?:/api/public/files/)?note-images/)(\\d+)(/)");
     private static final Set<String> NOTE_ID_FIELDS = Set.of("noteId", "note_id");
     private static final Set<String> LEGACY_FOLDER_FIELDS = Set.of("folderId", "folder_id");
 
@@ -58,8 +57,8 @@ public class DemoReferenceRewriter {
             Matcher matcher = IMAGE_OBJECT.matcher(rewritten);
             StringBuffer buffer = new StringBuffer();
             while (matcher.find()) {
-                matcher.appendReplacement(buffer,
-                    Matcher.quoteReplacement(matcher.group(1) + targetUserId + matcher.group(3)));
+                matcher.appendReplacement(
+                        buffer, Matcher.quoteReplacement(matcher.group(1) + targetUserId + matcher.group(3)));
             }
             matcher.appendTail(buffer);
             rewritten = buffer.toString();
@@ -83,7 +82,8 @@ public class DemoReferenceRewriter {
     private void rewriteNode(JsonNode node, Map<Long, Long> noteIds) {
         if (node instanceof ObjectNode objectNode) {
             List<String> legacyFolders = new ArrayList<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = objectNode.properties().iterator();
+            Iterator<Map.Entry<String, JsonNode>> fields =
+                    objectNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 JsonNode value = field.getValue();

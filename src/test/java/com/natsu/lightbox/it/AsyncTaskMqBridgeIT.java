@@ -22,9 +22,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
@@ -49,16 +49,13 @@ class AsyncTaskMqBridgeIT {
 
     @Container
     @ServiceConnection
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.0.39"))
-        .withDatabaseName("lightbox")
-        .withCopyFileToContainer(
-            MountableFile.forHostPath("sql/lightbox.sql"),
-            "/docker-entrypoint-initdb.d/01-lightbox.sql");
+    static final MySQLContainer<?> MYSQL =
+            new MySQLContainer<>(DockerImageName.parse("mysql:8.0.39")).withDatabaseName("lightbox");
 
     @Container
     @ServiceConnection
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
-        .withExposedPorts(6379);
+    static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
 
     // One container running namesrv + broker (the standard single-node test
     // layout). The image entrypoint only recognizes "nameserver"/"broker" as
@@ -72,23 +69,26 @@ class AsyncTaskMqBridgeIT {
     // on the ~15s Spring context startup to cover broker registration.
     @Container
     static final GenericContainer<?> ROCKETMQ = new GenericContainer<>(DockerImageName.parse("apache/rocketmq:5.3.1"))
-        .withCommand("sh", "-c",
-            "./mqnamesrv & sleep 3 && ./mqbroker -n 127.0.0.1:9876"
-                + " -c /home/rocketmq/rocketmq-5.3.1/conf/it-broker.conf")
-        .withExposedPorts(9876, 10911)
-        .withEnv("JAVA_OPT_EXT", "-Xms256m -Xmx256m")
-        .withCopyFileToContainer(
-            MountableFile.forClasspathResource("rocketmq/it-broker.conf"),
-            "/home/rocketmq/rocketmq-5.3.1/conf/it-broker.conf")
-        // Setting hostConfig.portBindings REPLACES Testcontainers' own
-        // publish-all-exposed-ports behaviour, so both ports must be declared
-        // here: 10911 fixed (the broker advertises it via brokerIP1), 9876
-        // random via Binding.empty() and resolved through getMappedPort.
-        .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPortBindings(
-            new PortBinding(Ports.Binding.empty(), ExposedPort.tcp(9876)),
-            new PortBinding(Ports.Binding.bindPort(10911), ExposedPort.tcp(10911))))
-        .waitingFor(Wait.forLogMessage(".*The Name Server boot success.*", 1))
-        .withStartupTimeout(Duration.ofMinutes(3));
+            .withCommand(
+                    "sh",
+                    "-c",
+                    "./mqnamesrv & sleep 3 && ./mqbroker -n 127.0.0.1:9876"
+                            + " -c /home/rocketmq/rocketmq-5.3.1/conf/it-broker.conf")
+            .withExposedPorts(9876, 10911)
+            .withEnv("JAVA_OPT_EXT", "-Xms256m -Xmx256m")
+            .withCopyFileToContainer(
+                    MountableFile.forClasspathResource("rocketmq/it-broker.conf"),
+                    "/home/rocketmq/rocketmq-5.3.1/conf/it-broker.conf")
+            // Setting hostConfig.portBindings REPLACES Testcontainers' own
+            // publish-all-exposed-ports behaviour, so both ports must be declared
+            // here: 10911 fixed (the broker advertises it via brokerIP1), 9876
+            // random via Binding.empty() and resolved through getMappedPort.
+            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig()
+                    .withPortBindings(
+                            new PortBinding(Ports.Binding.empty(), ExposedPort.tcp(9876)),
+                            new PortBinding(Ports.Binding.bindPort(10911), ExposedPort.tcp(10911))))
+            .waitingFor(Wait.forLogMessage(".*The Name Server boot success.*", 1))
+            .withStartupTimeout(Duration.ofMinutes(3));
 
     @DynamicPropertySource
     static void mqProperties(DynamicPropertyRegistry registry) {
@@ -102,37 +102,40 @@ class AsyncTaskMqBridgeIT {
 
     @Autowired
     private AsyncTaskMapper asyncTaskMapper;
+
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     private com.natsu.lightbox.service.async.NoteSummaryHandler summaryHandler;
+
     @Autowired
     private com.natsu.lightbox.service.async.AsyncTaskMqProducer mqProducer;
 
     private Long insertTask(String payloadJson) {
         LocalDateTime now = LocalDateTime.now();
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .taskType("AI_SUMMARY")
-            .aggregateType("NOTE")
-            .aggregateId(System.nanoTime() % 1_000_000)
-            .userId(1L)
-            .payloadJson(payloadJson)
-            .status("PENDING")
-            .fingerprint("it-" + System.nanoTime())
-            .attempts(0)
-            .maxAttempts(3)
-            .nextRunAt(now)
-            .createdAt(now)
-            .updatedAt(now)
-            .build();
+                .taskType("AI_SUMMARY")
+                .aggregateType("NOTE")
+                .aggregateId(System.nanoTime() % 1_000_000)
+                .userId(1L)
+                .payloadJson(payloadJson)
+                .status("PENDING")
+                .fingerprint("it-" + System.nanoTime())
+                .attempts(0)
+                .maxAttempts(3)
+                .nextRunAt(now)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
         asyncTaskMapper.insert(task);
         return task.getId();
     }
 
     private AsyncTaskEntity awaitStatus(Long taskId, String status) {
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(300))
-            .until(() -> {
-                AsyncTaskEntity t = asyncTaskMapper.selectById(taskId);
-                return t != null && status.equals(t.getStatus());
-            });
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(300))
+                .until(() -> {
+                    AsyncTaskEntity t = asyncTaskMapper.selectById(taskId);
+                    return t != null && status.equals(t.getStatus());
+                });
         return asyncTaskMapper.selectById(taskId);
     }
 

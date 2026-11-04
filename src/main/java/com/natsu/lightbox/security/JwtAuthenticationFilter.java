@@ -25,11 +25,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final DemoSessionMapper demoSessionMapper;
     private final UserTokenRevocationRegistry tokenRevocationRegistry;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
-                                   LightBoxUserDetailsService userDetailsService,
-                                   TokenBlacklist tokenBlacklist,
-                                   DemoSessionMapper demoSessionMapper,
-                                   UserTokenRevocationRegistry tokenRevocationRegistry) {
+    public JwtAuthenticationFilter(
+            JwtTokenProvider jwtTokenProvider,
+            LightBoxUserDetailsService userDetailsService,
+            TokenBlacklist tokenBlacklist,
+            DemoSessionMapper demoSessionMapper,
+            UserTokenRevocationRegistry tokenRevocationRegistry) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
         this.tokenBlacklist = tokenBlacklist;
@@ -39,10 +40,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-        throws ServletException, IOException {
+            throws ServletException, IOException {
         String token = resolveToken(request);
-        if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)
-            && SecurityContextHolder.getContext().getAuthentication() == null) {
+        if (StringUtils.hasText(token)
+                && jwtTokenProvider.validateToken(token)
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
             JwtTokenProvider.TokenContext tokenContext = jwtTokenProvider.getTokenContext(token);
             if (tokenBlacklist.isRevoked(tokenContext.tokenId())) {
                 filterChain.doFilter(request, response);
@@ -50,15 +52,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
             LoginUser baseUser = (LoginUser) userDetailsService.loadUserByUsername(tokenContext.username());
             LoginUser userDetails = baseUser.withTokenContext(
-                tokenContext.tokenType(), tokenContext.actorUserId(), tokenContext.demoSessionId());
-            if (!userDetails.isEnabled() || !userDetails.isAccountNonExpired()
-                || tokenRevocationRegistry.isRevoked(baseUser.getUserId(), tokenContext.issuedAt())
-                || isRevokedDemoSession(tokenContext)) {
+                    tokenContext.tokenType(), tokenContext.actorUserId(), tokenContext.demoSessionId());
+            if (!userDetails.isEnabled()
+                    || !userDetails.isAccountNonExpired()
+                    || tokenRevocationRegistry.isRevoked(baseUser.getUserId(), tokenContext.issuedAt())
+                    || isRevokedDemoSession(tokenContext)) {
                 filterChain.doFilter(request, response);
                 return;
             }
-            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                userDetails, null, userDetails.getAuthorities());
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
         }
@@ -71,16 +74,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * authentication on endpoints outside the demo capability guards.
      */
     private boolean isRevokedDemoSession(JwtTokenProvider.TokenContext tokenContext) {
-        if (tokenContext.tokenType() != AuthTokenType.DEMO
-            || !StringUtils.hasText(tokenContext.demoSessionId())) {
+        if (tokenContext.tokenType() != AuthTokenType.DEMO || !StringUtils.hasText(tokenContext.demoSessionId())) {
             return false;
         }
         try {
             DemoSessionEntity session = demoSessionMapper.selectById(tokenContext.demoSessionId());
             return session == null
-                || !"ACTIVE".equals(session.getStatus())
-                || session.getExpiresAt() == null
-                || !session.getExpiresAt().isAfter(LocalDateTime.now());
+                    || !"ACTIVE".equals(session.getStatus())
+                    || session.getExpiresAt() == null
+                    || !session.getExpiresAt().isAfter(LocalDateTime.now());
         } catch (Exception ex) {
             // Fail closed would kill all demo traffic on a transient DB error;
             // the capability guards still protect write paths.
@@ -92,4 +94,3 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return BearerTokens.strip(request.getHeader(HttpHeaders.AUTHORIZATION));
     }
 }
-

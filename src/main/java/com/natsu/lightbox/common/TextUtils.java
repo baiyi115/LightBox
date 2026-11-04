@@ -4,8 +4,7 @@ import org.springframework.util.StringUtils;
 
 public final class TextUtils {
 
-    private TextUtils() {
-    }
+    private TextUtils() {}
 
     public static String summarize(String value, int maxLength) {
         if (!StringUtils.hasText(value)) {

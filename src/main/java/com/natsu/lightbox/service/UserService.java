@@ -20,9 +20,10 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserTokenRevocationRegistry tokenRevocationRegistry;
 
-    public UserService(UserMapper userMapper,
-                       PasswordEncoder passwordEncoder,
-                       UserTokenRevocationRegistry tokenRevocationRegistry) {
+    public UserService(
+            UserMapper userMapper,
+            PasswordEncoder passwordEncoder,
+            UserTokenRevocationRegistry tokenRevocationRegistry) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.tokenRevocationRegistry = tokenRevocationRegistry;
@@ -31,12 +32,12 @@ public class UserService {
     public UserProfileResponse getCurrentUser() {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         return UserProfileResponse.builder()
-            .id(loginUser.getUserId())
-            .username(loginUser.getUsername())
-            .email(loginUser.getEmail())
-            .role(loginUser.getRole().name())
-            .accountType(loginUser.getAccountType().name())
-            .build();
+                .id(loginUser.getUserId())
+                .username(loginUser.getUsername())
+                .email(loginUser.getEmail())
+                .role(loginUser.getRole().name())
+                .accountType(loginUser.getAccountType().name())
+                .build();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -53,4 +54,3 @@ public class UserService {
         tokenRevocationRegistry.revokeTokensIssuedBefore(loginUser.getUserId());
     }
 }
-

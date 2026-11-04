@@ -129,9 +129,8 @@ function dropOn(target: NoteTreeNode, position: PageDropPosition) {
     parentId = target.id
     expandedIds.value = new Set(expandedIds.value).add(target.id)
   } else if (position === 'after') {
-    const siblings = target.parentId == null
-      ? noteTree.value
-      : findNode(noteTree.value, target.parentId)?.children ?? []
+    const siblings =
+      target.parentId == null ? noteTree.value : (findNode(noteTree.value, target.parentId)?.children ?? [])
     const index = siblings.findIndex((node) => node.id === target.id)
     beforeId = siblings[index + 1]?.id ?? null
   } else {
@@ -175,12 +174,14 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
       action: () => createChildPage(node.id),
     },
     ...(node.parentId != null
-      ? [{
-          id: 'root',
-          label: '移到顶层',
-          icon: Top,
-          action: () => moveToRoot(node),
-        }]
+      ? [
+          {
+            id: 'root',
+            label: '移到顶层',
+            icon: Top,
+            action: () => moveToRoot(node),
+          },
+        ]
       : []),
     { id: 'sep-delete', separator: true },
     {
@@ -261,12 +262,7 @@ function selectPage(noteId: number) {
         @drag-end="endDrag"
         @drop="dropOn"
       />
-      <div
-        v-if="draggingId != null"
-        class="page-tree__root-drop"
-        @dragover.prevent
-        @drop.prevent.stop="dropOnRoot"
-      >
+      <div v-if="draggingId != null" class="page-tree__root-drop" @dragover.prevent @drop.prevent.stop="dropOnRoot">
         移到顶层
       </div>
     </div>

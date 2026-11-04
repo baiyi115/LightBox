@@ -25,11 +25,12 @@ class AiTagServiceTest {
     @Test
     void shouldApplyTagsSynchronouslySoFailureReachesOutbox() {
         when(aiClient.recommendTags("Spring Boot", "search and ai"))
-            .thenReturn(List.of("Java", "Spring Boot", "Redis"));
+                .thenReturn(List.of("Java", "Spring Boot", "Redis"));
 
         service.applyRecommendedTags(buildNote());
 
-        verify(tagService).applyRecommendedTagsForVersion(any(NoteEntity.class), eq(List.of("Java", "Spring Boot", "Redis")));
+        verify(tagService)
+                .applyRecommendedTagsForVersion(any(NoteEntity.class), eq(List.of("Java", "Spring Boot", "Redis")));
     }
 
     @Test
@@ -37,7 +38,8 @@ class AiTagServiceTest {
         when(aiClient.recommendTags(any(), any())).thenThrow(new IllegalStateException("provider down"));
 
         assertThatThrownBy(() -> service.applyRecommendedTags(buildNote()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("tag generation failed");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("tag generation failed");
         verifyNoInteractions(tagService);
     }
 

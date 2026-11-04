@@ -32,15 +32,13 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ImageService {
 
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-        "image/jpeg", "image/png", "image/gif", "image/webp"
-    );
+    private static final Set<String> ALLOWED_CONTENT_TYPES =
+            Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
     private static final Map<String, Set<String>> ALLOWED_EXTENSIONS_BY_CONTENT_TYPE = Map.of(
-        "image/jpeg", Set.of(".jpg", ".jpeg"),
-        "image/png", Set.of(".png"),
-        "image/gif", Set.of(".gif"),
-        "image/webp", Set.of(".webp")
-    );
+            "image/jpeg", Set.of(".jpg", ".jpeg"),
+            "image/png", Set.of(".png"),
+            "image/gif", Set.of(".gif"),
+            "image/webp", Set.of(".webp"));
 
     private final ObjectStorage storage;
 
@@ -75,30 +73,29 @@ public class ImageService {
         String sha256Hex = calculateSha256(bytes);
 
         String objectKey = generation == null
-            ? noteImageKey(SecurityUtils.getCurrentUserId(), sha256Hex, extension)
-            : archiveKey(SecurityUtils.getCurrentUserId(), generation, sha256Hex, extension);
+                ? noteImageKey(SecurityUtils.getCurrentUserId(), sha256Hex, extension)
+                : archiveKey(SecurityUtils.getCurrentUserId(), generation, sha256Hex, extension);
         storage.put(objectKey, bytes, contentType);
 
         String url = storage.publicUrl(objectKey);
         return ImageUploadResponse.builder()
-            .objectKey(objectKey)
-            .fileName(originalFilename)
-            .contentType(contentType)
-            .size(file.getSize())
-            .url(url)
-            .markdown("![" + originalFilename + "](" + url + ")")
-            .build();
+                .objectKey(objectKey)
+                .fileName(originalFilename)
+                .contentType(contentType)
+                .size(file.getSize())
+                .url(url)
+                .markdown("![" + originalFilename + "](" + url + ")")
+                .build();
     }
 
     /** User isolation plus two levels of hash sharding: note-images/{user}/{hh}/{hh}/{sha256}{ext}. */
     private String noteImageKey(Long userId, String sha256Hex, String extension) {
         return imagePrefix() + "/" + requireUserId(userId) + "/" + sha256Hex.substring(0, 2) + "/"
-            + sha256Hex.substring(2, 4) + "/" + sha256Hex + extension;
+                + sha256Hex.substring(2, 4) + "/" + sha256Hex + extension;
     }
 
     private String archiveKey(Long userId, String generation, String sha256Hex, String extension) {
-        return imagePrefix() + "/" + requireUserId(userId) + "/imports/" + generation + "/"
-            + sha256Hex + extension;
+        return imagePrefix() + "/" + requireUserId(userId) + "/imports/" + generation + "/" + sha256Hex + extension;
     }
 
     private static Long requireUserId(Long userId) {
@@ -144,13 +141,18 @@ public class ImageService {
     public List<String> ownedDeletableKeys(Long ownerId, Collection<String> keys) {
         if (ownerId == null || keys == null) return List.of();
         String prefix = imagePrefix() + "/" + ownerId + "/";
-        return keys.stream().filter(key -> isOwnedDeletableKey(key, prefix)).distinct().toList();
+        return keys.stream()
+                .filter(key -> isOwnedDeletableKey(key, prefix))
+                .distinct()
+                .toList();
     }
 
     public void deleteOwnedObjects(Long ownerId, Collection<String> objectKeys) {
         if (ownerId == null || objectKeys == null) return;
         String prefix = imagePrefix() + "/" + ownerId + "/";
-        List<String> deletable = objectKeys.stream().filter(key -> isOwnedDeletableKey(key, prefix)).toList();
+        List<String> deletable = objectKeys.stream()
+                .filter(key -> isOwnedDeletableKey(key, prefix))
+                .toList();
         if (!deletable.isEmpty()) {
             storage.deleteAll(deletable);
         }
@@ -158,10 +160,10 @@ public class ImageService {
 
     private static boolean isOwnedDeletableKey(String key, String ownerPrefix) {
         return key != null
-            && key.startsWith(ownerPrefix)
-            && !key.contains("/releases/")
-            && !key.contains("..")
-            && !key.contains("\\");
+                && key.startsWith(ownerPrefix)
+                && !key.contains("/releases/")
+                && !key.contains("..")
+                && !key.contains("\\");
     }
 
     public LinkedHashSet<String> extractImageObjectKeys(String markdown) {
@@ -169,9 +171,8 @@ public class ImageService {
         if (!StringUtils.hasText(markdown)) {
             return keys;
         }
-        Matcher matcher = Pattern
-            .compile(Pattern.quote(imagePrefix()) + "/[A-Za-z0-9._/\\-]+")
-            .matcher(markdown);
+        Matcher matcher = Pattern.compile(Pattern.quote(imagePrefix()) + "/[A-Za-z0-9._/\\-]+")
+                .matcher(markdown);
         while (matcher.find()) {
             keys.add(matcher.group());
         }
@@ -220,11 +221,13 @@ public class ImageService {
         }
         long maxFileSize = storage.maxFileSize();
         if (file.getSize() > maxFileSize) {
-            throw new BusinessException(ResultCode.BAD_REQUEST,
-                "Image size cannot exceed " + (maxFileSize / 1024 / 1024) + "MB");
+            throw new BusinessException(
+                    ResultCode.BAD_REQUEST, "Image size cannot exceed " + (maxFileSize / 1024 / 1024) + "MB");
         }
         String extension = resolveExtension(sanitizeFilename(file.getOriginalFilename()), contentType);
-        if (!ALLOWED_EXTENSIONS_BY_CONTENT_TYPE.getOrDefault(contentType, Set.of()).contains(extension)) {
+        if (!ALLOWED_EXTENSIONS_BY_CONTENT_TYPE
+                .getOrDefault(contentType, Set.of())
+                .contains(extension)) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Image extension does not match content type");
         }
         if (!matchesImageSignature(file, contentType)) {
@@ -253,8 +256,7 @@ public class ImageService {
         if (slashIndex >= 0 && slashIndex < filename.length() - 1) {
             filename = filename.substring(slashIndex + 1);
         }
-        filename = filename.replaceAll("[\\r\\n\\[\\]()<>]", "_")
-            .replaceAll("[^A-Za-z0-9._-]", "_");
+        filename = filename.replaceAll("[\\r\\n\\[\\]()<>]", "_").replaceAll("[^A-Za-z0-9._-]", "_");
         return StringUtils.hasText(filename) ? filename : "image";
     }
 
@@ -279,13 +281,14 @@ public class ImageService {
         byte[] actual = Arrays.copyOf(header, read);
         return switch (contentType) {
             case "image/jpeg" -> hasPrefix(actual, new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
-            case "image/png" -> hasPrefix(actual, new byte[] {
-                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
-            });
+            case "image/png" -> hasPrefix(actual, new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
             case "image/gif" -> hasAsciiPrefix(actual, "GIF87a") || hasAsciiPrefix(actual, "GIF89a");
             case "image/webp" -> actual.length >= 12
-                && hasAsciiPrefix(actual, "RIFF")
-                && actual[8] == 'W' && actual[9] == 'E' && actual[10] == 'B' && actual[11] == 'P';
+                    && hasAsciiPrefix(actual, "RIFF")
+                    && actual[8] == 'W'
+                    && actual[9] == 'E'
+                    && actual[10] == 'B'
+                    && actual[11] == 'P';
             default -> false;
         };
     }
@@ -313,9 +316,9 @@ public class ImageService {
         }
         String requiredPrefix = imagePrefix() + "/";
         if (!StringUtils.hasText(normalized)
-            || !normalized.startsWith(requiredPrefix)
-            || normalized.contains("../")
-            || normalized.endsWith("/..")) {
+                || !normalized.startsWith(requiredPrefix)
+                || normalized.contains("../")
+                || normalized.endsWith("/..")) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Invalid image path");
         }
         return normalized;

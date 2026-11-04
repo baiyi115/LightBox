@@ -36,43 +36,41 @@ class SearchControllerHttpTest extends AuthenticatedWebTest {
     @Test
     void searchNotesWithValidParamsShouldReturn200AndPage() throws Exception {
         PageResponse<NoteSearchResponse> page = PageResponse.<NoteSearchResponse>builder()
-            .pageNum(1)
-            .pageSize(10)
-            .total(1)
-            .records(List.of(NoteSearchResponse.builder()
-                .noteId(101L)
-                .title("Spring Security")
-                .highlight("JWT authentication flow")
-                .build()))
-            .build();
+                .pageNum(1)
+                .pageSize(10)
+                .total(1)
+                .records(List.of(NoteSearchResponse.builder()
+                        .noteId(101L)
+                        .title("Spring Security")
+                        .highlight("JWT authentication flow")
+                        .build()))
+                .build();
 
         when(noteSearchService.search(any(NoteSearchRequest.class))).thenReturn(page);
 
         mockMvc.perform(get("/api/search/notes")
-                .header("Authorization", authHeader())
-                .param("keyword", "JWT")
-                .param("pageNum", "1")
-                .param("pageSize", "10"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.code").value(0))
-            .andExpect(jsonPath("$.data.total").value(1))
-            .andExpect(jsonPath("$.data.records[0].noteId").value(101))
-            .andExpect(jsonPath("$.data.records[0].title").value("Spring Security"));
+                        .header("Authorization", authHeader())
+                        .param("keyword", "JWT")
+                        .param("pageNum", "1")
+                        .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].noteId").value(101))
+                .andExpect(jsonPath("$.data.records[0].title").value("Spring Security"));
     }
 
     @Test
     void searchNotesWithoutAuthShouldReturn401() throws Exception {
-        mockMvc.perform(get("/api/search/notes")
-                .param("keyword", "JWT"))
-            .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/search/notes").param("keyword", "JWT")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void askEndpointIsGoneBecauseQuestionsGoThroughTheAgent() throws Exception {
         mockMvc.perform(post("/api/search/ask")
-                .header("Authorization", authHeader())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"question\":\"What is JWT?\"}"))
-            .andExpect(status().isNotFound());
+                        .header("Authorization", authHeader())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What is JWT?\"}"))
+                .andExpect(status().isNotFound());
     }
 }

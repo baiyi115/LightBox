@@ -26,21 +26,39 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoSnapshotAssemblerTest {
 
-    @Mock private NoteMapper noteMapper;
-    @Mock private TagMapper tagMapper;
-    @Mock private NoteTagMapper noteTagMapper;
-    @Mock private NoteRevisionMapper noteRevisionMapper;
-    @Mock private NoteShareMapper noteShareMapper;
-    @Mock private AgentConversationMapper conversationMapper;
-    @Mock private AgentMessageMapper messageMapper;
+    @Mock
+    private NoteMapper noteMapper;
+
+    @Mock
+    private TagMapper tagMapper;
+
+    @Mock
+    private NoteTagMapper noteTagMapper;
+
+    @Mock
+    private NoteRevisionMapper noteRevisionMapper;
+
+    @Mock
+    private NoteShareMapper noteShareMapper;
+
+    @Mock
+    private AgentConversationMapper conversationMapper;
+
+    @Mock
+    private AgentMessageMapper messageMapper;
 
     private DemoSnapshotAssembler assembler;
 
     @BeforeEach
     void setUp() {
         assembler = new DemoSnapshotAssembler(
-            noteMapper, tagMapper, noteTagMapper,
-            noteRevisionMapper, noteShareMapper, conversationMapper, messageMapper);
+                noteMapper,
+                tagMapper,
+                noteTagMapper,
+                noteRevisionMapper,
+                noteShareMapper,
+                conversationMapper,
+                messageMapper);
     }
 
     @Test
@@ -74,18 +92,20 @@ class DemoSnapshotAssemblerTest {
 
         assertThat(snapshot.schemaVersion()).isEqualTo(2);
         assertThat(snapshot.folders()).isEmpty();
-        assertThat(snapshot.notes()).extracting(DemoWorkspaceSnapshot.NoteItem::parentKey)
-            .containsExactly(null, "note-1", "note-1", "note-10");
-        assertThat(snapshot.notes()).extracting(DemoWorkspaceSnapshot.NoteItem::folderKey)
-            .containsOnlyNulls();
+        assertThat(snapshot.notes())
+                .extracting(DemoWorkspaceSnapshot.NoteItem::parentKey)
+                .containsExactly(null, "note-1", "note-1", "note-10");
+        assertThat(snapshot.notes())
+                .extracting(DemoWorkspaceSnapshot.NoteItem::folderKey)
+                .containsOnlyNulls();
         assertThat(snapshot.noteTags().get(0).noteKey()).isEqualTo("note-11");
         assertThat(snapshot.noteTags().get(0).tagKey()).isEqualTo("tag-20");
         assertThat(snapshot.revisions().get(0).parentKey()).isEqualTo("note-10");
         assertThat(snapshot.shares().get(0).noteKey()).isEqualTo("note-11");
         assertThat(snapshot.shares().get(0).enabled()).isTrue();
         assertThat(snapshot.shares().get(0).getClass().getDeclaredFields())
-            .extracting(java.lang.reflect.Field::getName)
-            .doesNotContain("token", "userId", "noteId");
+                .extracting(java.lang.reflect.Field::getName)
+                .doesNotContain("token", "userId", "noteId");
     }
 
     private NoteEntity page(Long id, Long parentId, String title) {

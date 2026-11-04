@@ -11,8 +11,8 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void businessExceptionShouldUseMatchingHttpStatus() {
-        var response = handler.handleBusinessException(
-            new BusinessException(ResultCode.NOT_FOUND, "Note does not exist"));
+        var response =
+                handler.handleBusinessException(new BusinessException(ResultCode.NOT_FOUND, "Note does not exist"));
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody()).isNotNull();
@@ -23,11 +23,16 @@ class GlobalExceptionHandlerTest {
     @Test
     void malformedRequestBodyShouldReturn400() {
         var response = handler.handleHttpMessageNotReadableException(
-            new org.springframework.http.converter.HttpMessageNotReadableException(
-                "Invalid UTF-8 start byte", new org.springframework.http.HttpInputMessage() {
-                    public java.io.InputStream getBody() { return null; }
-                    public org.springframework.http.HttpHeaders getHeaders() { return null; }
-                }));
+                new org.springframework.http.converter.HttpMessageNotReadableException(
+                        "Invalid UTF-8 start byte", new org.springframework.http.HttpInputMessage() {
+                            public java.io.InputStream getBody() {
+                                return null;
+                            }
+
+                            public org.springframework.http.HttpHeaders getHeaders() {
+                                return null;
+                            }
+                        }));
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody().getMessage()).isEqualTo("Malformed request body");
@@ -37,7 +42,7 @@ class GlobalExceptionHandlerTest {
     void businessExceptionShouldCarryDataPayload() {
         var data = new Object();
         var response = handler.handleBusinessException(
-            new BusinessException(ResultCode.CONFLICT, "Note has been modified", data));
+                new BusinessException(ResultCode.CONFLICT, "Note has been modified", data));
 
         assertThat(response.getStatusCode().value()).isEqualTo(409);
         assertThat(response.getBody()).isNotNull();
@@ -47,7 +52,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void serviceUnavailableExceptionShouldUseMatchingHttpStatus() {
         var response = handler.handleBusinessException(
-            new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Search is unavailable"));
+                new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Search is unavailable"));
 
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(response.getBody()).isNotNull();

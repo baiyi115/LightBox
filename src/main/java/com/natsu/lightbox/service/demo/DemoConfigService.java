@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DemoConfigService {
 
     private static final long CONFIG_ID = 1L;
-    private static final TypeReference<List<String>> PROMPTS_TYPE = new TypeReference<>() { };
-    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() { };
+    private static final TypeReference<List<String>> PROMPTS_TYPE = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Boolean>> CAPABILITIES_TYPE = new TypeReference<>() {};
 
     private final DemoConfigMapper demoConfigMapper;
     private final ObjectMapper objectMapper;
@@ -62,21 +62,20 @@ public class DemoConfigService {
     private DemoConfigResponse toResponse(DemoConfigEntity config) {
         boolean enabled = Boolean.TRUE.equals(config.getEnabled());
         return new DemoConfigResponse(
-            enabled,
-            enabled && config.getPublishedReleaseId() != null,
-            config.getTemplateUserId(),
-            config.getPublishedReleaseId(),
-            config.getTitle(),
-            config.getNotice(),
-            config.getDefaultNoteKey(),
-            readJson(config.getSuggestedPromptsJson(), PROMPTS_TYPE, List.of()),
-            readJson(config.getCapabilitiesJson(), CAPABILITIES_TYPE, Map.of()),
-            config.getSessionTtlMinutes(),
-            config.getMaxActiveSessions(),
-            config.getSessionAiQuota(),
-            config.getDailyAiQuota(),
-            config.getUpdatedAt()
-        );
+                enabled,
+                enabled && config.getPublishedReleaseId() != null,
+                config.getTemplateUserId(),
+                config.getPublishedReleaseId(),
+                config.getTitle(),
+                config.getNotice(),
+                config.getDefaultNoteKey(),
+                readJson(config.getSuggestedPromptsJson(), PROMPTS_TYPE, List.of()),
+                readJson(config.getCapabilitiesJson(), CAPABILITIES_TYPE, Map.of()),
+                config.getSessionTtlMinutes(),
+                config.getMaxActiveSessions(),
+                config.getSessionAiQuota(),
+                config.getDailyAiQuota(),
+                config.getUpdatedAt());
     }
 
     private String writeJson(Object value) {

@@ -2,13 +2,10 @@ package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.service.search.vector.VectorIndexMaintenance;
-
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -23,12 +20,8 @@ public class VectorIndexController {
     }
 
     @PostMapping("/rebuild")
-    @com.natsu.lightbox.common.aop.RateLimit(
-            permits = 30,
-            windowSeconds = 60,
-            key = "index-rebuild")
-    public ApiResponse<Map<String, Object>> rebuild(
-            @RequestParam(defaultValue = "0") long afterId) {
+    @com.natsu.lightbox.common.aop.RateLimit(permits = 30, windowSeconds = 60, key = "index-rebuild")
+    public ApiResponse<Map<String, Object>> rebuild(@RequestParam(defaultValue = "0") long afterId) {
         if (afterId < 0) throw new IllegalArgumentException("Cursor must not be negative");
         return ApiResponse.success(maintenance.rebuild(afterId));
     }

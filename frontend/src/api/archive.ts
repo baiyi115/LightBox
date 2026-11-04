@@ -1,8 +1,14 @@
 import http, { request } from './http'
 import { saveBlob } from '@/utils/download'
-export interface ImportResult { notes: Record<string, number>; folders: number; images: number; warnings: string[] }
+export interface ImportResult {
+  notes: Record<string, number>
+  folders: number
+  images: number
+  warnings: string[]
+}
 export const importWorkspaceArchive = (file: File) => {
-  const data = new FormData(); data.append('file', file)
+  const data = new FormData()
+  data.append('file', file)
   return request<ImportResult>({ url: '/workspace/archive', method: 'post', data, timeout: 120000 })
 }
 export async function downloadWorkspaceArchive() {

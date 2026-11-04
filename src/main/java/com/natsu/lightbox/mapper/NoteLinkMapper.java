@@ -9,10 +9,8 @@ import org.apache.ibatis.annotations.Select;
 
 public interface NoteLinkMapper extends BaseMapper<NoteLinkEntity> {
 
-    @Select("SELECT n.id, n.title, n.updated_at AS updatedAt " +
-            "FROM note_link l JOIN note n ON n.id = l.source_id " +
-            "WHERE l.user_id = #{userId} AND l.target_id = #{noteId} AND n.deleted_at IS NULL " +
-            "ORDER BY n.updated_at DESC, n.id DESC LIMIT 50")
-    List<NoteBacklinkResponse> findBacklinks(@Param("userId") Long userId,
-                                             @Param("noteId") Long noteId);
+    @Select("SELECT n.id, n.title, n.updated_at AS updatedAt " + "FROM note_link l JOIN note n ON n.id = l.source_id "
+            + "WHERE l.user_id = #{userId} AND l.target_id = #{noteId} AND n.deleted_at IS NULL "
+            + "ORDER BY n.updated_at DESC, n.id DESC LIMIT 50")
+    List<NoteBacklinkResponse> findBacklinks(@Param("userId") Long userId, @Param("noteId") Long noteId);
 }

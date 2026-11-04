@@ -1,4 +1,3 @@
 package com.natsu.lightbox.vo;
 
-public record DemoResetResponse(Long defaultNoteId) {
-}
+public record DemoResetResponse(Long defaultNoteId) {}

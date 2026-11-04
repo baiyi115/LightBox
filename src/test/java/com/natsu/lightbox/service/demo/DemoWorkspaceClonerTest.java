@@ -30,15 +30,32 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoWorkspaceClonerTest {
 
-    @Mock private NoteMapper noteMapper;
-    @Mock private TagMapper tagMapper;
-    @Mock private NoteTagMapper noteTagMapper;
-    @Mock private NoteRevisionMapper noteRevisionMapper;
-    @Mock private NoteShareMapper noteShareMapper;
-    @Mock private AgentConversationMapper conversationMapper;
-    @Mock private AgentMessageMapper messageMapper;
-    @Mock private DemoResources resources;
-    @Mock private NoteLinkService noteLinkService;
+    @Mock
+    private NoteMapper noteMapper;
+
+    @Mock
+    private TagMapper tagMapper;
+
+    @Mock
+    private NoteTagMapper noteTagMapper;
+
+    @Mock
+    private NoteRevisionMapper noteRevisionMapper;
+
+    @Mock
+    private NoteShareMapper noteShareMapper;
+
+    @Mock
+    private AgentConversationMapper conversationMapper;
+
+    @Mock
+    private AgentMessageMapper messageMapper;
+
+    @Mock
+    private DemoResources resources;
+
+    @Mock
+    private NoteLinkService noteLinkService;
 
     private DemoWorkspaceCloner cloner;
     private final List<NoteEntity> notes = new ArrayList<>();
@@ -52,10 +69,18 @@ class DemoWorkspaceClonerTest {
     void setUp() {
         ObjectMapper objectMapper = new ObjectMapper();
         cloner = new DemoWorkspaceCloner(
-            noteMapper, tagMapper, noteTagMapper, noteRevisionMapper,
-            noteShareMapper, conversationMapper, messageMapper,
-            new DemoReferenceRewriter(objectMapper), resources, noteLinkService);
-        when(resources.prepare(any(), any(), org.mockito.ArgumentMatchers.eq(false))).thenAnswer(call -> call.getArgument(0));
+                noteMapper,
+                tagMapper,
+                noteTagMapper,
+                noteRevisionMapper,
+                noteShareMapper,
+                conversationMapper,
+                messageMapper,
+                new DemoReferenceRewriter(objectMapper),
+                resources,
+                noteLinkService);
+        when(resources.prepare(any(), any(), org.mockito.ArgumentMatchers.eq(false)))
+                .thenAnswer(call -> call.getArgument(0));
         assignNoteIds(noteMapper, notes, new AtomicLong(200));
         assignTagIds(tagMapper, tags, new AtomicLong(300));
         assignConversationIds(conversationMapper, conversations, new AtomicLong(400));
@@ -89,37 +114,77 @@ class DemoWorkspaceClonerTest {
         assertThat(noteUpdates.get(2).getContentMd()).contains("/notes/202");
         assertThat(shares.get(0).getToken()).hasSize(32);
         assertThat(messages.get(0).getConversationId()).isEqualTo(400L);
-        assertThat(new ObjectMapper().readTree(messages.get(0).getMetadataJson())
-            .path("noteId").asLong()).isEqualTo(203L);
-        assertThat(new ObjectMapper().readTree(messages.get(0).getMetadataJson())
-            .has("folderId")).isFalse();
+        assertThat(new ObjectMapper()
+                        .readTree(messages.get(0).getMetadataJson())
+                        .path("noteId")
+                        .asLong())
+                .isEqualTo(203L);
+        assertThat(new ObjectMapper()
+                        .readTree(messages.get(0).getMetadataJson())
+                        .has("folderId"))
+                .isFalse();
     }
 
     private DemoWorkspaceSnapshot snapshot() {
         return new DemoWorkspaceSnapshot(
-            1,
-            List.of(
-                new DemoWorkspaceSnapshot.FolderItem("folder-1", "Guides", null, 0),
-                new DemoWorkspaceSnapshot.FolderItem("folder-2", "Deploy", "folder-1", 0)),
-            List.of(new DemoWorkspaceSnapshot.TagItem("tag-20", "Deployment", "#2563eb")),
-            List.of(
-                new DemoWorkspaceSnapshot.NoteItem(
-                    "note-10", "Welcome", "# Welcome", "Welcome", "folder-1", null,
-                    0, false, null, null, null, null, null),
-                new DemoWorkspaceSnapshot.NoteItem(
-                    "note-11", "Checklist", "See [Welcome](/notes/10)", "See Welcome", "folder-2", "note-10",
-                    0, false, null, null, null, null, null)),
-            List.of(new DemoWorkspaceSnapshot.NoteTagItem("note-11", "tag-20")),
-            List.of(new DemoWorkspaceSnapshot.RevisionItem(
-                "note-11", 1, "Checklist", "See /notes/10", "See Welcome",
-                "folder-2", "note-10", 0, false, null)),
-            List.of(new DemoWorkspaceSnapshot.ShareItem("note-11", true, null)),
-            List.of(new DemoWorkspaceSnapshot.ConversationItem(
-                "conversation-30", "Deployment help", "active", null, null, null)),
-            List.of(new DemoWorkspaceSnapshot.MessageItem(
-                "conversation-30", "assistant", "Open /notes/11", "completed", null,
-                "{\"noteId\":11,\"folderId\":2}", null, null))
-        );
+                1,
+                List.of(
+                        new DemoWorkspaceSnapshot.FolderItem("folder-1", "Guides", null, 0),
+                        new DemoWorkspaceSnapshot.FolderItem("folder-2", "Deploy", "folder-1", 0)),
+                List.of(new DemoWorkspaceSnapshot.TagItem("tag-20", "Deployment", "#2563eb")),
+                List.of(
+                        new DemoWorkspaceSnapshot.NoteItem(
+                                "note-10",
+                                "Welcome",
+                                "# Welcome",
+                                "Welcome",
+                                "folder-1",
+                                null,
+                                0,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null),
+                        new DemoWorkspaceSnapshot.NoteItem(
+                                "note-11",
+                                "Checklist",
+                                "See [Welcome](/notes/10)",
+                                "See Welcome",
+                                "folder-2",
+                                "note-10",
+                                0,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null)),
+                List.of(new DemoWorkspaceSnapshot.NoteTagItem("note-11", "tag-20")),
+                List.of(new DemoWorkspaceSnapshot.RevisionItem(
+                        "note-11",
+                        1,
+                        "Checklist",
+                        "See /notes/10",
+                        "See Welcome",
+                        "folder-2",
+                        "note-10",
+                        0,
+                        false,
+                        null)),
+                List.of(new DemoWorkspaceSnapshot.ShareItem("note-11", true, null)),
+                List.of(new DemoWorkspaceSnapshot.ConversationItem(
+                        "conversation-30", "Deployment help", "active", null, null, null)),
+                List.of(new DemoWorkspaceSnapshot.MessageItem(
+                        "conversation-30",
+                        "assistant",
+                        "Open /notes/11",
+                        "completed",
+                        null,
+                        "{\"noteId\":11,\"folderId\":2}",
+                        null,
+                        null)));
     }
 
     private void assignNoteIds(NoteMapper mapper, List<NoteEntity> values, AtomicLong ids) {
@@ -140,9 +205,8 @@ class DemoWorkspaceClonerTest {
         });
     }
 
-    private void assignConversationIds(AgentConversationMapper mapper,
-                                       List<AgentConversationEntity> values,
-                                       AtomicLong ids) {
+    private void assignConversationIds(
+            AgentConversationMapper mapper, List<AgentConversationEntity> values, AtomicLong ids) {
         when(mapper.insert(any(AgentConversationEntity.class))).thenAnswer(invocation -> {
             AgentConversationEntity entity = invocation.getArgument(0);
             entity.setId(ids.getAndIncrement());
