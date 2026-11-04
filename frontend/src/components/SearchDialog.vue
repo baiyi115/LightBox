@@ -349,7 +349,7 @@ function escapeHtml(value: string) {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--lb-border-strong);
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: 0 18px 48px rgba(25, 26, 28, 0.18);
 }

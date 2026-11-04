@@ -59,7 +59,7 @@ useFocusTrap(panelRef, () => confirmState.open)
   width: min(420px, 100%);
   padding: var(--lb-space-4);
   border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   animation: confirm-in var(--lb-motion-pop);

@@ -126,7 +126,7 @@ function loadMore() {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-xl);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
   overflow: hidden;

@@ -51,12 +51,16 @@
 
   /* Continuous-curvature corners eat ~25% of the nominal radius, so the scale
      sits one step larger than a plain border-radius system would. */
-  --lb-radius-sm: 6px;
-  --lb-radius-md: 8px;
-  --lb-radius-lg: 12px;
+  --lb-radius-sm: 8px;
+  --lb-radius-md: 10px;
+  --lb-radius-lg: 14px;
+  --lb-radius-xl: 18px;
   /* Squircle profile for every rounded surface; the @supports block at the end
-     of this file applies it, and browsers without corner-shape ignore it. */
-  --lb-corner-shape: superellipse(2.5);
+     of this file applies it, and browsers without corner-shape ignore it.
+     Exponent 2.5 is indistinguishable from a circular arc below ~14px, which
+     made the profile invisible on 8–10px controls; 3 keeps the continuous
+     joint while reading as a distinct shape at the sizes we actually use. */
+  --lb-corner-shape: superellipse(3);
   --lb-corner-shape-round: round;
   --lb-space-1: 4px;
   --lb-space-2: 8px;
@@ -644,10 +648,10 @@ a {
 
 /*
  * Continuous-curvature corners (Chrome 139+). Every rounded surface uses the
- * same G2 profile, so 6/8/12px corners read as one shape family instead of
- * three different arcs. Exponent 2.5 keeps the G2 joint (zero curvature where
- * the corner meets the edge) while still reading round at small sizes — the
- * canonical squircle (4) squares off 8px buttons.
+ * same G2 profile, so 8/10/14px corners read as one shape family instead of
+ * three different arcs. Exponent 3 keeps curvature continuous at the joint
+ * while still looking rounded on small controls — the canonical squircle (4)
+ * squares off 8px buttons, and 2.5 was too close to a plain arc to notice.
  *
  * Pseudo-elements need their own selectors: `*` does not match ::before/::after,
  * and a few surfaces are painted there.
@@ -671,7 +675,8 @@ a {
     .lb-loading-dots > span,
     .tag-dot,
     .current-tag,
-    .share-toggle,
+    .share-switch,
+    .share-switch__thumb,
     .editor-meta__more,
     .editor-meta__tag,
     .block-handle__dots i,
