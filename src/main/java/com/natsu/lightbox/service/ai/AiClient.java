@@ -13,8 +13,6 @@ public interface AiClient {
 
     String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools);
 
-    String transformText(String systemPrompt, String userMessage);
-
     String transformTextStream(String systemPrompt, String userMessage, Consumer<String> onChunk);
 
     String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk);

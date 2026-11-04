@@ -231,8 +231,13 @@ export async function operateAiText(
   let result: AiOperateResponse | null = null
   let error = ''
 
+  let streamed = ''
   await readSse<{ text?: string; type?: string; data?: string }>(response, (event) => {
-    if (event.text) result = { text: event.text }
+    if (event.type === 'delta' && event.text) {
+      streamed += event.text
+      return
+    }
+    if (event.type === 'result') result = { text: event.text || streamed }
     if (event.type === 'error') error = event.data || 'AI operation failed'
   })
 

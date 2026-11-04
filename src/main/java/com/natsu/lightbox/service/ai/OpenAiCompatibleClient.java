@@ -93,11 +93,6 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     @Override
-    public String transformText(String systemPrompt, String userMessage) {
-        return chat(systemPrompt, userMessage, 0.5);
-    }
-
-    @Override
     public String transformTextStream(String systemPrompt, String userMessage, Consumer<String> onChunk) {
         EffectiveAiConfig config = getEffectiveConfig();
         ensureConfigured(config);

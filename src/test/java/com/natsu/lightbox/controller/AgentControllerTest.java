@@ -128,6 +128,36 @@ class AgentControllerTest {
     }
 
     @Test
+    void operateShouldStreamModelDeltasThenTheFinalResult() throws Exception {
+        when(aiClient.transformTextStream(any(), any(), any())).thenAnswer(invocation -> {
+            java.util.function.Consumer<String> onChunk = invocation.getArgument(2);
+            onChunk.accept("改写后的");
+            onChunk.accept("文本");
+            return "改写后的文本";
+        });
+        var mockMvc = MockMvcBuilders.standaloneSetup(controller)
+            .setMessageConverters(
+                new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(new ObjectMapper()),
+                new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8))
+            .defaultResponseCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8)
+            .build();
+
+        MvcResult stream = mockMvc.perform(post("/api/agent/operate")
+                .contentType("application/json")
+                .accept("text/event-stream")
+                .content("{\"operation\":\"rewrite\",\"text\":\"draft\"}"))
+            .andExpect(request().asyncStarted())
+            .andReturn();
+
+        mockMvc.perform(asyncDispatch(stream))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("event:answer_delta")))
+            .andExpect(content().string(containsString("event:result")))
+            .andExpect(content().string(containsString("改写后的文本")));
+        verify(userAiQuotaService).consume(1L);
+    }
+
+    @Test
     void approveActionShouldUseAuthenticatedUser() {
         AgentActionApproveResponse expected = AgentActionApproveResponse.builder()
             .actionId("action-1")

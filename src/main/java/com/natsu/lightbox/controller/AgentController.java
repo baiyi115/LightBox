@@ -149,14 +149,18 @@ public class AgentController {
                 try {
                     String systemPrompt = AiPrompts.operateSystemPrompt(request.operation);
                     String userPrompt = AiPrompts.operateUserPrompt(request.operation, request.text, request.targetLang);
-                    String transformed = aiClient.transformText(systemPrompt, userPrompt);
+                    String transformed = aiClient.transformTextStream(systemPrompt, userPrompt, chunk -> {
+                        if (!clientDisconnected.get()) {
+                            sendEvent(emitter, "answer_delta", Map.of("type", "delta", "text", chunk));
+                        }
+                    });
                     if (clientDisconnected.get()) {
                         // Client is gone; do not spend more work on the response.
                         emitter.complete();
                         return;
                     }
                     if (transformed != null && !transformed.isEmpty()) {
-                        sendEvent(emitter, "result", Map.of("text", transformed));
+                        sendEvent(emitter, "result", Map.of("type", "result", "text", transformed));
                     } else {
                         sendEvent(emitter, "error", AgentEvent.error("AI returned an empty response."));
                     }
