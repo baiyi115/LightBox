@@ -71,6 +71,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'open-note', noteId: number): void
+  /** The agent committed a note create/update: the tree and lists are stale. */
+  (e: 'note-changed', noteId: number): void
   (e: 'toggle-fullscreen'): void
 }>()
 
@@ -753,6 +755,9 @@ async function approveAction(action: AgentActionRequest) {
     updateActionStep(action, 'completed', action.type === 'create_note' ? '页面已创建' : '页面已更新')
     removeActionFromMessages(action.actionId)
     toast.success(action.type === 'create_note' ? '页面已创建' : '页面已更新')
+    // The mutation happened server-side; let the workspace reload its tree and
+    // list, otherwise a newly created page stays invisible until a refresh.
+    emit('note-changed', result.noteId)
     emit('open-note', result.noteId)
   } catch (error) {
     if (isHttpStatus(error, 404)) {

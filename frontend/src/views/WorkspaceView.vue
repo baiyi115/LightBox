@@ -295,6 +295,16 @@ async function openNoteFromAgent(noteId: number) {
   }
 }
 
+/**
+ * An approved Agent action writes server-side; the editor is reloaded by
+ * openNoteFromAgent, but the sidebar tree and the flat list keep the snapshot
+ * from before the write. Without this a newly created page exists only in the
+ * database until the next full refresh.
+ */
+function onAgentNoteChanged() {
+  void Promise.allSettled([workspace.loadNoteTree(), workspace.loadNotes(false, { activate: false })])
+}
+
 function toggleAgentFullscreen() {
   agentFullscreen.value = !agentFullscreen.value
 }
@@ -621,6 +631,7 @@ function handleWindowPointerDown(event: PointerEvent) {
             :unavailable-note-ids="[...unavailableAgentNoteIds]"
             :prompt-request="agentPromptRequest"
             @open-note="openNoteFromAgent"
+            @note-changed="onAgentNoteChanged"
             @toggle-fullscreen="toggleAgentFullscreen"
           />
           <div v-else :key="contextPanel ?? 'context'" class="workspace-context-panel">
