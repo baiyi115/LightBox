@@ -24,6 +24,9 @@ services:
       LIGHTBOX_STORAGE_MINIO_SECRET_KEY: ${LIGHTBOX_STORAGE_MINIO_SECRET_KEY:-}
       LIGHTBOX_STORAGE_MINIO_BUCKET: ${LIGHTBOX_STORAGE_MINIO_BUCKET:-}
       LIGHTBOX_TRUSTED_PROXIES: ${LIGHTBOX_TRUSTED_PROXIES:-127.0.0.1,::1}
+      # Extra browser origins for a split frontend, comma-separated. The app's own
+      # origin is allowed automatically; same-host deployments need no value here.
+      LIGHTBOX_CORS_ALLOWED_ORIGINS: ${LIGHTBOX_CORS_ALLOWED_ORIGINS:-http://localhost}
       LIGHTBOX_STORAGE_UPLOAD_DIR: /app/uploads
       LIGHTBOX_STORAGE_PUBLIC_URL: /api/public/files
       # Vector search. Prefer configuring the model in Web Admin (it is stored
