@@ -37,7 +37,17 @@ const statusLabels: Record<string, string> = {
   SKIPPED: '已跳过',
 }
 
-const tasks = computed(() => status.value?.tasks ?? [])
+// The endpoint returns recent rows newest-first, so a note that was edited
+// after a successful run carries both the old SUCCEEDED task and a fresh
+// PENDING one. The panel reports the current state of each kind of task, not
+// a run log, so keep only the newest row per type.
+const tasks = computed(() => {
+  const latest = new Map<string, NoteTask>()
+  for (const task of status.value?.tasks ?? []) {
+    if (!latest.has(task.taskType)) latest.set(task.taskType, task)
+  }
+  return [...latest.values()]
+})
 
 function hasActiveTasks(list: NoteTask[]) {
   return list.some((task) => ACTIVE_STATUSES.has(task.status))
@@ -152,8 +162,8 @@ onBeforeUnmount(() => {
       <button type="button" class="ai-status__link" @click="load">刷新</button>
     </div>
 
-    <ul v-if="tasks.length" class="ai-status__tasks" aria-label="最近生成任务">
-      <li v-for="task in tasks.slice(0, 6)" :key="task.id" class="ai-status__task">
+    <ul v-if="tasks.length" class="ai-status__tasks" aria-label="各类生成任务的最新状态">
+      <li v-for="task in tasks" :key="task.id" class="ai-status__task">
         <div class="ai-status__task-head">
           <span class="ai-status__task-name">{{ taskNames[task.taskType] || '笔记处理' }}</span>
           <span class="ai-status__badge" :class="`ai-status__badge--${task.status.toLowerCase()}`">
