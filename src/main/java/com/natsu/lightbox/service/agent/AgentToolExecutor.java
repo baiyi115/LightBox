@@ -69,7 +69,7 @@ public class AgentToolExecutor {
                             toolCall.arguments(), Map.class);
                     String query = (String) args.get("query");
                     List<AiSearchReference> refs =
-                            noteSearchService.searchNotes(query, userId);
+                            noteSearchService.searchReferences(query, userId);
                     if (refs.isEmpty()) {
                         return "No matching notes found.";
                     }

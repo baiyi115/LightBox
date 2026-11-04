@@ -3,23 +3,19 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Clock,
   Close,
-  Cpu,
   Delete,
   Document,
   FolderOpened,
-  Loading,
   MagicStick,
   Plus,
-  Right,
   Search,
   StarFilled,
 } from '@element-plus/icons-vue'
-import { askAi, searchNotes } from '@/api/search'
+import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
-import type { AiSearchAnswer, FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
+import type { FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
 import { formatShortTime } from '@/utils/formatTime'
-import AgentMarkdown from '@/components/AgentMarkdown.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -35,6 +31,7 @@ const emit = defineEmits<{
   (e: 'open-folder', folderId: number): void
   (e: 'new-note'): void
   (e: 'open-ai'): void
+  (e: 'ask-ai', question: string): void
   (e: 'open-trash'): void
 }>()
 
@@ -47,10 +44,6 @@ const searchResults = ref<NoteSearchItem[]>([])
 const inputRef = ref<HTMLInputElement | null>(null)
 const dialogRef = ref<HTMLElement | null>(null)
 const highlightedIndex = ref(-1)
-
-const aiLoading = ref(false)
-const aiAnswer = ref<AiSearchAnswer | null>(null)
-const aiError = ref('')
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let searchController: AbortController | null = null
@@ -77,9 +70,6 @@ watch(
       searchController = null
       searchSequence += 1
       loading.value = false
-      aiLoading.value = false
-      aiAnswer.value = null
-      aiError.value = ''
       return
     }
     keyword.value = ''
@@ -87,9 +77,6 @@ watch(
     searchError.value = ''
     searchResults.value = []
     highlightedIndex.value = -1
-    aiLoading.value = false
-    aiAnswer.value = null
-    aiError.value = ''
     void nextTick(() => inputRef.value?.focus())
   },
 )
@@ -104,9 +91,6 @@ watch(keyword, (value) => {
     searchError.value = ''
     searchResults.value = []
     highlightedIndex.value = -1
-    aiLoading.value = false
-    aiAnswer.value = null
-    aiError.value = ''
     return
   }
   searchTimer = setTimeout(() => void runSearch(query), 200)
@@ -170,24 +154,13 @@ function runCommand(name: 'new-note' | 'open-ai' | 'open-trash') {
   close()
 }
 
-async function triggerAiAsk() {
+// Questions are answered by the agent, which already has hybrid recall over the
+// notes; the search box only hands the question over instead of calling a second
+// answer pipeline of its own.
+function askAgent() {
   const query = keyword.value.trim()
-  if (!query || aiLoading.value) return
-  aiLoading.value = true
-  aiError.value = ''
-  aiAnswer.value = null
-  try {
-    const res = await askAi(query)
-    aiAnswer.value = res
-  } catch (err) {
-    aiError.value = err instanceof Error ? err.message : 'AI 知识库检索问答失败，请稍后重试。'
-  } finally {
-    aiLoading.value = false
-  }
-}
-
-function continueToAgent() {
-  emit('open-ai')
+  if (!query) return
+  emit('ask-ai', query)
   close()
 }
 
@@ -214,7 +187,7 @@ const navigableItems = computed(() => {
 function onSearchKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault()
-    void triggerAiAsk()
+    askAgent()
     return
   }
   const items = navigableItems.value
@@ -290,76 +263,13 @@ function escapeHtml(value: string) {
         <div class="search-dialog__body lb-scroll">
           <!-- AI RAG Ask Card / Quick Trigger -->
           <div v-if="keyword.trim()" class="search-ai-container">
-            <!-- Loading State -->
-            <div v-if="aiLoading" class="search-ai-card is-loading">
-              <div class="search-ai-card__head">
-                <div class="search-ai-title">
-                  <el-icon class="is-spinning"><Loading /></el-icon>
-                  <span>正在执行向量语义检索与知识库 RAG 总结…</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- AI Answer State -->
-            <div v-else-if="aiAnswer" class="search-ai-card">
-              <div class="search-ai-card__head">
-                <div class="search-ai-title">
-                  <el-icon class="ai-spark-icon"><Cpu /></el-icon>
-                  <strong>知识库 AI 检索总结</strong>
-                </div>
-                <button type="button" class="search-ai-clear" @click="aiAnswer = null">收起</button>
-              </div>
-
-              <div class="search-ai-card__body">
-                <AgentMarkdown
-                  :content="aiAnswer.answer"
-                  :sources="aiAnswer.references"
-                  @open-note="openNote"
-                />
-              </div>
-
-              <!-- References list -->
-              <div v-if="aiAnswer.references?.length" class="search-ai-sources">
-                <span class="sources-label">引用知识库笔记:</span>
-                <div class="sources-list">
-                  <button
-                    v-for="source in aiAnswer.references"
-                    :key="source.index"
-                    type="button"
-                    class="source-pill"
-                    :title="source.excerpt ? `${source.title}\n${source.excerpt}` : source.title"
-                    @click="openNote(source.noteId)"
-                  >
-                    <span class="source-index">[{{ source.index }}]</span>
-                    <span class="source-title">{{ source.title }}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="search-ai-card__foot">
-                <button type="button" class="continue-agent-btn" @click="continueToAgent">
-                  <span>在 AI 助手侧栏中继续讨论</span>
-                  <el-icon><Right /></el-icon>
-                </button>
-              </div>
-            </div>
-
-            <!-- Error State -->
-            <div v-else-if="aiError" class="search-ai-error">
-              <span>{{ aiError }}</span>
-              <button type="button" @click="triggerAiAsk">重试</button>
-            </div>
-
-            <!-- Trigger Button -->
-            <div v-else class="search-ai-trigger">
-              <button type="button" class="ai-trigger-btn" @click="triggerAiAsk">
-                <el-icon class="ai-spark-icon"><MagicStick /></el-icon>
-                <span class="ai-trigger-text">
-                  向 AI 提问：“<strong>{{ keyword.trim() }}</strong>”
-                </span>
-                <kbd class="ai-trigger-kbd">Ctrl ↵</kbd>
-              </button>
-            </div>
+            <button type="button" class="ai-trigger-btn" @click="askAgent">
+              <el-icon class="ai-spark-icon"><MagicStick /></el-icon>
+              <span class="ai-trigger-text">
+                向 AI 提问：“<strong>{{ keyword.trim() }}</strong>”
+              </span>
+              <kbd class="ai-trigger-kbd">Ctrl ↵</kbd>
+            </button>
           </div>
 
           <div v-if="loading" class="search-status lb-loading-state">
@@ -701,7 +611,7 @@ kbd {
   font-size: 12px;
 }
 
-/* AI RAG Container & Card */
+/* Ask the agent about this query */
 .search-ai-container {
   padding: 8px 10px 12px;
   border-bottom: 1px solid var(--lb-border);
@@ -755,164 +665,6 @@ kbd {
   background: var(--lb-surface);
   border: 1px solid var(--lb-border);
   color: var(--lb-text-muted);
-}
-
-.search-ai-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.search-ai-card.is-loading {
-  padding: 14px;
-  color: var(--lb-text-muted);
-  font-size: 13.5px;
-}
-
-.search-ai-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.search-ai-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  color: var(--lb-text-strong);
-}
-
-.search-ai-clear {
-  border: none;
-  background: none;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: var(--lb-radius-sm);
-}
-
-.search-ai-clear:hover {
-  background: var(--lb-surface-hover);
-  color: var(--lb-text);
-}
-
-.search-ai-card__body {
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--lb-text);
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.search-ai-sources {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--lb-border);
-}
-
-.sources-label {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--lb-text-muted);
-}
-
-.sources-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.source-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-sm);
-  background: var(--lb-surface-subtle);
-  color: var(--lb-text);
-  font-size: 12px;
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 0.15s ease;
-  max-width: 220px;
-}
-
-.source-pill:hover {
-  background: var(--lb-surface-hover);
-  border-color: var(--lb-accent);
-}
-
-.source-index {
-  color: var(--lb-accent-strong);
-  font-weight: 600;
-  font-family: monospace;
-}
-
-.source-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-ai-card__foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 6px;
-}
-
-.continue-agent-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  color: var(--lb-accent-strong, #059669);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.continue-agent-btn:hover {
-  text-decoration: underline;
-}
-
-.search-ai-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-danger-soft, #fff0ed);
-  color: var(--lb-danger, #b42318);
-  font-size: 12.5px;
-}
-
-.search-ai-error button {
-  border: none;
-  background: none;
-  color: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.is-spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }
 
 @media (max-width: 640px) {

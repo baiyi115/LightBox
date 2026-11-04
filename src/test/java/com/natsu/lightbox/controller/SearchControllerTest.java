@@ -21,7 +21,7 @@ class SearchControllerTest {
 
     @Test
     void searchNotesShouldReturnPageResponse() {
-        SearchController controller = new SearchController(noteSearchService, null);
+        SearchController controller = new SearchController(noteSearchService);
         NoteSearchRequest request = new NoteSearchRequest();
         request.setKeyword("jwt");
         request.setPageNum(1);

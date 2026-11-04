@@ -18,9 +18,7 @@ class DemoWorkspaceResourceCleanerTest {
         new DemoWorkspaceResourceCleaner(cacheService).cleanup(new DemoCleanupTarget("session-1", 7L));
 
         verify(cacheService).evictNoteLists(7L);
-        verify(cacheService).evict("lightbox:ai-search:version:7");
         verify(cacheService).evict("lightbox:demo:ai:session:session-1");
-        verify(cacheService).evictByPrefix("lightbox:ai-search:answer:7:");
         verify(cacheService).evictByPrefix("agent:action:7:");
     }
 }

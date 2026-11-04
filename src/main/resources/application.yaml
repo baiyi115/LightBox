@@ -116,7 +116,6 @@ lightbox:
   ai:
     enabled: true
     auto-apply-tags-enabled: false
-    answer-cache-ttl: 10m
     connect-timeout: 3s
     # Agent SSE streams need a long idle read timeout; short values force non-stream fallback.
     read-timeout: 120s

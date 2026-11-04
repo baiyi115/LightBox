@@ -305,19 +305,6 @@ export interface NoteSearchHit {
   highlight: string
 }
 
-export interface AiSearchReference {
-  index: number
-  noteId: number
-  title: string
-  excerpt: string
-}
-
-export interface AiSearchAnswer {
-  question: string
-  answer: string
-  references: AiSearchReference[]
-}
-
 export interface ImageUploadResult {
   objectKey: string
   fileName: string

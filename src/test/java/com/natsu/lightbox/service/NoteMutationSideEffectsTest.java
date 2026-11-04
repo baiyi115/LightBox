@@ -10,7 +10,6 @@ import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
-import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +25,6 @@ class NoteMutationSideEffectsTest {
     @Mock private AfterCommitExecutor afterCommitExecutor;
     @Mock private NoteCacheService cacheService;
     @Mock private DemoAccessPolicy demoAccessPolicy;
-    @Mock private AiSearchCacheService aiSearchCacheService;
     @Mock private ResourceManifestStore resourceManifests;
     @Mock private VectorSearchService vectorSearchService;
 
@@ -35,7 +33,7 @@ class NoteMutationSideEffectsTest {
     @BeforeEach
     void setUp() {
         sideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService,
+            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy,
             resourceManifests, vectorSearchService);
     }
 

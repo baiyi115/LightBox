@@ -228,7 +228,7 @@ class AgentServiceTest {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "The deployment plan is documented in [100]."));
-        when(noteSearchService.searchNotes("roadmap", 1L)).thenReturn(List.of(
+        when(noteSearchService.searchReferences("roadmap", 1L)).thenReturn(List.of(
             new AiSearchReference(100L, "Roadmap", "Deployment excerpt")));
         when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
@@ -374,7 +374,7 @@ class AgentServiceTest {
     void executeShouldEmitErrorAfterMaximumToolCallRounds() throws Exception {
         when(aiClient.chatStream(any(), any(), any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")));
-        when(noteSearchService.searchNotes("roadmap", 1L)).thenReturn(List.of());
+        when(noteSearchService.searchReferences("roadmap", 1L)).thenReturn(List.of());
         List<AgentEvent> events = new ArrayList<>();
 
         agentService.execute(1L, "keep searching", null, events::add);

@@ -58,10 +58,13 @@ const props = withDefaults(defineProps<{
   currentNoteId?: number | null
   currentNoteTitle?: string | null
   unavailableNoteIds?: number[]
+  /** A question handed over from search; `seq` lets the same text fire twice. */
+  promptRequest?: { text: string; seq: number } | null
 }>(), {
   currentNoteId: null,
   currentNoteTitle: null,
   unavailableNoteIds: () => [],
+  promptRequest: null,
 })
 
 const emit = defineEmits<{
@@ -98,6 +101,7 @@ const messagesError = ref('')
 const loadingOlder = ref(false)
 const initialized = ref(false)
 const composer = ref('')
+const handledPromptSeq = ref(0)
 const generating = ref(false)
 const errorMessage = ref('')
 const actionBusy = ref<Record<string, boolean>>({})
@@ -168,9 +172,32 @@ watch(
       composerComponentRef.value?.focus()
       composerComponentRef.value?.resizeComposer()
       pinThreadToBottom()
+      await runPromptRequest()
     })()
   },
 )
+
+// A question can arrive while the panel is already open (search is reachable from
+// the command palette), so the request needs its own watcher as well.
+watch(
+  () => props.promptRequest,
+  (request) => {
+    if (!request || !props.modelValue) return
+    void (async () => {
+      if (!initialized.value) await initialize()
+      await nextTick()
+      await runPromptRequest()
+    })()
+  },
+)
+
+async function runPromptRequest() {
+  const request = props.promptRequest
+  if (!request || request.seq <= handledPromptSeq.value) return
+  // Claimed synchronously so the open watcher and this one cannot both send it.
+  handledPromptSeq.value = request.seq
+  await sendMessage(request.text)
+}
 
 watch(currentConversationId, (value) => {
   if (value == null) {

@@ -2,33 +2,31 @@ package com.natsu.lightbox.service.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.natsu.lightbox.dto.AiSearchRequest;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.security.LoginUser;
-import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
-import com.natsu.lightbox.service.demo.DemoAccessPolicy;
-import com.natsu.lightbox.vo.AiSearchAnswerResponse;
+import com.natsu.lightbox.service.search.vector.VectorSearchResult;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
-import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.Executor;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -36,32 +34,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class NoteSearchServiceTest {
 
     @Mock
-    private AiClient aiClient;
-    @Mock
-    private StringRedisTemplate stringRedisTemplate;
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-    @Mock
     private NoteMapper noteMapper;
     @Mock
-    private DemoAccessPolicy demoAccessPolicy;
-    @Mock
-    private AiSearchCacheService aiSearchCacheService;
+    private VectorSearchService vectorSearchService;
 
     private NoteSearchService noteSearchService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-    private final AiProperties aiProperties = new AiProperties();
 
     @BeforeEach
     void setUp() {
-        aiProperties.setAnswerCacheTtl(Duration.ofMinutes(5));
-        Executor directExecutor = Runnable::run;
-        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(
-            noteMapper, new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
-        NoteAiAnswerService aiAnswerService = new NoteAiAnswerService(
-            aiClient, directExecutor, stringRedisTemplate, objectMapper, aiProperties,
-            noteMapper, demoAccessPolicy, aiSearchCacheService);
-        noteSearchService = new NoteSearchService(keywordSearcher, aiAnswerService);
+        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(noteMapper, new LightboxMetrics(null));
+        noteSearchService = new NoteSearchService(keywordSearcher, noteMapper, vectorSearchService);
         UserEntity user = new UserEntity();
         user.setId(1L);
         user.setUsername("natsu");
@@ -70,17 +52,14 @@ class NoteSearchServiceTest {
             new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities()));
     }
 
-    @org.junit.jupiter.api.AfterEach
+    @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
     }
 
     @Test
     void searchShouldQueryFulltextAndReturnPage() {
-        NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setTitle("JWT");
-        note.setContentPlain("JWT token flow");
+        NoteEntity note = note(100L, "JWT");
         when(noteMapper.searchByFulltext(1L, "jwt", 10, 20)).thenReturn(List.of(note));
         when(noteMapper.countByFulltext(1L, "jwt")).thenReturn(25L);
         NoteSearchRequest request = new NoteSearchRequest();
@@ -98,11 +77,8 @@ class NoteSearchServiceTest {
 
     @Test
     void searchShouldFallBackToLikeWhenFulltextIsUnavailable() {
-        NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setTitle("JWT");
-        note.setContentPlain("JWT token flow");
-        when(noteMapper.searchByFulltext(eq(1L), eq("jwt"), any(Integer.class), any(Integer.class)))
+        NoteEntity note = note(100L, "JWT");
+        when(noteMapper.searchByFulltext(eq(1L), eq("jwt"), anyInt(), anyInt()))
             .thenThrow(new RuntimeException("FULLTEXT index missing"));
         when(noteMapper.searchByLike(1L, "jwt", 10, 20)).thenReturn(List.of(note));
         when(noteMapper.countByLike(1L, "jwt")).thenReturn(1L);
@@ -128,63 +104,63 @@ class NoteSearchServiceTest {
 
         noteSearchService.search(request);
 
-        verify(noteMapper, org.mockito.Mockito.never()).searchByFulltext(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(noteMapper, never()).searchByFulltext(any(), any(), anyInt(), anyInt());
     }
 
     @Test
-    void searchNotesShouldRecallReferencesByDatabaseLike() {
-        NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setTitle("Roadmap");
-        note.setContentPlain("Deployment plan");
-        when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0)).thenReturn(List.of(note));
+    void searchReferencesShouldRecallLexically() {
+        when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0)).thenReturn(List.of(note(100L, "Roadmap")));
+        when(vectorSearchService.isAvailable()).thenReturn(false);
 
-        List<AiSearchReference> references = noteSearchService.searchNotes("roadmap", 1L);
+        List<AiSearchReference> references = noteSearchService.searchReferences(" roadmap ", 1L);
 
         assertThat(references).extracting(AiSearchReference::noteId).containsExactly(100L);
+        assertThat(references.get(0).excerpt()).contains("Deployment plan");
     }
 
     @Test
-    void askShouldBuildAnswerWithDatabaseReferences() {
+    void searchReferencesShouldFuseLexicalAndVectorRanks() {
+        when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0))
+            .thenReturn(List.of(note(100L, "Roadmap"), note(101L, "Release plan")));
+        when(vectorSearchService.isAvailable()).thenReturn(true);
+        when(vectorSearchService.search(1L, "roadmap", 20, 0.35)).thenReturn(List.of(
+            VectorSearchResult.builder().noteId(101L).chunkIndex(0).title("Release plan").text("semantic hit").score(0.9).build(),
+            VectorSearchResult.builder().noteId(102L).chunkIndex(0).title("Draft").text("other").score(0.7).build()));
+        NoteEntity both = note(101L, "Release plan");
+        NoteEntity semanticOnly = note(102L, "Draft");
+        when(noteMapper.selectBatchIds(anySet())).thenReturn(List.of(both, semanticOnly));
+
+        List<AiSearchReference> references = noteSearchService.searchReferences("roadmap", 1L);
+
+        // 101 appears in both lists, so reciprocal rank puts it first. A note both
+        // retrievers found keeps the lexical excerpt, which covers more of the note.
+        assertThat(references).extracting(AiSearchReference::noteId).containsExactly(101L, 100L, 102L);
+        assertThat(references.get(0).excerpt()).contains("Deployment plan");
+        assertThat(references.get(2).excerpt()).contains("other");
+    }
+
+    @Test
+    void searchReferencesShouldSkipVectorHitsOwnedByAnotherUserOrDeleted() {
+        when(noteMapper.searchByFulltext(1L, "roadmap", 5, 0)).thenReturn(List.of());
+        when(vectorSearchService.isAvailable()).thenReturn(true);
+        when(vectorSearchService.search(1L, "roadmap", 20, 0.35)).thenReturn(List.of(
+            VectorSearchResult.builder().noteId(200L).title("Foreign").text("x").score(0.9).build(),
+            VectorSearchResult.builder().noteId(201L).title("Deleted").text("y").score(0.8).build()));
+        NoteEntity foreign = note(200L, "Foreign");
+        foreign.setUserId(2L);
+        NoteEntity deleted = note(201L, "Deleted");
+        deleted.setDeletedAt(java.time.LocalDateTime.now());
+        when(noteMapper.selectBatchIds(Set.of(200L, 201L))).thenReturn(List.of(foreign, deleted));
+
+        assertThat(noteSearchService.searchReferences("roadmap", 1L)).isEmpty();
+    }
+
+    private static NoteEntity note(Long id, String title) {
         NoteEntity note = new NoteEntity();
-        note.setId(100L);
-        note.setTitle("JWT");
-        note.setContentPlain("JWT token flow");
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(any())).thenReturn(null);
-        when(aiSearchCacheService.getSearchCacheVersion(1L)).thenReturn("0");
-        when(noteMapper.searchByFulltext(1L, "How is JWT used?", 5, 0)).thenReturn(List.of(note));
-        when(aiClient.expandSearchKeywords("How is JWT used?")).thenReturn(List.of("token"));
-        when(aiClient.extractSearchTopics("How is JWT used?")).thenReturn(List.of());
-        when(noteMapper.searchByFulltext(1L, "token", 3, 0)).thenReturn(List.of());
-        when(aiClient.answerQuestion(eq("How is JWT used?"), any()))
-            .thenReturn("JWT authentication is described in [100].");
-        AiSearchRequest request = new AiSearchRequest();
-        request.setQuestion("How is JWT used?");
-
-        AiSearchAnswerResponse response = noteSearchService.ask(request);
-
-        assertThat(response.getAnswer()).contains("[100]");
-        assertThat(response.getReferences()).hasSize(1);
-        assertThat(response.getReferences().get(0).getNoteId()).isEqualTo(100L);
-    }
-
-    @Test
-    void askShouldReturnCachedResponseWhenPresent() throws Exception {
-        AiSearchAnswerResponse cached = AiSearchAnswerResponse.builder()
-            .question("How is JWT used?")
-            .answer("cached answer")
-            .references(List.of())
-            .build();
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(any())).thenReturn(objectMapper.writeValueAsString(cached));
-        when(aiSearchCacheService.getSearchCacheVersion(1L)).thenReturn("0");
-        AiSearchRequest request = new AiSearchRequest();
-        request.setQuestion("How is JWT used?");
-
-        AiSearchAnswerResponse response = noteSearchService.ask(request);
-
-        assertThat(response.getAnswer()).isEqualTo("cached answer");
-        verify(aiClient, org.mockito.Mockito.never()).expandSearchKeywords(any());
+        note.setId(id);
+        note.setUserId(1L);
+        note.setTitle(title);
+        note.setContentPlain("Deployment plan");
+        return note;
     }
 }

@@ -42,6 +42,8 @@ const restoreAgentAfterInit = readAgentVisible()
 const agentVisible = ref(false)
 const agentFullscreen = ref(readAgentFullscreen())
 const agentWidth = ref(readAgentWidth())
+/** A question handed from search to the agent panel; seq re-triggers the same text. */
+const agentPromptRequest = ref<{ text: string; seq: number } | null>(null)
 const unavailableAgentNoteIds = ref<Set<number>>(new Set())
 const activePanel = ref<WorkspacePanel | null>(null)
 const tagManagerVisible = ref(false)
@@ -225,6 +227,18 @@ function openAi() {
   }
   mobileSidebarOpen.value = false
   closeActivePanel()
+  agentVisible.value = true
+}
+
+function askAgent(question: string) {
+  if (!canUseAgent.value) {
+    ElMessage.warning('当前演示未开放 AI 能力')
+    return
+  }
+  searchVisible.value = false
+  mobileSidebarOpen.value = false
+  closeActivePanel()
+  agentPromptRequest.value = { text: question, seq: (agentPromptRequest.value?.seq ?? 0) + 1 }
   agentVisible.value = true
 }
 
@@ -593,6 +607,7 @@ function handleWindowPointerDown(event: PointerEvent) {
             :current-note-id="activeNoteId"
             :current-note-title="activeNote?.title"
             :unavailable-note-ids="[...unavailableAgentNoteIds]"
+            :prompt-request="agentPromptRequest"
             @open-note="openNoteFromAgent"
             @toggle-fullscreen="toggleAgentFullscreen"
           />
@@ -630,6 +645,7 @@ function handleWindowPointerDown(event: PointerEvent) {
       @open-folder="openFolderFromSearch"
       @new-note="createNoteFromCommand"
       @open-ai="openAi"
+      @ask-ai="askAgent"
       @open-trash="openTrashPanelSafely"
     />
     <TagManager v-model="tagManagerVisible" />

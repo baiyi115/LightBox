@@ -9,17 +9,13 @@ public interface AiClient {
 
     List<String> recommendTags(String title, String contentPlain);
 
-    List<String> expandSearchKeywords(String question);
-
-    List<String> extractSearchTopics(String question);
-
-    String answerQuestion(String question, List<AiSearchReference> references);
-
     String summarize(String title, String contentPlain);
 
     String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools);
 
     String transformText(String systemPrompt, String userMessage);
+
+    String transformTextStream(String systemPrompt, String userMessage, Consumer<String> onChunk);
 
     String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk);
 

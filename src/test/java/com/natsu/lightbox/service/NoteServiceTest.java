@@ -26,7 +26,6 @@ import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
-import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.security.LoginUser;
@@ -74,8 +73,6 @@ class NoteServiceTest {
     @Mock
     private DemoAccessPolicy demoAccessPolicy;
     @Mock
-    private AiSearchCacheService aiSearchCacheService;
-    @Mock
     private ResourceManifestStore resourceManifests;
     @Mock
     private VectorSearchService vectorSearchService;
@@ -88,7 +85,7 @@ class NoteServiceTest {
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService,
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy,
             resourceManifests, vectorSearchService);
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService,

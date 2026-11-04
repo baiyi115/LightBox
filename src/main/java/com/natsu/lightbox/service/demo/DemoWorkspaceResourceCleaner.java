@@ -21,8 +21,6 @@ public class DemoWorkspaceResourceCleaner {
 
     public void cleanupWorkspace(Long userId) {
         cacheService.evictNoteLists(userId);
-        cacheService.evict("lightbox:ai-search:version:" + userId);
-        cacheService.evictByPrefix("lightbox:ai-search:answer:" + userId + ":");
         cacheService.evictByPrefix("agent:action:" + userId + ":");
         // Images are reclaimed by RESOURCE_CLEANUP tasks, never a whole live prefix.
     }

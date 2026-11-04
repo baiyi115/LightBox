@@ -60,35 +60,6 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     @Override
-    public List<String> expandSearchKeywords(String question) {
-        String content = chat(
-            "You rewrite natural language note questions into search keywords.",
-            AiPrompts.searchKeywords(question),
-            0.2
-        );
-        return parseStringList(content, 3);
-    }
-
-    @Override
-    public List<String> extractSearchTopics(String question) {
-        String content = chat(
-            "You identify the core knowledge topics from the user''s note question.",
-            AiPrompts.searchTopics(question),
-            0.2
-        );
-        return parseStringList(content, 2);
-    }
-
-    @Override
-    public String answerQuestion(String question, List<AiSearchReference> references) {
-        return chat(
-            "You answer questions based on note references and cite them.",
-            AiPrompts.searchAnswer(question, references),
-            0.3
-        );
-    }
-
-    @Override
     public String summarize(String title, String contentPlain) {
         return chat(
             "You write concise, single-paragraph note summaries.",
@@ -127,6 +98,40 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     @Override
+    public String transformTextStream(String systemPrompt, String userMessage, Consumer<String> onChunk) {
+        EffectiveAiConfig config = getEffectiveConfig();
+        ensureConfigured(config);
+
+        List<Map<String, Object>> apiMessages = new ArrayList<>();
+        apiMessages.add(Map.of("role", "system", "content", systemPrompt));
+        apiMessages.add(Map.of("role", "user", "content", userMessage));
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", config.getModel());
+        body.put("temperature", 0.5);
+        body.put("messages", apiMessages);
+        body.put("stream", true);
+
+        boolean[] emittedAnyChunk = {false};
+        try {
+            return streamCompletion(config, body, onChunk, emittedAnyChunk);
+        } catch (Exception e) {
+            if (e instanceof java.util.concurrent.CancellationException cancellation) {
+                throw cancellation;
+            }
+            log.error("Streaming text operation failed", e);
+            if (emittedAnyChunk[0]) {
+                throw new RuntimeException("Streaming text operation failed after partial output", e);
+            }
+            String fallback = chat(systemPrompt, userMessage, 0.5);
+            if (onChunk != null && StringUtils.hasText(fallback)) {
+                onChunk.accept(fallback);
+            }
+            return fallback;
+        }
+    }
+
+    @Override
     public String chatStream(List<AgentMessage> messages, List<Map<String, Object>> tools, Consumer<String> onChunk) {
         EffectiveAiConfig config = getEffectiveConfig();
         ensureConfigured(config);
@@ -146,70 +151,7 @@ public class OpenAiCompatibleClient implements AiClient {
         // non-stream retry would duplicate the answer (and double the billing).
         boolean[] emittedAnyChunk = {false};
         try {
-            StringBuilder content = new StringBuilder();
-            Map<Integer, StreamToolCall> toolCalls = new HashMap<>();
-
-            restClient.post()
-                .uri(resolveEndpoint(config.getBaseUrl()))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .exchange((request, response) -> {
-                    if (response.getStatusCode().isError()) {
-                        throw new RuntimeException("Streaming chat failed with status " + response.getStatusCode());
-                    }
-                    try (BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            if (!line.startsWith("data:")) {
-                                continue;
-                            }
-                            String data = line.substring(5).trim();
-                            if (data.isEmpty() || "[DONE]".equals(data)) {
-                                if ("[DONE]".equals(data)) {
-                                    break;
-                                }
-                                continue;
-                            }
-                            try {
-                                JsonNode node = objectMapper.readTree(data);
-                                JsonNode choices = node.path("choices");
-                                if (!choices.isArray() || choices.isEmpty()) {
-                                    continue;
-                                }
-                                JsonNode delta = choices.get(0).path("delta");
-                                JsonNode contentNode = delta.path("content");
-                                accumulateStreamToolCalls(delta.path("tool_calls"), toolCalls);
-                                if (!contentNode.isMissingNode() && !contentNode.isNull()) {
-                                    String chunk = contentNode.asText("");
-                                    if (!chunk.isEmpty()) {
-                                        content.append(chunk);
-                                        // Avoid leaking partial prose into the UI when the model is actually
-                                        // emitting tool calls for the agent loop.
-                                        if (onChunk != null && toolCalls.isEmpty()) {
-                                            emittedAnyChunk[0] = true;
-                                            onChunk.accept(chunk);
-                                        }
-                                    }
-                                }
-                            } catch (Exception e) {
-                                log.debug("Failed to parse SSE data: {}", data, e);
-                            }
-                        }
-                    } catch (RuntimeException e) {
-                        throw e;
-                    } catch (Exception e) {
-                        log.error("SSE stream read error", e);
-                        throw new RuntimeException("SSE stream read error", e);
-                    }
-                    return null;
-                });
-
-            if (!toolCalls.isEmpty()) {
-                return serializeStreamToolCalls(toolCalls);
-            }
-            return content.toString();
+            return streamCompletion(config, body, onChunk, emittedAnyChunk);
         } catch (Exception e) {
             // Client disconnects surface as CancellationException and must abort the run.
             if (e instanceof java.util.concurrent.CancellationException cancellation) {
@@ -229,6 +171,81 @@ public class OpenAiCompatibleClient implements AiClient {
             }
             return fallback;
         }
+    }
+
+    /**
+     * Reads one OpenAI-compatible SSE response, forwarding text chunks and
+     * collecting streamed tool calls. Shared by the agent loop and the
+     * single-prompt text operations so both stream the same way.
+     */
+    private String streamCompletion(EffectiveAiConfig config,
+                                    Map<String, Object> body,
+                                    Consumer<String> onChunk,
+                                    boolean[] emittedAnyChunk) throws Exception {
+        StringBuilder content = new StringBuilder();
+        Map<Integer, StreamToolCall> toolCalls = new HashMap<>();
+
+        restClient.post()
+            .uri(resolveEndpoint(config.getBaseUrl()))
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + config.getApiKey())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(body)
+            .exchange((request, response) -> {
+                if (response.getStatusCode().isError()) {
+                    throw new RuntimeException("Streaming chat failed with status " + response.getStatusCode());
+                }
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.startsWith("data:")) {
+                            continue;
+                        }
+                        String data = line.substring(5).trim();
+                        if (data.isEmpty() || "[DONE]".equals(data)) {
+                            if ("[DONE]".equals(data)) {
+                                break;
+                            }
+                            continue;
+                        }
+                        try {
+                            JsonNode node = objectMapper.readTree(data);
+                            JsonNode choices = node.path("choices");
+                            if (!choices.isArray() || choices.isEmpty()) {
+                                continue;
+                            }
+                            JsonNode delta = choices.get(0).path("delta");
+                            JsonNode contentNode = delta.path("content");
+                            accumulateStreamToolCalls(delta.path("tool_calls"), toolCalls);
+                            if (!contentNode.isMissingNode() && !contentNode.isNull()) {
+                                String chunk = contentNode.asText("");
+                                if (!chunk.isEmpty()) {
+                                    content.append(chunk);
+                                    // Avoid leaking partial prose into the UI when the model is actually
+                                    // emitting tool calls for the agent loop.
+                                    if (onChunk != null && toolCalls.isEmpty()) {
+                                        emittedAnyChunk[0] = true;
+                                        onChunk.accept(chunk);
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.debug("Failed to parse SSE data: {}", data, e);
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    log.error("SSE stream read error", e);
+                    throw new RuntimeException("SSE stream read error", e);
+                }
+                return null;
+            });
+
+        if (!toolCalls.isEmpty()) {
+        return serializeStreamToolCalls(toolCalls);
+        }
+        return content.toString();
     }
 
     private void accumulateStreamToolCalls(JsonNode toolCallsNode, Map<Integer, StreamToolCall> toolCalls) {

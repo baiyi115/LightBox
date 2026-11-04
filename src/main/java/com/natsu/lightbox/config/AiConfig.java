@@ -69,20 +69,6 @@ public class AiConfig {
         return executor;
     }
 
-    @Bean("aiAnswerExecutor")
-    public Executor aiAnswerExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setThreadNamePrefix("lightbox-answer-");
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(2);
-        executor.setQueueCapacity(8);
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(15);
-        executor.initialize();
-        return executor;
-    }
-
     @Configuration
     @ConditionalOnProperty(name = "lightbox.storage.type", havingValue = "minio")
     @EnableConfigurationProperties(MinioProperties.class)

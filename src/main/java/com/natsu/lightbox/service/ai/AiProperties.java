@@ -10,7 +10,6 @@ public class AiProperties {
 
     private boolean enabled;
     private boolean autoApplyTagsEnabled;
-    private Duration answerCacheTtl = Duration.ofMinutes(10);
     private Duration connectTimeout = Duration.ofSeconds(3);
     private Duration readTimeout = Duration.ofSeconds(120);
     private Duration taskTimeout = Duration.ofSeconds(30);

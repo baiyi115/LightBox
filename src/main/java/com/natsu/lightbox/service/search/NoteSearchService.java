@@ -1,36 +1,142 @@
 package com.natsu.lightbox.service.search;
 
 import com.natsu.lightbox.common.PageResponse;
-import com.natsu.lightbox.dto.AiSearchRequest;
+import com.natsu.lightbox.common.TextUtils;
 import com.natsu.lightbox.dto.NoteSearchRequest;
+import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.AiSearchReference;
-import com.natsu.lightbox.vo.AiSearchAnswerResponse;
+import com.natsu.lightbox.service.search.vector.VectorSearchResult;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 public class NoteSearchService {
 
+    /** References handed to the agent per search_notes call. */
+    private static final int REFERENCE_LIMIT = 5;
+    private static final int REFERENCE_SNIPPET_LENGTH = 200;
+    /** Cosine threshold below which a chunk is not worth citing. */
+    private static final double VECTOR_MIN_SCORE = 0.35;
+    private static final int RRF_K = 60;
+
     private final NoteKeywordSearcher keywordSearcher;
-    private final NoteAiAnswerService aiAnswerService;
+    private final NoteMapper noteMapper;
+    private final VectorSearchService vectorSearchService;
 
     public NoteSearchService(NoteKeywordSearcher keywordSearcher,
-                             NoteAiAnswerService aiAnswerService) {
+                             NoteMapper noteMapper,
+                             VectorSearchService vectorSearchService) {
         this.keywordSearcher = keywordSearcher;
-        this.aiAnswerService = aiAnswerService;
+        this.noteMapper = noteMapper;
+        this.vectorSearchService = vectorSearchService;
     }
 
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {
         return keywordSearcher.search(request);
     }
 
-    public AiSearchAnswerResponse ask(AiSearchRequest request) {
-        return aiAnswerService.ask(request);
+    /**
+     * Hybrid recall for the agent's {@code search_notes} tool. FULLTEXT (ngram)
+     * and vector candidates are ranked independently and fused with reciprocal
+     * rank, so a note that both retrievers like outranks one that only a single
+     * retriever found. Each leg degrades to an empty list on its own failure.
+     */
+    public List<AiSearchReference> searchReferences(String query, Long userId) {
+        if (!StringUtils.hasText(query) || userId == null) {
+            return List.of();
+        }
+        String keyword = query.trim();
+        List<AiSearchReference> lexical = recallLexical(userId, keyword, REFERENCE_LIMIT);
+        List<AiSearchReference> semantic = recallVector(userId, keyword, REFERENCE_LIMIT);
+        return fuseByRrf(REFERENCE_LIMIT, List.of(lexical, semantic));
     }
 
-    public List<AiSearchReference> searchNotes(String query, Long userId) {
-        return aiAnswerService.searchNotes(query, userId);
+    private List<AiSearchReference> recallLexical(Long userId, String keyword, int limit) {
+        List<NoteEntity> notes = null;
+        if (keyword.length() >= NoteKeywordSearcher.MIN_FULLTEXT_KEYWORD_LENGTH) {
+            try {
+                notes = noteMapper.searchByFulltext(userId, keyword, limit, 0);
+            } catch (Exception ex) {
+                log.warn("FULLTEXT recall failed, falling back to LIKE", ex);
+            }
+        }
+        if (notes == null) {
+            try {
+                notes = noteMapper.searchByLike(userId, NoteKeywordSearcher.escapeLike(keyword), limit, 0);
+            } catch (Exception ex) {
+                log.warn("LIKE recall failed", ex);
+                return List.of();
+            }
+        }
+        return notes.stream()
+            .map(note -> new AiSearchReference(note.getId(), note.getTitle(),
+                TextUtils.summarize(note.getContentPlain(), REFERENCE_SNIPPET_LENGTH)))
+            .toList();
     }
 
+    private List<AiSearchReference> recallVector(Long userId, String query, int limit) {
+        if (!vectorSearchService.isAvailable()) {
+            return List.of();
+        }
+        try {
+            List<VectorSearchResult> hits = vectorSearchService.search(userId, query, limit * 4, VECTOR_MIN_SCORE);
+            if (hits.isEmpty()) {
+                return List.of();
+            }
+            Map<Long, NoteEntity> notes = noteMapper.selectBatchIds(
+                    hits.stream().map(VectorSearchResult::getNoteId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
+            Map<Long, AiSearchReference> unique = new LinkedHashMap<>();
+            for (VectorSearchResult hit : hits) {
+                NoteEntity note = notes.get(hit.getNoteId());
+                if (note == null || !Objects.equals(userId, note.getUserId()) || note.getDeletedAt() != null) {
+                    continue;
+                }
+                unique.putIfAbsent(note.getId(), new AiSearchReference(note.getId(), note.getTitle(),
+                    TextUtils.summarize(hit.getText(), REFERENCE_SNIPPET_LENGTH)));
+                if (unique.size() >= limit) {
+                    break;
+                }
+            }
+            return new ArrayList<>(unique.values());
+        } catch (Exception ex) {
+            log.warn("Vector recall failed, using lexical results only", ex);
+            return List.of();
+        }
+    }
+
+    /** Reciprocal rank fusion: each list contributes 1 / (k + rank + 1) per document. */
+    private static List<AiSearchReference> fuseByRrf(int limit, List<List<AiSearchReference>> rankedLists) {
+        Map<Long, Double> scores = new LinkedHashMap<>();
+        Map<Long, AiSearchReference> byNote = new LinkedHashMap<>();
+        for (List<AiSearchReference> ranked : rankedLists) {
+            Map<Long, Boolean> seenInList = new LinkedHashMap<>();
+            for (int rank = 0; rank < ranked.size(); rank++) {
+                AiSearchReference reference = ranked.get(rank);
+                if (seenInList.putIfAbsent(reference.noteId(), Boolean.TRUE) != null) {
+                    continue;
+                }
+                scores.merge(reference.noteId(), 1.0 / (RRF_K + rank + 1), Double::sum);
+                byNote.putIfAbsent(reference.noteId(), reference);
+            }
+        }
+        return scores.entrySet().stream()
+            .sorted(Map.Entry.<Long, Double>comparingByValue(Comparator.reverseOrder()))
+            .limit(limit)
+            .map(entry -> byNote.get(entry.getKey()))
+            .toList();
+    }
 }

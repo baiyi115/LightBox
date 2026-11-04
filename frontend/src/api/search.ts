@@ -1,9 +1,5 @@
 import { request } from './http'
-import type {
-  AiSearchAnswer,
-  NoteSearchHit,
-  PageResponse,
-} from '@/types/api'
+import type { NoteSearchHit, PageResponse } from '@/types/api'
 
 export interface SearchNotesParams {
   keyword: string
@@ -18,8 +14,4 @@ export function searchNotes(params: SearchNotesParams, signal?: AbortSignal) {
     params: { pageNum: 1, pageSize: 20, ...params },
     signal,
   })
-}
-
-export function askAi(question: string) {
-  return request<AiSearchAnswer>({ url: '/search/ask', method: 'post', data: { question } })
 }
