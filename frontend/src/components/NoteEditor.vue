@@ -3417,7 +3417,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 }
 
 .link-editor__label {
-  color: rgba(247, 247, 242, 0.72);
+  color: color-mix(in srgb, var(--lb-inverse-text) 72%, transparent);
   font-size: 12px;
   font-weight: 500;
 }
@@ -3427,24 +3427,24 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
   height: 34px;
   border: 1px solid var(--lb-inverse-border);
   border-radius: var(--lb-radius-md);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--lb-inverse-text) 8%, transparent);
   padding: 0 10px;
   color: var(--lb-inverse-text);
   outline: 0;
 }
 
 .link-editor__input::placeholder {
-  color: rgba(247, 247, 242, 0.42);
+  color: color-mix(in srgb, var(--lb-inverse-text) 42%, transparent);
 }
 
 .link-editor__input:focus {
-  border-color: color-mix(in srgb, var(--lb-accent) 55%, white);
+  border-color: color-mix(in srgb, var(--lb-accent) 55%, var(--lb-inverse-text));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-accent) 28%, transparent);
 }
 
 .link-editor__preview {
   overflow: hidden;
-  color: rgba(247, 247, 242, 0.62);
+  color: color-mix(in srgb, var(--lb-inverse-text) 62%, transparent);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3476,13 +3476,13 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 }
 
 .link-editor__btn--primary {
-  background: color-mix(in srgb, var(--lb-accent) 78%, white);
-  color: #fff;
+  background: var(--lb-accent);
+  color: var(--lb-inverse-text);
 }
 
 .link-editor__btn--primary:hover,
 .link-editor__btn--primary:focus-visible {
-  background: color-mix(in srgb, var(--lb-accent) 88%, white);
+  background: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-inverse-text));
 }
 
 @media (max-width: 640px) {
