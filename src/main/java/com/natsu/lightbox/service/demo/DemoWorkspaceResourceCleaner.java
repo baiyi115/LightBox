@@ -1,35 +1,27 @@
 package com.natsu.lightbox.service.demo;
 
-import com.natsu.lightbox.service.ImageService;
 import com.natsu.lightbox.service.NoteCacheService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/** Drops Redis state of a demo workspace whose rows were just removed or replaced. */
 @Service
+@RequiredArgsConstructor
 public class DemoWorkspaceResourceCleaner {
 
     private final NoteCacheService cacheService;
-    private final ImageService imageService;
-
-    public DemoWorkspaceResourceCleaner(NoteCacheService cacheService, ImageService imageService) {
-        this.cacheService = cacheService;
-        this.imageService = imageService;
-    }
 
     public void cleanup(DemoCleanupTarget target) {
         if (target == null) {
             return;
         }
-        Long userId = target.userId();
-        cleanupWorkspace(userId, target.noteIds());
+        cleanupWorkspace(target.userId());
         cacheService.evict("lightbox:demo:ai:session:" + target.sessionId());
     }
 
-    public void cleanupWorkspace(Long userId, java.util.List<Long> noteIds) {
-        cacheService.evictByPrefix(NoteCacheService.noteDetailPrefix(userId));
-        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
-        cacheService.evict(
-            NoteCacheService.tagListKey(userId),
-            "lightbox:ai-search:version:" + userId);
+    public void cleanupWorkspace(Long userId) {
+        cacheService.evictNoteLists(userId);
+        cacheService.evict("lightbox:ai-search:version:" + userId);
         cacheService.evictByPrefix("lightbox:ai-search:answer:" + userId + ":");
         cacheService.evictByPrefix("agent:action:" + userId + ":");
         // Images are reclaimed by RESOURCE_CLEANUP tasks, never a whole live prefix.

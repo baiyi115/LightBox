@@ -39,7 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NoteService {
 
-    private static final TypeReference<NoteDetailResponse> NOTE_DETAIL_TYPE = new TypeReference<>() {};
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE = new TypeReference<>() {};
 
     private final NoteMapper noteMapper;
@@ -220,7 +219,7 @@ public class NoteService {
 
     public PageResponse<NoteSummaryResponse> listNotes(NoteQueryRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoad(NoteCacheService.noteListKey(userId, "active", request), NOTE_SUMMARY_PAGE_TYPE,
+        return cacheService.getOrLoadNoteList(userId, "active", request, NOTE_SUMMARY_PAGE_TYPE,
             () -> listActiveNotes(userId, request));
     }
 
@@ -258,7 +257,7 @@ public class NoteService {
 
     public PageResponse<NoteSummaryResponse> listTrash(NoteQueryRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoad(NoteCacheService.noteListKey(userId, "trash", request), NOTE_SUMMARY_PAGE_TYPE,
+        return cacheService.getOrLoadNoteList(userId, "trash", request, NOTE_SUMMARY_PAGE_TYPE,
             () -> listDeletedNotes(userId, request));
     }
 

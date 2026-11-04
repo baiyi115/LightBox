@@ -27,6 +27,8 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
+import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
@@ -74,6 +76,10 @@ class NoteServiceTest {
     @Mock
     private AiSearchCacheService aiSearchCacheService;
     @Mock
+    private ResourceManifestStore resourceManifests;
+    @Mock
+    private VectorSearchService vectorSearchService;
+    @Mock
     private NoteConflictSnapshotReader conflictSnapshotReader;
     @Mock
     private ImageService imageService;
@@ -82,13 +88,14 @@ class NoteServiceTest {
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService);
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService,
+            resourceManifests, vectorSearchService);
         noteService = new NoteService(
             noteMapper, folderMapper, noteTagMapper, tagService,
             noteRevisionService, noteShareService, cacheService, mutationSideEffects,
             conflictSnapshotReader, imageService);
-        lenient().when(cacheService.getOrLoad(anyString(), any(), any())).thenAnswer(invocation -> {
-            Supplier<?> loader = invocation.getArgument(2);
+        lenient().when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
+            Supplier<?> loader = invocation.getArgument(4);
             return loader.get();
         });
         lenient().when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
@@ -328,7 +335,7 @@ class NoteServiceTest {
         NoteDetailResponse response = noteService.getNoteDetail(100L);
         assertThat(response.getSummary()).isEqualTo("Fresh summary");
         assertThat(response.getSummaryStale()).isTrue();
-        verify(cacheService, never()).getOrLoad(any(), any(), any());
+        verify(cacheService, never()).getOrLoadNoteList(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -399,13 +406,15 @@ class NoteServiceTest {
         when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/a.png")).thenReturn(2L);
         when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/b.png")).thenReturn(0L);
 
+        when(imageService.ownedDeletableKeys(eq(1L), any())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(1)));
+
         noteService.purgeNote(100L);
 
-        // No active transaction in the test, so the after-commit task runs inline.
+        // Deletion is queued as a durable resource manifest, executed after commit.
         @SuppressWarnings("unchecked")
         ArgumentCaptor<java.util.Collection<String>> cleanupCaptor =
             ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(imageService).deleteOwnedObjects(eq(1L), cleanupCaptor.capture());
+        verify(resourceManifests).queue(eq(1L), cleanupCaptor.capture());
         assertThat(cleanupCaptor.getValue()).containsExactly("note-images/1/b.png");
         verify(noteMapper).deleteById(100L);
     }

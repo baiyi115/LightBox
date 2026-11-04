@@ -2,6 +2,7 @@ package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -10,17 +11,18 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
+import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
-import com.natsu.lightbox.vo.TagResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.Cursor;
@@ -31,130 +33,100 @@ import org.springframework.data.redis.core.ValueOperations;
 @ExtendWith(MockitoExtension.class)
 class NoteCacheServiceTest {
 
-    @Mock
-    private StringRedisTemplate redisTemplate;
-    @Mock
-    private ValueOperations<String, String> valueOperations;
-    @Mock
-    private Cursor<String> cursor;
+    private static final TypeReference<PageResponse<NoteSummaryResponse>> PAGE = new TypeReference<>() {};
 
-    private ObjectMapper objectMapper;
-    private NoteCacheService noteCacheService;
+    @Mock private StringRedisTemplate redisTemplate;
+    @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private Cursor<String> cursor;
+
+    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private final NoteQueryRequest request = new NoteQueryRequest();
+    private NoteCacheService cache;
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        noteCacheService = new NoteCacheService(redisTemplate, objectMapper);
+        cache = new NoteCacheService(redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), true);
     }
 
     @Test
-    void getOrLoadShouldReturnSerializedPageFromCache() throws Exception {
-        String key = "lightbox:note:list:1:active:page=1:size=10:folder=all:tag=all:pinned=all";
+    void hitIsServedUnderTheCurrentListVersion() throws Exception {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        PageResponse<NoteSummaryResponse> cached = PageResponse.<NoteSummaryResponse>builder()
-            .pageNum(1)
-            .pageSize(10)
-            .total(1)
-            .records(List.of(NoteSummaryResponse.builder()
-                .id(100L)
-                .title("Cached")
-                .pinned(false)
-                .tags(List.of(TagResponse.builder().id(11L).name("Java").build()))
-                .updatedAt(LocalDateTime.of(2026, 7, 9, 10, 0))
-                .build()))
-            .build();
-        when(valueOperations.get(key)).thenReturn(objectMapper.writeValueAsString(cached));
-        AtomicBoolean loaded = new AtomicBoolean(false);
+        when(valueOperations.get("lightbox:note:list-version:1")).thenReturn("4");
+        String key = NoteCacheService.noteListKey(1L, "4", "active", request);
+        when(valueOperations.get(key)).thenReturn(objectMapper.writeValueAsString(page("Cached")));
 
-        PageResponse<NoteSummaryResponse> response = noteCacheService.getOrLoad(
-            key,
-            new TypeReference<>() {},
-            () -> {
-                loaded.set(true);
-                return PageResponse.<NoteSummaryResponse>builder().records(List.of()).build();
-            },
-            Duration.ofMinutes(10));
+        var response = cache.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Loaded"));
 
         assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Cached");
-        assertThat(response.getRecords().get(0).getTags()).extracting(TagResponse::getName).containsExactly("Java");
-        assertThat(loaded).isFalse();
-        verify(valueOperations, never()).set(eq(key), any(), any(Duration.class));
+        verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
     }
 
     @Test
-    void getOrLoadShouldStoreLoadedValueOnMiss() {
-        String key = NoteCacheService.noteDetailKey(1L, 100L);
+    void missLoadsOnceAndStoresUnderTheVersionedKey() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(key)).thenReturn(null);
+        AtomicInteger loads = new AtomicInteger();
 
-        TagResponse response = noteCacheService.getOrLoad(
-            key,
-            new TypeReference<>() {},
-            () -> TagResponse.builder().id(11L).name("Java").build(),
-            Duration.ofMinutes(10));
+        var response = cache.getOrLoadNoteList(1L, "trash", request, PAGE, () -> {
+            loads.incrementAndGet();
+            return page("Loaded");
+        });
 
-        assertThat(response.getName()).isEqualTo("Java");
-        verify(valueOperations).set(eq(key), any(String.class), any(Duration.class));
+        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Loaded");
+        assertThat(loads).hasValue(1);
+        verify(valueOperations).set(eq(NoteCacheService.noteListKey(1L, "0", "trash", request)), anyString(), any(Duration.class));
     }
 
     @Test
-    void getOrLoadShouldCacheNullAsShortLivedMarkerAndReuseIt() {
-        String key = NoteCacheService.noteDetailKey(1L, 404L);
+    void evictionBumpsTheVersionInsteadOfScanningTheKeyspace() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(key)).thenReturn(null);
 
-        TagResponse first = noteCacheService.getOrLoad(
-            key, new TypeReference<>() {}, () -> null, Duration.ofMinutes(10));
+        cache.evictNoteLists(1L);
 
-        assertThat(first).isNull();
-        ArgumentCaptor<String> valueCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Duration> ttlCaptor = ArgumentCaptor.forClass(Duration.class);
-        verify(valueOperations).set(eq(key), valueCaptor.capture(), ttlCaptor.capture());
-        // A null result must not be stored as the JSON literal "null" (the old bug)...
-        assertThat(valueCaptor.getValue()).isNotEqualTo("null");
-        // ...and must use a short TTL, well under the 10-minute value TTL requested.
-        assertThat(ttlCaptor.getValue()).isLessThanOrEqualTo(Duration.ofSeconds(60));
+        verify(valueOperations).increment("lightbox:note:list-version:1");
+        verify(redisTemplate, never()).scan(any(ScanOptions.class));
+    }
 
-        // A subsequent lookup that finds the marker must return null without hitting the loader.
-        when(valueOperations.get(key)).thenReturn(valueCaptor.getValue());
-        AtomicBoolean loaderCalled = new AtomicBoolean(false);
-        TagResponse second = noteCacheService.getOrLoad(
-            key,
-            new TypeReference<>() {},
-            () -> {
-                loaderCalled.set(true);
-                return TagResponse.builder().id(11L).name("Java").build();
-            },
-            Duration.ofMinutes(10));
+    @Test
+    void redisOutageFallsBackToTheLoader() {
+        when(redisTemplate.opsForValue()).thenThrow(new IllegalStateException("redis down"));
 
-        assertThat(second).isNull();
-        assertThat(loaderCalled).isFalse();
+        var response = cache.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Loaded"));
+
+        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Loaded");
+    }
+
+    @Test
+    void disabledCacheBypassesRedisEntirely() {
+        var disabled = new NoteCacheService(redisTemplate, objectMapper, new AfterCommitExecutor(), new LightboxMetrics(null), false);
+
+        var response = disabled.getOrLoadNoteList(1L, "active", request, PAGE, () -> page("Direct"));
+
+        assertThat(response.getRecords()).extracting(NoteSummaryResponse::getTitle).containsExactly("Direct");
+        verify(redisTemplate, never()).opsForValue();
     }
 
     @Test
     void evictByPrefixShouldScanAndDeleteMatches() {
         when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
         when(cursor.hasNext()).thenReturn(true, true, false);
-        when(cursor.next()).thenReturn("lightbox:note:list:1:a", "lightbox:note:list:1:b");
+        when(cursor.next()).thenReturn("agent:action:1:a", "agent:action:1:b");
 
-        noteCacheService.evictByPrefix(NoteCacheService.noteListPrefix(1L));
+        cache.evictByPrefix("agent:action:1:");
 
-        verify(redisTemplate).scan(any(ScanOptions.class));
-        verify(redisTemplate).delete(List.of("lightbox:note:list:1:a", "lightbox:note:list:1:b"));
+        verify(redisTemplate).delete(List.of("agent:action:1:a", "agent:action:1:b"));
     }
 
-    @Test
-    void getOrLoadWithCacheDisabledShouldBypassRedisAndSingleflight() {
-        NoteCacheService disabled = new NoteCacheService(redisTemplate, objectMapper, null, false);
-
-        TagResponse result = disabled.getOrLoad(
-            "lightbox:note:detail:1",
-            new TypeReference<TagResponse>() {},
-            () -> TagResponse.builder().id(11L).name("direct").build(),
-            Duration.ofMinutes(10));
-
-        assertThat(result.getName()).isEqualTo("direct");
-        // Neither a cache read nor a write may happen on the origin path.
-        verify(redisTemplate, never()).opsForValue();
+    private static PageResponse<NoteSummaryResponse> page(String title) {
+        return PageResponse.<NoteSummaryResponse>builder()
+            .pageNum(1)
+            .pageSize(20)
+            .total(1)
+            .records(List.of(NoteSummaryResponse.builder()
+                .id(100L)
+                .title(title)
+                .pinned(false)
+                .updatedAt(LocalDateTime.of(2026, 7, 9, 10, 0))
+                .build()))
+            .build();
     }
 }

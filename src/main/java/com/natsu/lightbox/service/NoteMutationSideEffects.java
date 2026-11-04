@@ -6,7 +6,8 @@ import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.natsu.lightbox.service.storage.ResourceManifestStore;
+import java.util.Collection;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -17,28 +18,22 @@ public class NoteMutationSideEffects {
     private final NoteCacheService cacheService;
     private final DemoAccessPolicy demoAccessPolicy;
     private final AiSearchCacheService aiSearchCacheService;
+    private final ResourceManifestStore resourceManifests;
     private final VectorSearchService vectorSearchService;
 
     public NoteMutationSideEffects(AsyncTaskEnqueuer asyncTaskEnqueuer,
                                    AfterCommitExecutor afterCommitExecutor,
                                    NoteCacheService cacheService,
                                    DemoAccessPolicy demoAccessPolicy,
-                                   AiSearchCacheService aiSearchCacheService) {
-        this(asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService, null);
-    }
-
-    @Autowired
-    public NoteMutationSideEffects(AsyncTaskEnqueuer asyncTaskEnqueuer,
-                                   AfterCommitExecutor afterCommitExecutor,
-                                   NoteCacheService cacheService,
-                                   DemoAccessPolicy demoAccessPolicy,
                                    AiSearchCacheService aiSearchCacheService,
-                                   @Autowired(required = false) VectorSearchService vectorSearchService) {
+                                   ResourceManifestStore resourceManifests,
+                                   VectorSearchService vectorSearchService) {
         this.asyncTaskEnqueuer = asyncTaskEnqueuer;
         this.afterCommitExecutor = afterCommitExecutor;
         this.cacheService = cacheService;
         this.demoAccessPolicy = demoAccessPolicy;
         this.aiSearchCacheService = aiSearchCacheService;
+        this.resourceManifests = resourceManifests;
         this.vectorSearchService = vectorSearchService;
     }
 
@@ -47,7 +42,7 @@ public class NoteMutationSideEffects {
             asyncTaskEnqueuer.enqueueNoteAiTasks(note);
             scheduleAiCacheInvalidation(note.getUserId());
         }
-        scheduleListCacheEvict(note.getUserId());
+        cacheService.evictNoteLists(note.getUserId());
     }
 
     public void afterContentChange(NoteEntity note) {
@@ -55,59 +50,34 @@ public class NoteMutationSideEffects {
             asyncTaskEnqueuer.enqueueNoteAiTasks(note);
             scheduleAiCacheInvalidation(note.getUserId());
         }
-        scheduleNoteCachesEvict(note.getUserId(), note.getId());
+        cacheService.evictNoteLists(note.getUserId());
     }
 
     public void afterIndexMetadataChange(NoteEntity note) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
             scheduleAiCacheInvalidation(note.getUserId());
         }
-        scheduleNoteCachesEvict(note.getUserId(), note.getId());
+        cacheService.evictNoteLists(note.getUserId());
     }
 
     public void afterDelete(Long noteId, Long userId) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
             scheduleAiCacheInvalidation(userId);
-            if (vectorSearchService != null) {
-                afterCommitExecutor.execute("vector-delete-note",
-                    () -> vectorSearchService.deleteNote(userId, noteId));
-            }
+            afterCommitExecutor.execute("vector-delete-note",
+                () -> vectorSearchService.deleteNote(userId, noteId));
         }
-        scheduleNoteCachesEvict(userId, noteId);
+        cacheService.evictNoteLists(userId);
     }
 
     /**
      * Deletes the given MinIO objects after the purge transaction commits, so a
      * rollback never removes images a still-committed note still references.
      */
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.natsu.lightbox.service.storage.ResourceManifestStore resourceManifests;
-
-    public void scheduleOrphanImageCleanup(Long ownerId, java.util.Collection<String> objectKeys, ImageService imageService) {
+    public void scheduleOrphanImageCleanup(Long ownerId, Collection<String> objectKeys, ImageService imageService) {
         if (objectKeys == null || objectKeys.isEmpty()) {
             return;
         }
-        if (resourceManifests != null) {
-            resourceManifests.queue(ownerId, imageService.ownedDeletableKeys(ownerId, objectKeys));
-            return;
-        }
-        afterCommitExecutor.execute("purge-orphan-images",
-            () -> imageService.deleteOwnedObjects(ownerId, objectKeys));
-    }
-
-    public void afterTagChange(Long noteId, Long userId) {
-        scheduleNoteCachesEvict(userId, noteId);
-    }
-
-    private void scheduleNoteCachesEvict(Long userId, Long noteId) {
-        afterCommitExecutor.execute("cache-evict-note",
-            () -> cacheService.evict(NoteCacheService.noteDetailKey(userId, noteId)));
-        scheduleListCacheEvict(userId);
-    }
-
-    private void scheduleListCacheEvict(Long userId) {
-        afterCommitExecutor.execute("cache-evict-note-list",
-            () -> cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId)));
+        resourceManifests.queue(ownerId, imageService.ownedDeletableKeys(ownerId, objectKeys));
     }
 
     private void scheduleAiCacheInvalidation(Long userId) {

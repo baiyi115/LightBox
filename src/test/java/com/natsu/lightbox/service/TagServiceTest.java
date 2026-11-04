@@ -130,8 +130,7 @@ class TagServiceTest {
         verify(noteTagMapper, never()).delete(any());
         verify(noteTagMapper, never()).insert(any(NoteTagEntity.class));
         verify(tagMapper, never()).insert(any(TagEntity.class));
-        verify(cacheService, never()).evict(any());
-        verify(cacheService, never()).evictByPrefix(any());
+        verify(cacheService, never()).evictNoteLists(any());
     }
 
     @Test
@@ -153,8 +152,7 @@ class TagServiceTest {
 
         tagService.bindTags(100L, request);
 
-        verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
-        verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
+        verify(cacheService).evictNoteLists(1L);
     }
 
     @Test

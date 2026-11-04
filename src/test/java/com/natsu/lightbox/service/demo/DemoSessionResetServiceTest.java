@@ -38,7 +38,7 @@ class DemoSessionResetServiceTest {
     void setUp() {
         resetService = new DemoSessionResetService(
             accessPolicy, demoConfigMapper, demoReleaseMapper, demoSessionMapper,
-            snapshotAssembler, snapshotCodec, dataCleaner, resources, workspaceCloner);
+            snapshotAssembler, snapshotCodec, dataCleaner, resources, workspaceCloner, resourceCleaner);
     }
 
     @Test
@@ -63,7 +63,6 @@ class DemoSessionResetServiceTest {
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(demoReleaseMapper.selectById(5L)).thenReturn(release);
         when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
-        when(dataCleaner.clearWorkspace(10L)).thenReturn(List.of(100L));
         when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
             new DemoCloneResult(Map.of(), Map.of(), Map.of("welcome", 200L), Map.of()));
 
@@ -71,7 +70,7 @@ class DemoSessionResetServiceTest {
 
         verify(snapshotCodec).verify("snapshot", "checksum");
         verify(resources).queueCurrentImages(10L);
-        org.mockito.Mockito.verifyNoInteractions(resourceCleaner);
+        verify(resourceCleaner).cleanupWorkspace(10L);
         verify(demoSessionMapper).updateById(session);
         assertThat(response.defaultNoteId()).isEqualTo(200L);
     }
@@ -98,7 +97,6 @@ class DemoSessionResetServiceTest {
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(demoReleaseMapper.selectById(5L)).thenReturn(release);
         when(snapshotCodec.read("snapshot")).thenReturn(snapshot);
-        when(dataCleaner.clearWorkspace(10L)).thenReturn(List.of(100L));
         when(workspaceCloner.clone(snapshot, 10L)).thenReturn(
             new DemoCloneResult(Map.of(), Map.of(), Map.of("note-5", 200L), Map.of()));
 
@@ -106,7 +104,7 @@ class DemoSessionResetServiceTest {
 
         verify(snapshotCodec).verify("snapshot", "checksum");
         verify(resources).queueCurrentImages(10L);
-        org.mockito.Mockito.verifyNoInteractions(resourceCleaner);
+        verify(resourceCleaner).cleanupWorkspace(10L);
         verify(demoSessionMapper).updateById(session);
         assertThat(response.defaultNoteId()).isNull();
     }

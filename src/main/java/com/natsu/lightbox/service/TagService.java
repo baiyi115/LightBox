@@ -60,7 +60,6 @@ public class TagService {
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new BusinessException(ResultCode.CONFLICT, "Tag name already exists");
         }
-        evictTagList(userId);
         return tagEntity.getId();
     }
 
@@ -76,8 +75,7 @@ public class TagService {
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new BusinessException(ResultCode.CONFLICT, "Tag name already exists");
         }
-        evictAllNoteCaches(userId);
-        evictTagList(userId);
+        cacheService.evictNoteLists(userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -86,8 +84,7 @@ public class TagService {
         getTagByUser(tagId, userId);
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>().eq(NoteTagEntity::getTagId, tagId));
         tagMapper.deleteById(tagId);
-        evictAllNoteCaches(userId);
-        evictTagList(userId);
+        cacheService.evictNoteLists(userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -107,8 +104,7 @@ public class TagService {
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId)
             .in(TagEntity::getId, normalizedTagIds));
-        evictAllNoteCaches(userId);
-        evictTagList(userId);
+        cacheService.evictNoteLists(userId);
         return normalizedTagIds.size();
     }
 
@@ -139,7 +135,6 @@ public class TagService {
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId)
             .in(TagEntity::getId, unusedTagIds));
-        evictTagList(userId);
         return unusedTagIds.size();
     }
 
@@ -158,7 +153,7 @@ public class TagService {
         Long userId = SecurityUtils.getCurrentUserId();
         getNoteByUser(noteId, userId);
         replaceNoteTags(noteId, userId, request.getTagIds());
-        evictNoteCaches(userId, noteId);
+        cacheService.evictNoteLists(userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -169,7 +164,7 @@ public class TagService {
         noteTagMapper.delete(new LambdaQueryWrapper<NoteTagEntity>()
             .eq(NoteTagEntity::getNoteId, noteId)
             .eq(NoteTagEntity::getTagId, tagId));
-        evictNoteCaches(userId, noteId);
+        cacheService.evictNoteLists(userId);
     }
 
     public List<TagResponse> listTagsByNoteId(Long noteId) {
@@ -311,23 +306,8 @@ public class TagService {
         }
         replaceNoteTags(noteId, userId, targetTagIds, currentTagIds);
         if (!targetTagIds.equals(currentTagIds)) {
-            evictNoteCaches(userId, noteId);
-            evictTagList(userId);
+            cacheService.evictNoteLists(userId);
         }
-    }
-
-    private void evictNoteCaches(Long userId, Long noteId) {
-        cacheService.evict(NoteCacheService.noteDetailKey(userId, noteId));
-        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
-    }
-
-    private void evictAllNoteCaches(Long userId) {
-        cacheService.evictByPrefix(NoteCacheService.noteDetailPrefix(userId));
-        cacheService.evictByPrefix(NoteCacheService.noteListPrefix(userId));
-    }
-
-    private void evictTagList(Long userId) {
-        cacheService.evict(NoteCacheService.tagListKey(userId));
     }
 
     private void checkTagNameUnique(Long userId, String name, Long excludeTagId) {

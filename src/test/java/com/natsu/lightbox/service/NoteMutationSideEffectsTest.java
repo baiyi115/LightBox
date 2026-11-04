@@ -11,6 +11,8 @@ import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
+import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,13 +27,16 @@ class NoteMutationSideEffectsTest {
     @Mock private NoteCacheService cacheService;
     @Mock private DemoAccessPolicy demoAccessPolicy;
     @Mock private AiSearchCacheService aiSearchCacheService;
+    @Mock private ResourceManifestStore resourceManifests;
+    @Mock private VectorSearchService vectorSearchService;
 
     private NoteMutationSideEffects sideEffects;
 
     @BeforeEach
     void setUp() {
         sideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService);
+            asyncTaskEnqueuer, afterCommitExecutor, cacheService, demoAccessPolicy, aiSearchCacheService,
+            resourceManifests, vectorSearchService);
     }
 
     @Test
@@ -41,7 +46,7 @@ class NoteMutationSideEffectsTest {
         sideEffects.afterCreate(note());
 
         verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any(NoteEntity.class));
-        verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
+        verify(cacheService).evictNoteLists(2L);
     }
 
     @Test
@@ -51,7 +56,7 @@ class NoteMutationSideEffectsTest {
         sideEffects.afterCreate(note());
 
         verify(asyncTaskEnqueuer).enqueueNoteAiTasks(any(NoteEntity.class));
-        verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
+        verify(cacheService).evictNoteLists(2L);
     }
 
     @Test
@@ -60,8 +65,8 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterDelete(1L, 2L);
 
-        verify(afterCommitExecutor).execute(eq("cache-evict-note"), any(Runnable.class));
-        verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
+        verify(afterCommitExecutor).execute(eq("vector-delete-note"), any(Runnable.class));
+        verify(cacheService).evictNoteLists(2L);
     }
 
     private NoteEntity note() {

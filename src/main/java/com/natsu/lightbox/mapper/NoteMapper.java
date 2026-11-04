@@ -11,9 +11,6 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
     @Select("SELECT * FROM note WHERE id=#{id} FOR UPDATE")
     NoteEntity lockForAiTags(@Param("id") Long id);
 
-    @Select("SELECT id FROM note WHERE user_id = #{userId}")
-    List<Long> selectIdsByUserId(@Param("userId") Long userId);
-
     @Select("SELECT id, user_id, folder_id, parent_id, title, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note " +
             "WHERE user_id = #{userId} " +
             "AND deleted_at IS NULL " +

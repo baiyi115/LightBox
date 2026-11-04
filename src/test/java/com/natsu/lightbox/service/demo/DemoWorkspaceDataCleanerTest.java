@@ -49,13 +49,11 @@ class DemoWorkspaceDataCleanerTest {
         session.setId("session-1");
         session.setUserId(10L);
         when(demoSessionMapper.lockForCleanup("session-1")).thenReturn(session);
-        when(noteMapper.selectIdsByUserId(10L)).thenReturn(List.of(100L, 101L));
 
         DemoCleanupTarget target = cleaner.deleteSession("session-1");
 
         verify(resources).queueCurrentImages(10L);
         assertThat(target.userId()).isEqualTo(10L);
-        assertThat(target.noteIds()).containsExactly(100L, 101L);
         InOrder order = inOrder(conversationMapper, noteMapper, folderMapper, tagMapper,
             operationLogMapper, demoSessionMapper, userMapper, resources);
         order.verify(conversationMapper).delete(any());

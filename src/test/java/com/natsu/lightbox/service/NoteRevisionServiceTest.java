@@ -18,6 +18,8 @@ import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import com.natsu.lightbox.service.search.AiSearchCacheService;
+import com.natsu.lightbox.service.search.vector.VectorSearchService;
+import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import java.time.LocalDateTime;
@@ -54,13 +56,18 @@ class NoteRevisionServiceTest {
     private DemoAccessPolicy demoAccessPolicy;
     @Mock
     private AiSearchCacheService aiSearchCacheService;
+    @Mock
+    private ResourceManifestStore resourceManifests;
+    @Mock
+    private VectorSearchService vectorSearchService;
 
     private NoteRevisionService noteRevisionService;
 
     @BeforeEach
     void setUp() {
         NoteMutationSideEffects mutationSideEffects = new NoteMutationSideEffects(
-            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService);
+            asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy, aiSearchCacheService,
+            resourceManifests, vectorSearchService);
         noteRevisionService = new NoteRevisionService(
             noteRevisionMapper, noteMapper, mutationSideEffects);
 

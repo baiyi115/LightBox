@@ -14,7 +14,6 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.mapper.TagMapper;
 import com.natsu.lightbox.mapper.UserMapper;
-import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +54,7 @@ public class DemoWorkspaceDataCleaner {
         }
         Long userId = session.getUserId();
         resources.queueCurrentImages(userId);
-        List<Long> noteIds = clearWorkspace(userId);
+        clearWorkspace(userId);
         operationLogMapper.delete(new LambdaQueryWrapper<OperationLogEntity>()
             .and(wrapper -> wrapper
                 .eq(OperationLogEntity::getDemoSessionId, sessionId)
@@ -63,12 +62,11 @@ public class DemoWorkspaceDataCleaner {
                 .eq(OperationLogEntity::getSubjectUserId, userId)));
         demoSessionMapper.deleteById(sessionId);
         userMapper.deleteById(userId);
-        return new DemoCleanupTarget(sessionId, userId, List.copyOf(noteIds));
+        return new DemoCleanupTarget(sessionId, userId);
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public List<Long> clearWorkspace(Long userId) {
-        List<Long> noteIds = noteMapper.selectIdsByUserId(userId);
+    public void clearWorkspace(Long userId) {
         conversationMapper.delete(new LambdaQueryWrapper<AgentConversationEntity>()
             .eq(AgentConversationEntity::getUserId, userId));
         noteMapper.delete(new LambdaQueryWrapper<NoteEntity>()
@@ -79,6 +77,5 @@ public class DemoWorkspaceDataCleaner {
             .eq(FolderEntity::getUserId, userId));
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId));
-        return List.copyOf(noteIds);
     }
 }

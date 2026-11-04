@@ -26,6 +26,7 @@ public class DemoSessionResetService {
     private final DemoWorkspaceDataCleaner dataCleaner;
     private final DemoResources resources;
     private final DemoWorkspaceCloner workspaceCloner;
+    private final DemoWorkspaceResourceCleaner resourceCleaner;
 
     public DemoSessionResetService(DemoAccessPolicy accessPolicy,
                                    DemoConfigMapper demoConfigMapper,
@@ -35,7 +36,8 @@ public class DemoSessionResetService {
                                    DemoSnapshotCodec snapshotCodec,
                                    DemoWorkspaceDataCleaner dataCleaner,
                                    DemoResources resources,
-                                   DemoWorkspaceCloner workspaceCloner) {
+                                   DemoWorkspaceCloner workspaceCloner,
+                                   DemoWorkspaceResourceCleaner resourceCleaner) {
         this.accessPolicy = accessPolicy;
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
@@ -45,6 +47,7 @@ public class DemoSessionResetService {
         this.dataCleaner = dataCleaner;
         this.resources = resources;
         this.workspaceCloner = workspaceCloner;
+        this.resourceCleaner = resourceCleaner;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -62,6 +65,8 @@ public class DemoSessionResetService {
         dataCleaner.clearWorkspace(session.getUserId());
         // Resource deletion is durable and occurs only after commit; rollback keeps old files.
         DemoCloneResult cloneResult = workspaceCloner.clone(snapshot, session.getUserId());
+        // The cloner writes rows directly, so cached lists would keep showing the old workspace.
+        resourceCleaner.cleanupWorkspace(session.getUserId());
         session.setLastSeenAt(LocalDateTime.now());
         demoSessionMapper.updateById(session);
         return new DemoResetResponse(resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()));

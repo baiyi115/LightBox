@@ -48,7 +48,7 @@ class DemoSessionLifecycleServiceTest {
     @Test
     void closeShouldClaimAndCleanCurrentSession() {
         DemoSessionEntity session = session("session-1");
-        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L, List.of(100L));
+        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L);
         when(accessPolicy.requireActiveSession()).thenReturn(session);
         when(demoSessionMapper.claimForCleanup("session-1")).thenReturn(1);
         when(dataCleaner.deleteSession("session-1")).thenReturn(target);
@@ -66,7 +66,7 @@ class DemoSessionLifecycleServiceTest {
         when(demoSessionMapper.selectList(any())).thenReturn(List.of(first, second));
         when(demoSessionMapper.claimForCleanup("session-1")).thenReturn(1);
         when(demoSessionMapper.claimForCleanup("session-2")).thenReturn(0);
-        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L, List.of());
+        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L);
         when(dataCleaner.deleteSession("session-1")).thenReturn(target);
 
         lifecycleService.cleanupExpired();
