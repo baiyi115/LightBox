@@ -1888,9 +1888,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
     folderId: detail.value.folderId ?? null,
     parentId: detail.value.parentId ?? null,
     sortOrder: detail.value.sortOrder ?? 0,
-    pinned: detail.value.pinned ?? false,
-    tagIds: (detail.value.tags || []).map((tag) => tag.id),
-    expectedVersion: detail.value.version ?? undefined,
+    expectedVersion: detail.value.version,
   }
 
   saveStatus.value = 'saving'

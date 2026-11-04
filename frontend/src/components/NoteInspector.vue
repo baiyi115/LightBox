@@ -142,9 +142,7 @@ async function selectFolder(folderId: number | null) {
       folderId,
       parentId: note.parentId ?? null,
       sortOrder: note.sortOrder ?? 0,
-      pinned: note.pinned ?? false,
       expectedVersion: note.version,
-      tagIds: note.tags.map((tag) => tag.id),
     })
     folderPickerOpen.value = false
     await Promise.all([

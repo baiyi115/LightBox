@@ -23,7 +23,7 @@ import org.testcontainers.utility.MountableFile;
 /**
  * The only place the SQL layer is exercised against a real MySQL: the production
  * init snapshot (sql/lightbox.sql) seeds the schema exactly like docker-compose
- * does, then Flyway applies V2~V13 on top. Unit tests mock every mapper, so
+ * does, then Flyway applies V2~V14 on top. Unit tests mock every mapper, so
  * migration syntax, the ngram FULLTEXT index, and the optimistic-lock CAS are
  * only verified here.
  *
@@ -58,7 +58,7 @@ class MySqlMigrationSmokeTest {
     void flywayShouldApplyAllMigrationsOntoTheSnapshotSchema() {
         Set<String> versions = new HashSet<>(jdbcTemplate.queryForList(
             "SELECT version FROM flyway_schema_history", String.class));
-        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
 
         Set<String> tables = new HashSet<>(jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class));

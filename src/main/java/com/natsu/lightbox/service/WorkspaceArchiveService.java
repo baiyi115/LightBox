@@ -312,9 +312,7 @@ public class WorkspaceArchiveService {
                 update.setExpectedVersion(current.getVersion());
                 update.setFolderId(folderIds.get(note.folderKey()));
                 update.setParentId(noteIds.get(note.parentKey()));
-                update.setPinned(note.pinned());
                 update.setSortOrder(note.sortOrder());
-                update.setTagIds(note.tagKeys().stream().map(tagIds::get).toList());
                 noteService.updateNote(noteIds.get(note.key()), update);
             }
             if (manifest != null) manifests.activate(manifest);

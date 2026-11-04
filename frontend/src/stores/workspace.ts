@@ -16,7 +16,7 @@ import {
   listNoteTree,
   listNotes,
   listTrash,
-  pinNote as pinNoteApi,
+  patchNoteMeta,
   purgeNote as purgeNoteApi,
   restoreNote as restoreNoteApi,
   updateNote as updateNoteApi,
@@ -346,9 +346,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       folderId: (editingLocally ? activeNote.value?.folderId : fresh.folderId) ?? null,
       parentId: (editingLocally ? activeNote.value?.parentId : fresh.parentId) ?? null,
       sortOrder: (editingLocally ? activeNote.value?.sortOrder : fresh.sortOrder) ?? 0,
-      pinned: editingLocally ? activeNote.value?.pinned ?? false : fresh.pinned ?? false,
-      tagIds: ((editingLocally ? activeNote.value?.tags : fresh.tags) || []).map((tag) => tag.id),
-      expectedVersion: fresh.version ?? undefined,
+      expectedVersion: fresh.version,
     })
     touchNoteSummary(noteId, saved.title, saved.updatedAt, saved)
   }
@@ -429,7 +427,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       ? Boolean(activeNote.value.pinned)
       : Boolean(summary?.pinned)
     const nextPinned = pinned ?? !currentPinned
-    await pinNoteApi(noteId, nextPinned)
+    await patchNoteMeta(noteId, { pinned: nextPinned })
     if (activeNote.value?.id === noteId) {
       activeNote.value.pinned = nextPinned
     }

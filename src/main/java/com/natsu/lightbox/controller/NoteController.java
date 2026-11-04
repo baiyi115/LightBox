@@ -5,6 +5,7 @@ import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.NoteQueryRequest;
+import com.natsu.lightbox.dto.UpdateNoteMetaRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
@@ -154,11 +155,10 @@ public class NoteController {
         return ApiResponse.success();
     }
 
-    @PatchMapping("/{id}/pin")
+    @PatchMapping("/{id}")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @OperationLog(module = "NOTE", operationType = "PIN", description = "Pin note")
-    public ApiResponse<Void> pinNote(@PathVariable Long id, @RequestParam boolean pinned) {
-        noteService.pinNote(id, pinned);
+    public ApiResponse<Void> updateNoteMeta(@PathVariable Long id, @RequestBody UpdateNoteMetaRequest request) {
+        noteService.updateMeta(id, request);
         return ApiResponse.success();
     }
 }

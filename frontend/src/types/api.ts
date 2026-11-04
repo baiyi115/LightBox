@@ -244,7 +244,7 @@ export interface NoteDetail {
   sortOrder: number
   pinned: boolean
   /** Optimistic-lock version returned by the backend; required for conflict detection. */
-  version?: number | null
+  version: number
   tags: TagResponse[]
   createdAt: string
   updatedAt: string
@@ -341,9 +341,19 @@ export interface CreateNotePayload {
   tagIds?: number[]
 }
 
-export interface UpdateNotePayload extends CreateNotePayload {
+/** Pin and tags have their own endpoints, so a content save never overwrites them. */
+export interface UpdateNotePayload {
+  title: string
+  contentMd: string
+  folderId?: number | null
+  parentId?: number | null
+  sortOrder?: number | null
   /** Optimistic-lock guard: the version the client last saw. 409 when outdated. */
-  expectedVersion?: number | null
+  expectedVersion: number
+}
+
+export interface UpdateNoteMetaPayload {
+  pinned?: boolean
 }
 
 export interface NoteQuery {
@@ -384,6 +394,7 @@ export type RegisterRequest = RegisterPayload
 export type LoginResponse = LoginResult
 export type CreateNoteRequest = CreateNotePayload
 export type UpdateNoteRequest = UpdateNotePayload
+export type UpdateNoteMetaRequest = UpdateNoteMetaPayload
 export type CreateFolderRequest = CreateFolderPayload
 export type UpdateFolderRequest = UpdateFolderPayload
 export type CreateTagRequest = CreateTagPayload

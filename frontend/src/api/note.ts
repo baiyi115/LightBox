@@ -7,6 +7,7 @@ import type {
   NoteSummary,
   NoteTreeNode,
   PageResponse,
+  UpdateNoteMetaRequest,
   UpdateNoteRequest,
 } from '@/types/api'
 
@@ -46,8 +47,9 @@ export function listNoteTree() {
   return request<NoteTreeNode[]>({ url: '/notes/tree', method: 'get' })
 }
 
-export function pinNote(id: number, pinned: boolean) {
-  return request<void>({ url: `/notes/${id}/pin`, method: 'patch', params: { pinned } })
+/** Display metadata only: does not bump the version, so an open editor keeps saving. */
+export function patchNoteMeta(id: number, data: UpdateNoteMetaRequest) {
+  return request<void>({ url: `/notes/${id}`, method: 'patch', data })
 }
 
 export function listNoteHistories(id: number, pageNum = 1, pageSize = 20) {

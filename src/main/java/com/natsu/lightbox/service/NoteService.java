@@ -1,6 +1,7 @@
 package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -12,6 +13,7 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.NoteQueryRequest;
+import com.natsu.lightbox.dto.UpdateNoteMetaRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -31,7 +33,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -109,17 +110,12 @@ public class NoteService {
         String contentMd = normalizeContent(request.getContentMd());
         String title = request.getTitle().trim();
         String contentPlain = MarkdownUtils.toPlainText(contentMd);
-        Boolean pinned = Boolean.TRUE.equals(request.getPinned());
-        Set<Long> nextTagIds = tagService.normalizeTagIds(request.getTagIds());
-        Set<Long> currentTagIds = tagService.getNoteTagIds(noteId);
-        boolean noteChanged = hasNoteChanged(noteEntity, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
-        boolean tagChanged = !currentTagIds.equals(nextTagIds);
+        Boolean pinned = noteEntity.getPinned();
 
-        if (request.getExpectedVersion() != null && !Objects.equals(noteEntity.getVersion(), request.getExpectedVersion())) {
+        if (!Objects.equals(noteEntity.getVersion(), request.getExpectedVersion())) {
             throw conflict(noteId, "Note has been modified by another operation, please reload and retry");
         }
-
-        if (!noteChanged && !tagChanged) {
+        if (!hasNoteChanged(noteEntity, title, contentMd, contentPlain, folderId, parentId, sortOrder)) {
             return toDetailResponse(noteEntity);
         }
 
@@ -127,36 +123,22 @@ public class NoteService {
         // written after the optimistic-lock CAS succeeds: inserting it first would
         // let two racing transactions compute the same versionNo and turn the
         // loser's 409 into a duplicate-key 500.
-        NoteEntity preUpdateState = noteChanged ? NoteRevisionService.copyPreUpdateState(noteEntity) : null;
+        NoteEntity preUpdateState = NoteRevisionService.copyPreUpdateState(noteEntity);
 
-        if (noteChanged || tagChanged) {
-            noteEntity.setUpdatedAt(LocalDateTime.now());
-        }
-        if (noteChanged) {
-            noteEntity.setTitle(title);
-            noteEntity.setContentMd(contentMd);
-            noteEntity.setContentPlain(contentPlain);
-            noteEntity.setFolderId(folderId);
-            noteEntity.setParentId(parentId);
-            noteEntity.setSortOrder(sortOrder);
-            noteEntity.setPinned(pinned);
-        }
+        noteEntity.setUpdatedAt(LocalDateTime.now());
+        noteEntity.setTitle(title);
+        noteEntity.setContentMd(contentMd);
+        noteEntity.setContentPlain(contentPlain);
+        noteEntity.setFolderId(folderId);
+        noteEntity.setParentId(parentId);
+        noteEntity.setSortOrder(sortOrder);
         int updatedRows = noteMapper.updateById(noteEntity);
         if (updatedRows == 0) {
             throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
         }
-        if (noteChanged) {
-            noteRevisionService.saveSnapshotIfChanged(
-                preUpdateState, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
-        }
-        if (tagChanged) {
-            tagService.replaceNoteTags(noteId, userId, nextTagIds, currentTagIds);
-        }
-        if (noteChanged) {
-            mutationSideEffects.afterContentChange(noteEntity);
-        } else if (tagChanged) {
-            mutationSideEffects.afterTagChange(noteId, userId);
-        }
+        noteRevisionService.saveSnapshotIfChanged(
+            preUpdateState, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
+        mutationSideEffects.afterContentChange(noteEntity);
         return toDetailResponse(noteEntity);
     }
 
@@ -327,19 +309,23 @@ public class NoteService {
                 .thenComparing(NoteTreeNodeResponse::getId));
     }
 
+    /**
+     * Writes display metadata without touching version or updated_at: pinning
+     * is not an edit, so it must neither reorder "recently edited" nor turn an
+     * open editor's next save into a 409.
+     */
     @Transactional(rollbackFor = Exception.class)
-    public void pinNote(Long noteId, boolean pinned) {
+    public void updateMeta(Long noteId, UpdateNoteMetaRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
-        if (Objects.equals(Boolean.TRUE.equals(noteEntity.getPinned()), pinned)) {
+        if (request.getPinned() == null || request.getPinned().equals(noteEntity.getPinned())) {
             return;
         }
-        noteEntity.setPinned(pinned);
-        noteEntity.setUpdatedAt(LocalDateTime.now());
-        if (noteMapper.updateById(noteEntity) == 0) {
-            throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
-        }
-        // Pin is metadata for ranking/search, not content; skip AI pipeline.
+        noteMapper.update(null, new LambdaUpdateWrapper<NoteEntity>()
+            .eq(NoteEntity::getId, noteId)
+            .eq(NoteEntity::getUserId, userId)
+            .isNull(NoteEntity::getDeletedAt)
+            .set(NoteEntity::getPinned, request.getPinned()));
         mutationSideEffects.afterIndexMetadataChange(noteEntity);
     }
 
@@ -457,14 +443,12 @@ public class NoteService {
                                    String contentPlain,
                                    Long folderId,
                                    Long parentId,
-                                   Integer sortOrder,
-                                   Boolean pinned) {
+                                   Integer sortOrder) {
         return !title.equals(noteEntity.getTitle())
             || !contentMd.equals(noteEntity.getContentMd())
             || !contentPlain.equals(noteEntity.getContentPlain())
             || !Objects.equals(folderId, noteEntity.getFolderId())
             || !Objects.equals(parentId, noteEntity.getParentId())
-            || !Objects.equals(sortOrder, noteEntity.getSortOrder())
-            || !Objects.equals(pinned, noteEntity.getPinned());
+            || !Objects.equals(sortOrder, noteEntity.getSortOrder());
     }
 }

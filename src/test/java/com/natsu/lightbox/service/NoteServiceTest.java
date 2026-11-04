@@ -14,6 +14,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.NoteQueryRequest;
+import com.natsu.lightbox.dto.UpdateNoteMetaRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -166,6 +167,7 @@ class NoteServiceTest {
         noteEntity.setFolderId(2L);
         noteEntity.setSortOrder(0);
         noteEntity.setPinned(true);
+        noteEntity.setVersion(1L);
         noteEntity.setUpdatedAt(LocalDateTime.of(2026, 7, 6, 11, 0));
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
 
@@ -173,15 +175,12 @@ class NoteServiceTest {
         folder.setId(2L);
         folder.setUserId(1L);
         when(folderMapper.selectOne(any())).thenReturn(folder);
-        when(tagService.normalizeTagIds(List.of(11L, 12L))).thenReturn(java.util.Set.of(11L, 12L));
-        when(tagService.getNoteTagIds(100L)).thenReturn(java.util.Set.of(11L, 12L));
 
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Spring Boot Search");
         request.setContentMd("# ES\ncontent");
         request.setFolderId(2L);
-        request.setPinned(true);
-        request.setTagIds(List.of(11L, 12L));
+        request.setExpectedVersion(1L);
 
         noteService.updateNote(100L, request);
 
@@ -189,44 +188,6 @@ class NoteServiceTest {
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
         verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
-    }
-
-    @Test
-    void updateNoteShouldOnlyReplaceTagsWhenTagsChanged() {
-        NoteEntity noteEntity = new NoteEntity();
-        noteEntity.setId(100L);
-        noteEntity.setUserId(1L);
-        noteEntity.setTitle("Spring Boot Search");
-        noteEntity.setContentMd("# ES\ncontent");
-        noteEntity.setContentPlain("ES content");
-        noteEntity.setFolderId(2L);
-        noteEntity.setSortOrder(0);
-        noteEntity.setPinned(true);
-        noteEntity.setUpdatedAt(LocalDateTime.of(2026, 7, 6, 11, 0));
-        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
-
-        FolderEntity folder = new FolderEntity();
-        folder.setId(2L);
-        folder.setUserId(1L);
-        when(folderMapper.selectOne(any())).thenReturn(folder);
-        when(tagService.normalizeTagIds(List.of(12L))).thenReturn(java.util.Set.of(12L));
-        when(tagService.getNoteTagIds(100L)).thenReturn(java.util.Set.of(11L));
-
-        UpdateNoteRequest request = new UpdateNoteRequest();
-        request.setTitle("Spring Boot Search");
-        request.setContentMd("# ES\ncontent");
-        request.setFolderId(2L);
-        request.setPinned(true);
-        request.setTagIds(List.of(12L));
-
-        noteService.updateNote(100L, request);
-
-        verify(noteMapper).updateById(noteEntity);
-        verify(tagService).replaceNoteTags(100L, 1L, java.util.Set.of(12L), java.util.Set.of(11L));
-        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
-        verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
-        verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
     }
 
     @Test
@@ -263,6 +224,7 @@ class NoteServiceTest {
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Concurrent update title");
         request.setContentMd("# new content");
+        request.setExpectedVersion(1L);
 
         var conflict = org.junit.jupiter.api.Assertions.assertThrows(
             com.natsu.lightbox.common.exception.BusinessException.class,
@@ -283,6 +245,7 @@ class NoteServiceTest {
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Updated title");
         request.setContentMd("# new content");
+        request.setExpectedVersion(1L);
 
         noteService.updateNote(100L, request);
 
@@ -310,17 +273,32 @@ class NoteServiceTest {
     }
 
     @Test
-    void pinNoteShouldThrowConflictWhenConcurrentlyModified() {
+    void updateMetaShouldPinWithoutBumpingTheContentVersion() {
         NoteEntity noteEntity = buildExistingNote();
         noteEntity.setPinned(false);
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
-        when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(0);
 
-        org.junit.jupiter.api.Assertions.assertThrows(
-            com.natsu.lightbox.common.exception.BusinessException.class,
-            () -> noteService.pinNote(100L, true)
-        );
-        verify(noteMapper).updateById(any(NoteEntity.class));
+        UpdateNoteMetaRequest request = new UpdateNoteMetaRequest();
+        request.setPinned(true);
+        noteService.updateMeta(100L, request);
+
+        verify(noteMapper).update(isNull(), any());
+        verify(noteMapper, never()).updateById(any(NoteEntity.class));
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
+    }
+
+    @Test
+    void updateMetaShouldSkipTheWriteWhenNothingChanges() {
+        NoteEntity noteEntity = buildExistingNote();
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+
+        UpdateNoteMetaRequest request = new UpdateNoteMetaRequest();
+        request.setPinned(true);
+        noteService.updateMeta(100L, request);
+        noteService.updateMeta(100L, new UpdateNoteMetaRequest());
+
+        verify(noteMapper, never()).update(any(), any());
     }
 
     @Test

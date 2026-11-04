@@ -10,7 +10,6 @@ import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.vo.AgentActionRequestResponse;
 import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
-import com.natsu.lightbox.vo.TagResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -184,9 +183,6 @@ public class AgentToolExecutor {
         req.setFolderId(current.getFolderId());
         req.setParentId(current.getParentId());
         req.setSortOrder(current.getSortOrder());
-        req.setPinned(current.getPinned());
-        req.setTagIds(current.getTags() == null ? List.of()
-            : current.getTags().stream().map(TagResponse::getId).toList());
         if (action.getExpectedVersion() == null || !action.getExpectedVersion().equals(current.getVersion())) {
             throw new com.natsu.lightbox.common.exception.BusinessException(
                 com.natsu.lightbox.common.ResultCode.CONFLICT, "笔记已修改，请重新读取笔记并生成提议");

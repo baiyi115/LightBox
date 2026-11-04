@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -96,7 +97,7 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
         mockMvc.perform(put("/api/notes/42")
                 .header("Authorization", authHeader())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"新标题\",\"contentMd\":\"# 新内容\",\"version\":3}"))
+                .content("{\"title\":\"新标题\",\"contentMd\":\"# 新内容\",\"expectedVersion\":3}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.title").value("笔记标题"))
             .andExpect(jsonPath("$.data.version").value(3));
@@ -111,7 +112,7 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
         mockMvc.perform(put("/api/notes/42")
                 .header("Authorization", authHeader())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"新标题\",\"contentMd\":\"# 新内容\",\"version\":1}"))
+                .content("{\"title\":\"新标题\",\"contentMd\":\"# 新内容\",\"expectedVersion\":1}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value(409));
     }
@@ -125,8 +126,29 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
         mockMvc.perform(put("/api/notes/999")
                 .header("Authorization", authHeader())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"新标题\",\"contentMd\":\"x\",\"version\":1}"))
+                .content("{\"title\":\"新标题\",\"contentMd\":\"x\",\"expectedVersion\":1}"))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateNoteWithoutExpectedVersionShouldBeRejected() throws Exception {
+        mockMvc.perform(put("/api/notes/42")
+                .header("Authorization", authHeader())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"新标题\",\"contentMd\":\"x\"}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void patchNoteMetaShouldDelegateToMetadataWrite() throws Exception {
+        mockMvc.perform(patch("/api/notes/42")
+                .header("Authorization", authHeader())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pinned\":true}"))
+            .andExpect(status().isOk());
+
+        verify(noteService).updateMeta(org.mockito.ArgumentMatchers.eq(42L),
+            org.mockito.ArgumentMatchers.argThat(request -> Boolean.TRUE.equals(request.getPinned())));
     }
 
     @Test

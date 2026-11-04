@@ -446,8 +446,6 @@ class AgentServiceTest {
         assertThat(request.getFolderId()).isEqualTo(2L);
         assertThat(request.getParentId()).isEqualTo(3L);
         assertThat(request.getSortOrder()).isEqualTo(4);
-        assertThat(request.getPinned()).isTrue();
-        assertThat(request.getTagIds()).containsExactly(11L);
         assertThat(request.getExpectedVersion()).isEqualTo(7L);
     }
 
