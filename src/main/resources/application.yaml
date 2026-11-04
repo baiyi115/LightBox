@@ -106,6 +106,11 @@ lightbox:
       topic: lightbox-async-task
       consumer-group: lightbox-async-task-consumer
       disable-worker-when-enabled: ${LIGHTBOX_MQ_DISABLE_WORKER:false}
+  retention:
+    # Housekeeping tables grow with usage; each gets a bounded lifetime.
+    async-task-days: ${LIGHTBOX_ASYNC_TASK_RETENTION_DAYS:7}
+    async-task-failure-days: ${LIGHTBOX_ASYNC_TASK_FAILURE_RETENTION_DAYS:30}
+    operation-log-days: ${LIGHTBOX_OPERATION_LOG_RETENTION_DAYS:90}
   cors:
     allowed-origins: http://localhost:5173
   ai:
