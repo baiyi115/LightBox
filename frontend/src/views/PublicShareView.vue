@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import Vditor from 'vditor'
+import Vditor from 'vditor/dist/method'
 import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
 import { formatTime } from '@/utils/formatTime'
@@ -29,6 +29,7 @@ async function load() {
     await nextTick()
     if (previewEl.value) {
       await Vditor.preview(previewEl.value, note.value.contentMd || '', {
+        cdn: __VDITOR_CDN__,
         mode: 'light',
         hljs: { style: 'github' },
       })

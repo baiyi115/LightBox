@@ -46,7 +46,7 @@ public class SecurityConfig {
                     // the app. Everything the page loads stays protected by the
                     // API rules below and the client-side admin guard.
                     "/admin", "/admin/**",
-                    "/assets/**", "/favicon.ico", "/favicon.svg", "/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+                    "/assets/**", "/vendor/**", "/favicon.ico", "/favicon.svg", "/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                     "/actuator/health", "/api/system/ping", "/api/system/health", "/api/public/**")
                 .permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

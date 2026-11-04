@@ -228,6 +228,7 @@ async function initEditor() {
     // The note (and so the host element) may be gone by the time the chunk lands.
     if (!host || vditor) return
     vditor = new VditorCtor(host, {
+      cdn: __VDITOR_CDN__,
       mode: 'ir',
       placeholder: '按 / 插入区块',
       cache: { enable: false },
