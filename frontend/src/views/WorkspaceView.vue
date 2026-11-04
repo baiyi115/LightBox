@@ -150,10 +150,17 @@ watch(agentVisible, (value) => {
   localStorage.setItem('lightbox_agent_panel_open', String(value))
 })
 
-function openNoteFromSearch(noteId: number) {
+async function openNoteFromSearch(noteId: number, keyword?: string) {
   searchVisible.value = false
   closeActivePanel()
-  void workspace.selectNote(noteId).catch(handleRequestFailure)
+  try {
+    await workspace.selectNote(noteId)
+  } catch (error) {
+    handleRequestFailure(error)
+    return
+  }
+  const query = keyword?.trim()
+  if (query) editorRef.value?.revealSearchMatch(query)
 }
 
 async function openHistory() {

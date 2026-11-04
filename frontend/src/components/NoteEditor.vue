@@ -172,6 +172,8 @@ let slashClampFrame: number | null = null
 let wikiClampFrame: number | null = null
 let textActionRange: Range | null = null
 let selectionToolbarTimer: number | null = null
+let searchRevealSeq = 0
+let searchDismissHandler: ((event: Event) => void) | null = null
 
 watch(saveStatus, (status) => emit('save-status', status), { immediate: true })
 watch(selectedSlashIndex, () => {
@@ -391,6 +393,7 @@ function unbindEditorEvents() {
 
 function destroyEditor() {
   unbindEditorEvents()
+  cancelSearchReveal()
   hideSelectionToolbar()
   hideLinkEditor()
   hideTableToolbar()
@@ -2502,6 +2505,145 @@ onBeforeUnmount(() => {
   destroyEditor()
 })
 
+// A search hit stays painted while the page is only being read; the first
+// click or keystroke inside the editor dismisses it so the reader is never
+// left with a stale highlight.
+const SEARCH_HIGHLIGHT_NAME = 'lb-search-match'
+// Vditor builds its IR DOM asynchronously the first time a note opens; retry
+// at animation speed for roughly two seconds before assuming the match is gone.
+const SEARCH_REVEAL_RETRY_MS = 50
+const SEARCH_REVEAL_MAX_ATTEMPTS = 40
+
+interface EditorTextSegment {
+  node: Text
+  start: number
+  end: number
+}
+
+function locateTextOffset(segments: EditorTextSegment[], offset: number) {
+  for (const segment of segments) {
+    if (offset >= segment.start && offset <= segment.end) return segment
+  }
+  return undefined
+}
+
+/**
+ * Ranges for every occurrence of the keyword, built block by block so a match
+ * never spans the boundary between two paragraphs. Vditor splits inline
+ * formatting into several text nodes, so each block's text nodes are searched
+ * as one string and the hit is mapped back onto the nodes it covers.
+ */
+function collectSearchRanges(root: HTMLElement, keyword: string): Range[] {
+  const needle = keyword.toLocaleLowerCase()
+  const ranges: Range[] = []
+  for (const block of Array.from(root.children)) {
+    const segments: EditorTextSegment[] = []
+    let combined = ''
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? ''
+      if (!text) continue
+      segments.push({ node: node as Text, start: combined.length, end: combined.length + text.length })
+      combined += text
+    }
+    if (!combined) continue
+    const haystack = combined.toLocaleLowerCase()
+    let index = haystack.indexOf(needle)
+    while (index >= 0) {
+      const end = index + needle.length
+      const from = locateTextOffset(segments, index)
+      const to = locateTextOffset(segments, end)
+      if (from && to) {
+        const range = document.createRange()
+        range.setStart(from.node, index - from.start)
+        range.setEnd(to.node, end - to.start)
+        ranges.push(range)
+      }
+      index = haystack.indexOf(needle, end)
+    }
+  }
+  return ranges
+}
+
+function clearSearchHighlight() {
+  if (typeof CSS !== 'undefined' && CSS.highlights) {
+    CSS.highlights.delete(SEARCH_HIGHLIGHT_NAME)
+  }
+  if (searchDismissHandler) {
+    window.removeEventListener('pointerdown', searchDismissHandler, true)
+    window.removeEventListener('input', searchDismissHandler, true)
+    searchDismissHandler = null
+  }
+}
+
+function cancelSearchReveal() {
+  searchRevealSeq += 1
+  clearSearchHighlight()
+}
+
+/** The paint only clears once the reader touches the page, so it survives scrolling. */
+function dismissSearchHighlightOnInteraction() {
+  if (searchDismissHandler) return
+  searchDismissHandler = (event: Event) => {
+    const target = event.target
+    if (!(target instanceof Node) || !editorEl.value?.contains(target)) return
+    clearSearchHighlight()
+  }
+  window.addEventListener('pointerdown', searchDismissHandler, true)
+  window.addEventListener('input', searchDismissHandler, true)
+}
+
+/**
+ * Paints the matches with the CSS Custom Highlight API. The highlight is a
+ * registry entry over read-only ranges, not an element wrapping the text, so
+ * it can never leak into the markdown Vditor serializes on the next keystroke.
+ */
+function paintSearchRanges(ranges: Range[]) {
+  if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') return
+  CSS.highlights.set(SEARCH_HIGHLIGHT_NAME, new Highlight(...ranges))
+  dismissSearchHighlightOnInteraction()
+}
+
+function scrollSearchRangeIntoView(range: Range) {
+  const start = range.startContainer
+  const element = start instanceof Element ? start : start.parentElement
+  const line = element?.closest('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th') ?? element
+  line?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+/**
+ * Opens a note at the line matching a search keyword: scrolls the first hit to
+ * the middle of the viewport and briefly highlights every hit. Called by the
+ * workspace after it has switched to the note; the editor may still be
+ * building its DOM, so the lookup retries until the content is there.
+ */
+function revealSearchMatch(keyword: string) {
+  const needle = keyword.trim()
+  const seq = ++searchRevealSeq
+  clearSearchHighlight()
+  if (!needle) return
+  void nextTick(() => {
+    let attempts = 0
+    const attempt = () => {
+      if (seq !== searchRevealSeq) return
+      // The content root can still hold the previously opened note while the
+      // workspace switches; only search once the editor shows the target.
+      const synced = detail.value != null && detail.value.id === workspace.activeNoteId
+      const root = synced ? getEditorContentRoot() : null
+      const ranges = root ? collectSearchRanges(root, needle) : []
+      if (ranges.length) {
+        paintSearchRanges(ranges)
+        scrollSearchRangeIntoView(ranges[0])
+        return
+      }
+      if (attempts++ < SEARCH_REVEAL_MAX_ATTEMPTS) {
+        window.setTimeout(attempt, SEARCH_REVEAL_RETRY_MS)
+      }
+    }
+    attempt()
+  })
+}
+
 function scrollToHeading(index: number) {
   const root = getEditorContentRoot()
   if (!root) return
@@ -2513,7 +2655,7 @@ function scrollToHeading(index: number) {
   window.setTimeout(() => heading.classList.remove('editor-heading--active'), 1200)
 }
 
-defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scrollToHeading })
+defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scrollToHeading, revealSearchMatch })
 </script>
 
 <template>

@@ -802,3 +802,13 @@ a {
 [data-theme='dark'] .vditor-reset .hljs-addition {
   background: rgba(46, 160, 67, 0.2);
 }
+
+/*
+ * Search-result matches in the editor. The workspace registers these ranges
+ * through the CSS Custom Highlight API instead of wrapping text in elements,
+ * so the paint never reaches the markdown Vditor serializes on the next key.
+ */
+::highlight(lb-search-match) {
+  background-color: color-mix(in srgb, var(--lb-yellow-text) 22%, transparent);
+  color: inherit;
+}

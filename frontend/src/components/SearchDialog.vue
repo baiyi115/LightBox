@@ -18,7 +18,8 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'open-note', noteId: number): void
+  /** Second argument is the search keyword, so the editor can jump to the hit. */
+  (e: 'open-note', noteId: number, keyword?: string): void
   (e: 'new-note'): void
   (e: 'open-ai'): void
   (e: 'ask-ai', question: string): void
@@ -88,8 +89,8 @@ function close() {
   emit('update:modelValue', false)
 }
 
-function openNote(noteId: number) {
-  emit('open-note', noteId)
+function openNote(noteId: number, searchKeyword?: string) {
+  emit('open-note', noteId, searchKeyword)
   close()
 }
 
@@ -180,7 +181,7 @@ function onSearchKeydown(event: KeyboardEvent) {
     const idx = highlightedIndex.value >= 0 ? highlightedIndex.value : 0
     const item = items[idx]
     if (!item) return
-    if (item.kind === 'note') openNote(item.id)
+    if (item.kind === 'note') openNote(item.id, keyword.value)
     else runCommand(item.id)
   }
 }
@@ -274,7 +275,7 @@ function escapeHtml(value: string) {
                     class="search-result"
                     :class="{ 'is-active': highlightedIndex === index }"
                     @mouseenter="highlightedIndex = index"
-                    @click="openNote(item.noteId)"
+                    @click="openNote(item.noteId, keyword)"
                   >
                     <span class="search-result__mark" aria-hidden="true">
                       <span v-if="item.icon">{{ item.icon }}</span>
