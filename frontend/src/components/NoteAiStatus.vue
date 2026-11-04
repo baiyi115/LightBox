@@ -182,8 +182,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ai-status {
-  padding: 18px 0;
-  border-bottom: 1px solid var(--lb-border-soft);
+  margin-top: 22px;
+  padding: 0;
   font-size: 13px;
 }
 
@@ -196,17 +196,18 @@ onBeforeUnmount(() => {
 
 .ai-status__header h3 {
   margin: 0;
-  color: var(--lb-text-strong);
-  font-size: 13px;
-  font-weight: 650;
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .ai-status__action {
   min-height: 26px;
-  border: 1px solid var(--lb-border);
+  border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
-  padding: 2px 8px;
+  padding: 2px 7px;
   color: var(--lb-text-muted);
   font: inherit;
   font-size: 12px;
@@ -216,7 +217,6 @@ onBeforeUnmount(() => {
 .ai-status__action:hover:not(:disabled),
 .ai-status__action:focus-visible:not(:disabled) {
   outline: 0;
-  border-color: var(--lb-border-strong);
   color: var(--lb-text-strong);
   background: var(--lb-surface-hover);
 }
@@ -299,9 +299,10 @@ onBeforeUnmount(() => {
 .ai-status__badge {
   border-radius: var(--lb-radius-sm);
   background: var(--lb-surface-hover);
-  padding: 1px 6px;
+  padding: 1px 7px;
   color: var(--lb-text-muted);
   font-size: 11px;
+  font-weight: 500;
 }
 
 .ai-status__badge--dead {
@@ -309,10 +310,14 @@ onBeforeUnmount(() => {
   color: var(--lb-danger);
 }
 
-.ai-status__badge--running,
-.ai-status__badge--pending {
+.ai-status__badge--running {
   background: var(--lb-accent-soft, var(--lb-surface-hover));
-  color: var(--lb-accent);
+  color: var(--lb-accent-strong, var(--lb-accent));
+}
+
+.ai-status__badge--succeeded {
+  background: var(--lb-green-bg);
+  color: var(--lb-green-text);
 }
 
 .ai-status__note {

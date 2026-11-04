@@ -11,7 +11,6 @@ import {
   Download,
   Close,
   ArrowRight,
-  Share,
   Star,
   StarFilled,
 } from '@element-plus/icons-vue'
@@ -473,51 +472,53 @@ function copyShareLink() {
           class="property-section property-section--share"
           :class="{ 'property-section--focused': shareSectionFocused }"
         >
-          <h3>
-            <el-icon><Share /></el-icon>
-            公开分享
-          </h3>
-          <label class="property-row"
-            >分享有效期（留空为长期）
-            <input
-              v-model="shareExpiresAt"
-              :disabled="!!displayShareUrl"
-              type="datetime-local"
-              aria-label="分享到期时间"
-            />
-          </label>
-          <small v-if="displayShareUrl"
-            >{{
-              activeShare?.expiresAt ? `到期：${formatTime(activeShare.expiresAt)}` : '长期有效'
-            }}；修改有效期请先关闭再开启。</small
-          >
-          <div v-loading="shareLoading" class="share-box">
+          <h3>公开分享</h3>
+          <div v-loading="shareLoading" class="share-card">
             <div class="share-setting-row">
-              <div>
-                <strong>公开分享</strong>
+              <div class="share-setting-copy">
+                <strong>任何获得链接的人可查看</strong>
                 <p>
                   {{
                     displayShareUrl
-                      ? '已开启，任何获得链接的人可查看。'
+                      ? '已开启，任何获得链接的人都不能修改这篇笔记。'
                       : '开启后，任何拥有链接的人都可以只读访问这篇笔记。'
                   }}
                 </p>
               </div>
               <button
                 type="button"
-                class="share-toggle"
-                :class="{ 'share-toggle--on': displayShareUrl }"
+                class="share-switch"
+                :class="{ 'share-switch--on': displayShareUrl }"
+                role="switch"
+                :aria-checked="displayShareUrl ? 'true' : 'false'"
+                :aria-label="displayShareUrl ? '关闭公开分享' : '开启公开分享'"
                 @click="displayShareUrl ? disableShare() : enableShare()"
               >
-                {{ displayShareUrl ? '已开启' : '开启' }}
+                <span class="share-switch__thumb" />
               </button>
             </div>
 
+            <div class="share-expiry">
+              <label for="share-expiry-input">分享有效期</label>
+              <input
+                id="share-expiry-input"
+                v-model="shareExpiresAt"
+                :disabled="!!displayShareUrl"
+                type="datetime-local"
+                aria-describedby="share-expiry-hint"
+              />
+              <small id="share-expiry-hint">
+                {{
+                  displayShareUrl
+                    ? activeShare?.expiresAt
+                      ? `到期：${formatTime(activeShare.expiresAt)}；修改有效期请先关闭再开启。`
+                      : '长期有效；修改有效期请先关闭再开启。'
+                    : '留空表示长期有效。'
+                }}
+              </small>
+            </div>
+
             <template v-if="displayShareUrl">
-              <div class="share-setting-row share-setting-row--compact">
-                <span>权限</span>
-                <strong>仅查看</strong>
-              </div>
               <div class="share-link-row">
                 <span>分享链接</span>
                 <button type="button" class="share-url" :title="displayShareUrl" @click="copyShareLink">
@@ -621,8 +622,9 @@ function copyShareLink() {
   transform: scale(0.94);
 }
 
-.property-section + .property-section {
-  margin-top: 20px;
+.property-section + .property-section,
+.ai-status + .property-section {
+  margin-top: 22px;
 }
 
 .property-section h3 {
@@ -631,12 +633,13 @@ function copyShareLink() {
   gap: 6px;
   margin: 0 0 8px;
   color: var(--lb-text-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .property-section--share {
-  border-radius: var(--lb-radius-md);
+  border-radius: var(--lb-radius-lg);
   transition:
     background-color 0.18s ease,
     box-shadow 0.18s ease;
@@ -651,13 +654,15 @@ function copyShareLink() {
   width: 100%;
   min-height: 34px;
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: 84px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 4px 8px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-md);
   background: transparent;
+  color: var(--lb-text);
+  font-size: 13px;
   text-align: left;
 }
 
@@ -727,7 +732,7 @@ function copyShareLink() {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-md);
   background: transparent;
   color: var(--lb-text);
   text-align: left;
@@ -781,7 +786,7 @@ function copyShareLink() {
 .tag-picker-actions button {
   min-height: 28px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-muted);
   padding: 0 8px;
@@ -847,7 +852,7 @@ function copyShareLink() {
   align-items: center;
   gap: 8px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-md);
   background: transparent;
   padding: 4px 8px;
   color: var(--lb-text);
@@ -878,74 +883,129 @@ function copyShareLink() {
   font-size: 12px;
 }
 
-.share-box {
-  min-height: 64px;
-  padding: 4px 0 0;
-  border-radius: 0;
-  background: transparent;
-  border: 0;
+.share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 2px;
+  padding: 12px;
+  border: 1px solid var(--lb-border-soft);
+  border-radius: var(--lb-radius-lg);
+  background: var(--lb-panel-bg);
 }
 
 .share-setting-row {
-  min-height: 38px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
 }
 
-.share-setting-row + .share-setting-row,
-.share-link-row {
-  margin-top: 10px;
-}
-
-.share-setting-row--compact,
-.share-link-row {
-  min-height: 34px;
-  padding: 0 2px;
-}
-
-.share-setting-row--compact span,
-.share-link-row span,
-.share-danger span {
-  color: var(--lb-text-muted);
-  font-size: 12px;
-}
-
-.share-setting-row strong {
+.share-setting-copy strong {
+  display: block;
   color: var(--lb-text-strong);
   font-size: 13px;
   font-weight: 600;
 }
 
-.share-box p {
-  margin: 0 0 10px;
+.share-setting-copy p {
+  margin: 3px 0 0;
   color: var(--lb-text-muted);
   font-size: 12px;
   line-height: 1.55;
-  word-break: break-all;
 }
 
-.share-setting-row p {
-  margin: 3px 0 0;
+.share-expiry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lb-border-soft);
 }
 
-.share-toggle {
-  min-width: 48px;
-  height: 24px;
+.share-expiry label {
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.share-expiry input {
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface);
+  padding: 0 10px;
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 12px;
+  transition:
+    border-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
+}
+
+.share-expiry input:hover:not(:disabled) {
+  border-color: var(--lb-border-strong);
+}
+
+.share-expiry input:focus-visible {
+  outline: 0;
+  border-color: var(--lb-accent);
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
+}
+
+.share-expiry input:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.share-expiry input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.share-expiry small {
+  color: var(--lb-text-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.share-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: 0 0 auto;
   border: 0;
   border-radius: 999px;
-  background: var(--lb-surface-hover);
-  color: var(--lb-text-muted);
-  padding: 0 8px;
+  background: var(--lb-border-strong);
+  padding: 0;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
+  transition: background-color var(--lb-motion-fast);
 }
 
-.share-toggle--on {
-  background: var(--lb-green-bg);
-  color: var(--lb-green-text);
+.share-switch:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 70%, white);
+  outline-offset: 2px;
+}
+
+.share-switch--on {
+  background: var(--lb-accent);
+}
+
+.share-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+  transition: transform var(--lb-motion-fast);
+}
+
+.share-switch--on .share-switch__thumb {
+  transform: translateX(14px);
 }
 
 .share-link-row {
@@ -953,6 +1013,15 @@ function copyShareLink() {
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
+  min-height: 30px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lb-border-soft);
+}
+
+.share-link-row span,
+.share-danger span {
+  color: var(--lb-text-muted);
+  font-size: 12px;
 }
 
 .share-url {
@@ -961,37 +1030,37 @@ function copyShareLink() {
   display: inline-flex;
   align-items: center;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-strong);
   padding: 0;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .share-url:hover {
-  color: var(--lb-green-text);
+  color: var(--lb-text-strong);
+  text-decoration: underline;
 }
 
 .share-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
 }
 
-.share-actions button,
-.history-entry {
+.share-actions button {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 9px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-sm);
   background: var(--lb-surface-hover);
   color: var(--lb-text);
   cursor: pointer;
+  font: inherit;
   font-size: 12px;
   transition:
     background-color var(--lb-motion-fast),
@@ -1013,7 +1082,6 @@ function copyShareLink() {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--lb-border-soft);
 }
@@ -1021,11 +1089,12 @@ function copyShareLink() {
 .share-danger .danger {
   min-height: 28px;
   border: 0;
-  border-radius: var(--lb-radius-lg);
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-danger);
   padding: 0 9px;
   cursor: pointer;
+  font: inherit;
   font-size: 12px;
   transition:
     background-color var(--lb-motion-fast),
@@ -1038,11 +1107,23 @@ function copyShareLink() {
 
 .history-entry {
   width: 100%;
-  justify-content: space-between;
   min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   padding: 8px 10px;
-  text-align: left;
+  border: 0;
+  border-radius: var(--lb-radius-md);
   background: transparent;
+  color: var(--lb-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
 }
 
 .history-entry:hover {
