@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.service.storage.LocalObjectStorage;
 import com.natsu.lightbox.service.storage.LocalStorageProperties;
 import com.natsu.lightbox.service.storage.StoredImage;
 import com.natsu.lightbox.vo.ImageUploadResponse;
@@ -38,7 +39,7 @@ class LocalStorageImageServiceTest {
             "note-images",
             5 * 1024 * 1024
         );
-        imageService = new ImageService(properties);
+        imageService = new ImageService(new LocalObjectStorage(properties));
 
         UserEntity user = new UserEntity();
         user.setId(42L);

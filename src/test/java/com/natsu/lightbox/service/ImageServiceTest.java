@@ -47,7 +47,7 @@ class ImageServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        imageService = new ImageService(
+        imageService = new ImageService(new com.natsu.lightbox.service.storage.MinioObjectStorage(
             minioClient,
             new MinioProperties(
                 "http://127.0.0.1:9000",
@@ -58,7 +58,7 @@ class ImageServiceTest {
                 "note-images",
                 5 * 1024 * 1024
             )
-        );
+        ));
 
         UserEntity user = new UserEntity();
         user.setId(1L);

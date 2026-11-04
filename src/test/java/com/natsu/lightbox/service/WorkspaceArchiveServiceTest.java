@@ -43,11 +43,12 @@ class WorkspaceArchiveServiceTest {
     void setup() {
         images =
                 new ImageService(
-                        new LocalStorageProperties(
-                                directory.toString(),
-                                "/api/public/files",
-                                "note-images",
-                                5 * 1024 * 1024));
+                        new com.natsu.lightbox.service.storage.LocalObjectStorage(
+                                new LocalStorageProperties(
+                                        directory.toString(),
+                                        "/api/public/files",
+                                        "note-images",
+                                        5 * 1024 * 1024)));
         archives =
                 new WorkspaceArchiveService(
                         notes,

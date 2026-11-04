@@ -28,10 +28,11 @@ public class PublicFileController {
             ? objectKey.substring(1)
             : objectKey;
         StoredImage image = imageService.openPublicImage(normalizedKey);
+        // Object keys are content-addressed, so the bytes behind a URL never change.
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(image.contentType()))
             .contentLength(image.contentLength())
-            .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+            .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
             .body(new InputStreamResource(image.inputStream()));
     }
 }

@@ -23,8 +23,9 @@ class DemoResourcesTest {
     void releaseKeepsIndependentFilesAndClonesGetDifferentGenerations() throws Exception {
         var images =
                 new ImageService(
-                        new LocalStorageProperties(
-                                directory.toString(), "/api/public/files", "note-images", 1024));
+                        new com.natsu.lightbox.service.storage.LocalObjectStorage(
+                                new LocalStorageProperties(
+                                        directory.toString(), "/api/public/files", "note-images", 1024)));
         var resources =
                 new DemoResources(images, manifests, new ObjectMapper().findAndRegisterModules());
         String original = "note-images/1/source.png";

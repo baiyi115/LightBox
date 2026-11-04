@@ -5,9 +5,7 @@ import com.natsu.lightbox.service.ai.AiConfigService;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
 import com.natsu.lightbox.service.ai.OpenAiCompatibleClient;
 import com.natsu.lightbox.service.ai.OpenAiCompatibleEmbeddingClient;
-import com.natsu.lightbox.service.storage.LocalStorageProperties;
 import com.natsu.lightbox.service.storage.MinioProperties;
-import com.natsu.lightbox.service.storage.StorageProperties;
 import io.minio.MinioClient;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -21,7 +19,7 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableConfigurationProperties({AiProperties.class, LocalStorageProperties.class, StorageProperties.class})
+@EnableConfigurationProperties(AiProperties.class)
 public class AiConfig {
 
     @Bean
@@ -95,6 +93,12 @@ public class AiConfig {
                 .endpoint(minioProperties.endpoint())
                 .credentials(minioProperties.accessKey(), minioProperties.secretKey())
                 .build();
+        }
+
+        @Bean
+        public com.natsu.lightbox.service.storage.ObjectStorage minioObjectStorage(
+                MinioClient minioClient, MinioProperties minioProperties) {
+            return new com.natsu.lightbox.service.storage.MinioObjectStorage(minioClient, minioProperties);
         }
     }
 }
