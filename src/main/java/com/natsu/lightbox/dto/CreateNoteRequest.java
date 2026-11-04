@@ -24,5 +24,11 @@ public class CreateNoteRequest {
     private Boolean pinned;
 
     private List<Long> tagIds;
+
+    @Size(max = 16, message = "Page icon must be at most 16 characters")
+    private String icon;
+
+    @Size(max = 255, message = "Page cover must be at most 255 characters")
+    private String cover;
 }
 

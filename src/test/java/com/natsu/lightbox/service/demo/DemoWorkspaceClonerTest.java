@@ -105,10 +105,10 @@ class DemoWorkspaceClonerTest {
             List.of(
                 new DemoWorkspaceSnapshot.NoteItem(
                     "note-10", "Welcome", "# Welcome", "Welcome", "folder-1", null,
-                    0, false, null, null, null),
+                    0, false, null, null, null, null, null),
                 new DemoWorkspaceSnapshot.NoteItem(
                     "note-11", "Checklist", "See [Welcome](/notes/10)", "See Welcome", "folder-2", "note-10",
-                    0, false, null, null, null)),
+                    0, false, null, null, null, null, null)),
             List.of(new DemoWorkspaceSnapshot.NoteTagItem("note-11", "tag-20")),
             List.of(new DemoWorkspaceSnapshot.RevisionItem(
                 "note-11", 1, "Checklist", "See /notes/10", "See Welcome",

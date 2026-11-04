@@ -11,6 +11,7 @@ public class NoteTreeNodeResponse {
 
     private Long id;
     private String title;
+    private String icon;
     private Long parentId;
     private Integer sortOrder;
 

@@ -122,6 +122,8 @@ public class DemoWorkspaceCloner {
             entity.setSortOrder(item.sortOrder());
             entity.setPinned(item.pinned());
             entity.setSummary(item.summary());
+            entity.setIcon(item.icon());
+            entity.setCover(item.cover());
             entity.setCreatedAt(item.createdAt());
             entity.setUpdatedAt(item.updatedAt());
             noteMapper.insert(entity);

@@ -98,7 +98,8 @@ public class DemoSnapshotAssembler {
         return new DemoWorkspaceSnapshot.NoteItem(
             noteKey(entity.getId()), entity.getTitle(), entity.getContentMd(), entity.getContentPlain(),
             null, noteKey(entity.getParentId()), value(entity.getSortOrder()),
-            Boolean.TRUE.equals(entity.getPinned()), entity.getSummary(), entity.getCreatedAt(), entity.getUpdatedAt());
+            Boolean.TRUE.equals(entity.getPinned()), entity.getSummary(), entity.getCreatedAt(), entity.getUpdatedAt(),
+            entity.getIcon(), entity.getCover());
     }
 
     private DemoWorkspaceSnapshot.NoteTagItem noteTagItem(NoteTagEntity entity) {

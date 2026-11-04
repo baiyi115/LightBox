@@ -128,8 +128,9 @@ function onDragEnd() {
         </el-icon>
       </button>
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
-      <span class="page-row__icon" aria-hidden="true">
-        <el-icon><Document /></el-icon>
+      <span class="page-row__icon" :class="{ 'page-row__icon--emoji': node.icon }" aria-hidden="true">
+        <span v-if="node.icon">{{ node.icon }}</span>
+        <el-icon v-else><Document /></el-icon>
       </span>
       <input
         v-if="editing"
@@ -315,6 +316,11 @@ function onDragEnd() {
   color: var(--lb-text-muted);
   opacity: 0.9;
   font-size: 14px;
+}
+
+.page-row__icon--emoji {
+  font-size: 13px;
+  line-height: 1;
 }
 
 .page-row__title {

@@ -51,6 +51,8 @@ public class WorkspaceArchiveService {
             String parentKey,
             int sortOrder,
             boolean pinned,
+            String icon,
+            String cover,
             List<String> tagKeys) {}
 
     public record Archive(
@@ -113,6 +115,8 @@ public class WorkspaceArchiveService {
                                                 exportedIds.contains(n.getParentId()) ? key(n.getParentId()) : null,
                                                 n.getSortOrder() == null ? 0 : n.getSortOrder(),
                                                 Boolean.TRUE.equals(n.getPinned()),
+                                                n.getIcon(),
+                                                n.getCover(),
                                                 tagMap.getOrDefault(n.getId(), List.of())))
                         .toList();
         Map<String, String> assets = new LinkedHashMap<>();
@@ -281,6 +285,8 @@ public class WorkspaceArchiveService {
                     request.setParentId(pageParent(note, noteIds, folderIds));
                     request.setPinned(note.pinned());
                     request.setSortOrder(note.sortOrder());
+                    request.setIcon(note.icon());
+                    request.setCover(note.cover());
                     request.setTagIds(note.tagKeys().stream().map(tagIds::get).toList());
                     noteIds.put(note.key(), noteService.createNote(request));
                     iterator.remove();
@@ -361,6 +367,8 @@ public class WorkspaceArchiveService {
                             null,
                             0,
                             false,
+                            null,
+                            null,
                             List.of()));
         }
         if (imported.isEmpty()) throw invalid("ZIP 中没有 Markdown 笔记");

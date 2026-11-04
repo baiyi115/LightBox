@@ -110,6 +110,8 @@ public class NoteShareService {
         return PublicNoteResponse.builder()
             .id(note.getId())
             .title(note.getTitle())
+            .icon(note.getIcon())
+            .cover(note.getCover())
             .contentMd(note.getContentMd())
             .contentPlain(note.getContentPlain())
             .tags(tagService.listTagsByNoteId(note.getId()))

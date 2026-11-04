@@ -88,7 +88,10 @@ function loadMore() {
         :class="{ 'switcher-row--active': note.id === activeNoteId }"
         @click="openNote(note.id)"
       >
-        <el-icon class="switcher-row__icon"><Document /></el-icon>
+        <span class="switcher-row__icon" aria-hidden="true">
+          <span v-if="note.icon">{{ note.icon }}</span>
+          <el-icon v-else><Document /></el-icon>
+        </span>
         <div class="switcher-row__main">
           <h3 class="note-title">{{ noteDisplayTitle(note.title) }}</h3>
           <p>{{ formatTime(note.updatedAt) }}<span v-if="note.parentId"> · 子页面</span></p>
@@ -255,7 +258,14 @@ function loadMore() {
 }
 
 .switcher-row__icon {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--lb-text-muted);
+  font-size: 15px;
+  line-height: 1;
 }
 
 .switcher-row__main {

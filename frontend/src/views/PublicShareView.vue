@@ -6,6 +6,7 @@ import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
 import { formatTime } from '@/utils/formatTime'
 import { displayNoteTitle } from '@/utils/noteTitle'
+import { coverBackground } from '@/composables/editor/usePageCover'
 import type { PublicNoteResponse } from '@/types/api'
 
 const route = useRoute()
@@ -46,10 +47,17 @@ async function load() {
 <template>
   <main v-loading="loading" class="public-share">
     <article v-if="note" class="share-document">
+      <div
+        v-if="coverBackground(note.cover)"
+        class="share-cover"
+        :style="{ background: coverBackground(note.cover) ?? undefined }"
+        aria-hidden="true"
+      />
       <header class="share-head">
         <span class="share-brand">LightBox 分享</span>
-        <h1>
-          {{ displayNoteTitle(note.title, '未命名笔记') }}
+        <h1 class="share-title">
+          <span v-if="note.icon" class="share-icon" aria-hidden="true">{{ note.icon }}</span>
+          <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
         </h1>
         <div class="share-meta">
           <span>更新于 {{ formatTime(note.updatedAt) }}</span>
@@ -76,6 +84,25 @@ async function load() {
   width: min(var(--lb-content-max-width), calc(100% - 32px));
   margin: 0 auto;
   padding: 48px 0 80px;
+}
+
+.share-cover {
+  height: 150px;
+  margin-bottom: 22px;
+  border-radius: var(--lb-radius-lg);
+  border: 1px solid var(--lb-border-soft);
+}
+
+.share-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-icon {
+  flex: 0 0 auto;
+  font-size: 1em;
+  line-height: 1;
 }
 
 

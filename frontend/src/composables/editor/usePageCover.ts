@@ -1,7 +1,6 @@
 import { ref } from 'vue'
 
-const COVER_KEY_PREFIX = 'lightbox_note_cover_'
-
+/** Cover presets are stored by id, so the palette can change without rewriting pages. */
 export const COVER_PRESETS = [
   { id: 'slate', label: 'slate', value: 'linear-gradient(135deg, #d7dbe2 0%, #eef1f5 55%, #f7f7f5 100%)' },
   { id: 'sand', label: 'sand', value: 'linear-gradient(135deg, #e8dfd0 0%, #f4eee4 55%, #faf7f2 100%)' },
@@ -15,37 +14,29 @@ export const COVER_PRESETS = [
 
 export type CoverPreset = (typeof COVER_PRESETS)[number]
 
+/** Resolves a stored cover (preset id or image URL) to a CSS background. */
+export function coverBackground(cover: string | null | undefined) {
+  if (!cover) return null
+  const preset = COVER_PRESETS.find((item) => item.id === cover)
+  if (preset) return preset.value
+  if (/^https?:\/\//.test(cover)) {
+    return `url("${cover.replace(/"/g, '%22')}") center / cover no-repeat`
+  }
+  return null
+}
+
 export function usePageCover() {
   const pageCover = ref<string | null>(null)
   const coverPickerOpen = ref(false)
   const coverPresets = COVER_PRESETS
 
-  function coverKey(noteId: number) {
-    return `${COVER_KEY_PREFIX}${noteId}`
+  function loadPageCover(cover: string | null | undefined) {
+    pageCover.value = cover || null
   }
 
-  function loadPageCover(noteId: number | null | undefined) {
-    if (noteId == null) {
-      pageCover.value = null
-      return
-    }
-    try {
-      pageCover.value = localStorage.getItem(coverKey(noteId))
-    } catch {
-      pageCover.value = null
-    }
-  }
-
-  function setPageCover(value: string | null, noteId?: number | null) {
+  function setPageCover(value: string | null) {
     pageCover.value = value
     coverPickerOpen.value = false
-    if (noteId == null) return
-    try {
-      if (value) localStorage.setItem(coverKey(noteId), value)
-      else localStorage.removeItem(coverKey(noteId))
-    } catch {
-      /* ignore quota / private mode */
-    }
   }
 
   function toggleCoverPicker() {

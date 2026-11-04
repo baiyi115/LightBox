@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CoverPreset } from '@/composables/editor/usePageCover'
+import { coverBackground, type CoverPreset } from '@/composables/editor/usePageCover'
 
 defineProps<{
   pageCover: string | null
@@ -19,7 +19,7 @@ const emit = defineEmits<{
     <div
       v-if="pageCover"
       class="page-cover__banner"
-      :style="{ background: pageCover }"
+      :style="{ background: coverBackground(pageCover) ?? undefined }"
       aria-hidden="true"
     />
     <div class="page-cover__actions">
@@ -48,13 +48,13 @@ const emit = defineEmits<{
             :key="preset.id"
             type="button"
             class="cover-picker__swatch"
-            :class="{ 'cover-picker__swatch--active': pageCover === preset.value }"
+            :class="{ 'cover-picker__swatch--active': pageCover === preset.id }"
             :style="{ background: preset.value }"
             role="option"
-            :aria-selected="pageCover === preset.value"
+            :aria-selected="pageCover === preset.id"
             :aria-label="preset.label"
             :title="preset.label"
-            @click.stop="emit('set', preset.value)"
+            @click.stop="emit('set', preset.id)"
           />
         </div>
       </div>

@@ -15,6 +15,8 @@ public class NoteDetailResponse {
 
     private Long id;
     private String title;
+    private String icon;
+    private String cover;
     private String contentMd;
     private String summary;
     private Boolean summaryStale;

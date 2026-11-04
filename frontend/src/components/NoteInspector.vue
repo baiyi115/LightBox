@@ -8,6 +8,7 @@ import {
   CollectionTag,
   CopyDocument,
   Document,
+  Download,
   Close,
   ArrowRight,
   Share,
@@ -15,12 +16,13 @@ import {
   StarFilled,
 } from '@element-plus/icons-vue'
 import NoteAiStatus from './NoteAiStatus.vue'
-import { listNoteBacklinks } from '@/api/note'
+import { exportNoteMarkdown, listNoteBacklinks } from '@/api/note'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
+import { saveBlob } from '@/utils/download'
 import { formatTime } from '@/utils/formatTime'
 import { collectNoteSubtreeIds, findNoteNode, findNotePath } from '@/utils/noteTree'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
@@ -30,6 +32,7 @@ const emit = defineEmits<{
   close: []
   history: []
   manageTags: []
+  navigate: [headingIndex: number]
 }>()
 
 const props = defineProps<{
@@ -44,6 +47,7 @@ const locationPickerOpen = ref(false)
 const locationSaving = ref(false)
 const backlinks = ref<NoteBacklink[]>([])
 const backlinksLoading = ref(false)
+const outline = computed(() => buildOutline(activeNote.value?.contentMd ?? ''))
 let backlinkSeq = 0
 const tagPickerOpen = ref(false)
 const tagSaving = ref(false)
@@ -71,6 +75,29 @@ const locationOptions = computed<LocationOption[]>(() => {
   const blocked = node ? collectNoteSubtreeIds(node) : new Set<number>()
   return [{ id: null, title: '顶层页面', depth: 0 }, ...flattenLocations(workspace.noteTree, blocked)]
 })
+
+interface OutlineItem {
+  level: number
+  text: string
+}
+
+/** Headings outside fenced code blocks, in document order. */
+function buildOutline(contentMd: string): OutlineItem[] {
+  const items: OutlineItem[] = []
+  let fenced = false
+  for (const line of contentMd.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced
+      continue
+    }
+    if (fenced) continue
+    const match = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
+    if (!match) continue
+    const text = match[2].replace(/[*_`~]/g, '').trim()
+    if (text) items.push({ level: match[1].length, text })
+  }
+  return items
+}
 
 function flattenLocations(nodes: NoteTreeNode[], blocked: Set<number>, depth = 0): LocationOption[] {
   return nodes.flatMap((node) =>
@@ -122,6 +149,19 @@ onBeforeUnmount(() => {
     clearTimeout(shareFocusTimer)
   }
 })
+
+async function exportMarkdown() {
+  const note = activeNote.value
+  if (!note) return
+  try {
+    const blob = await exportNoteMarkdown(note.id)
+    const base = (note.title || '未命名页面').replace(/[\\/:*?"<>|]/g, '-').trim() || '未命名页面'
+    saveBlob(blob, `${base}.md`)
+    ElMessage.success('已导出 Markdown')
+  } catch {
+    ElMessage.error('导出失败')
+  }
+}
 
 async function loadBacklinks(noteId?: number | null) {
   const seq = ++backlinkSeq
@@ -284,6 +324,16 @@ function copyShareLink() {
             <Star v-else />
           </el-icon>
         </button>
+        <button
+          v-if="activeNote"
+          type="button"
+          class="icon-action lb-side-panel-icon"
+          aria-label="导出 Markdown"
+          title="导出 Markdown"
+          @click="exportMarkdown"
+        >
+          <el-icon><Download /></el-icon>
+        </button>
         <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭页面属性" @click="emit('close')">
           <el-icon><Close /></el-icon>
         </button>
@@ -358,6 +408,22 @@ function copyShareLink() {
                 清空
               </button>
             </div>
+          </div>
+        </section>
+
+        <section v-if="outline.length" class="property-section">
+          <h3>大纲</h3>
+          <div class="outline-list">
+            <button
+              v-for="(item, index) in outline"
+              :key="`${index}-${item.text}`"
+              type="button"
+              class="outline-row"
+              :style="{ paddingLeft: `${8 + (item.level - 1) * 12}px` }"
+              @click="emit('navigate', index)"
+            >
+              {{ item.text }}
+            </button>
           </div>
         </section>
 
@@ -721,6 +787,37 @@ function copyShareLink() {
   margin: 6px 8px;
   color: var(--lb-text-faint);
   font-size: 12px;
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.outline-row {
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  border-radius: var(--lb-radius-md);
+  background: transparent;
+  padding: 3px 8px;
+  color: var(--lb-text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.outline-row:hover,
+.outline-row:focus-visible {
+  outline: 0;
+  background: var(--lb-app-bg);
+  color: var(--lb-text-strong);
 }
 
 .backlink-list {

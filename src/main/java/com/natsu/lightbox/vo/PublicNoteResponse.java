@@ -11,6 +11,8 @@ public class PublicNoteResponse {
 
     private Long id;
     private String title;
+    private String icon;
+    private String cover;
     private String contentMd;
     private String contentPlain;
     private List<TagResponse> tags;

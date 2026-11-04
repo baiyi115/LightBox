@@ -19,6 +19,10 @@ public class NoteEntity {
 
     private String title;
 
+    private String icon;
+
+    private String cover;
+
     @TableField("content_md")
     private String contentMd;
 

@@ -1,6 +1,7 @@
 package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,6 +31,7 @@ import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.security.LoginUser;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Supplier;
@@ -291,6 +293,51 @@ class NoteServiceTest {
         noteService.updateMeta(100L, new UpdateNoteMetaRequest());
 
         verify(noteMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void updateMetaShouldPersistPageAppearanceWithoutBumpingTheContentVersion() {
+        NoteEntity noteEntity = buildExistingNote();
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+
+        UpdateNoteMetaRequest request = new UpdateNoteMetaRequest();
+        request.setIcon("📄");
+        request.setCover("sage");
+        noteService.updateMeta(100L, request);
+
+        verify(noteMapper).update(isNull(), any());
+        verify(noteMapper, never()).updateById(any(NoteEntity.class));
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateMetaShouldRejectArbitraryCoverCss() {
+        NoteEntity noteEntity = buildExistingNote();
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+
+        UpdateNoteMetaRequest request = new UpdateNoteMetaRequest();
+        request.setCover("url(https://example.com/tracker.png)");
+
+        assertThatThrownBy(() -> noteService.updateMeta(100L, request))
+            .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class);
+        verify(noteMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void exportMarkdownShouldWriteFrontmatterAndKeepTheBody() {
+        NoteEntity noteEntity = buildExistingNote();
+        noteEntity.setIcon("📄");
+        when(noteMapper.selectOne(any())).thenReturn(noteEntity);
+        when(tagService.listTagsByNoteId(100L))
+            .thenReturn(List.of(TagResponse.builder().id(1L).name("Java").build()));
+
+        NoteService.NoteExport export = noteService.exportMarkdown(100L);
+
+        assertThat(export.fileName()).isEqualTo("Spring Boot Search.md");
+        assertThat(export.content())
+            .startsWith("---\ntitle: \"Spring Boot Search\"\nicon: \"📄\"\n")
+            .contains("tags:\n  - \"Java\"\n")
+            .endsWith("---\n\n# ES\ncontent\n");
     }
 
     @Test

@@ -36,8 +36,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class NoteService {
@@ -45,6 +47,8 @@ public class NoteService {
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE = new TypeReference<>() {};
     /** Sibling positions are spaced out so one move rarely needs a full renumber. */
     private static final int SORT_GAP = 100;
+    private static final Pattern COVER_PRESET = Pattern.compile("^[a-z0-9-]{1,32}$");
+    private static final Pattern COVER_URL = Pattern.compile("^https?://\\S{1,248}$");
 
     private final NoteMapper noteMapper;
     private final NoteTagMapper noteTagMapper;
@@ -88,6 +92,8 @@ public class NoteService {
         String contentMd = normalizeContent(request.getContentMd());
         noteEntity.setUserId(userId);
         noteEntity.setTitle(request.getTitle().trim());
+        noteEntity.setIcon(normalizeIcon(request.getIcon()));
+        noteEntity.setCover(normalizeCover(request.getCover()));
         noteEntity.setContentMd(contentMd);
         noteEntity.setContentPlain(MarkdownUtils.toPlainText(contentMd));
         noteEntity.setParentId(parentId);
@@ -293,7 +299,7 @@ public class NoteService {
 
     private PageResponse<NoteSummaryResponse> listActiveNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle,
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
                 NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
                 NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
             .eq(NoteEntity::getUserId, userId)
@@ -328,7 +334,7 @@ public class NoteService {
 
     private PageResponse<NoteSummaryResponse> listDeletedNotes(Long userId, NoteQueryRequest request) {
         LambdaQueryWrapper<NoteEntity> wrapper = new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle,
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
                 NoteEntity::getParentId, NoteEntity::getSortOrder, NoteEntity::getPinned,
                 NoteEntity::getUpdatedAt, NoteEntity::getDeletedAt)
             .eq(NoteEntity::getUserId, userId)
@@ -347,8 +353,8 @@ public class NoteService {
     public List<NoteTreeNodeResponse> getNoteTree() {
         Long userId = SecurityUtils.getCurrentUserId();
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getParentId,
-                NoteEntity::getSortOrder)
+            .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getIcon,
+                NoteEntity::getParentId, NoteEntity::getSortOrder)
             .eq(NoteEntity::getUserId, userId)
             .isNull(NoteEntity::getDeletedAt)
             .orderByAsc(NoteEntity::getSortOrder, NoteEntity::getId));
@@ -358,6 +364,7 @@ public class NoteService {
             nodes.add(NoteTreeNodeResponse.builder()
                 .id(note.getId())
                 .title(note.getTitle())
+                .icon(note.getIcon())
                 .parentId(note.getParentId())
                 .sortOrder(normalizeSortOrder(note.getSortOrder()))
                 .build());
@@ -381,15 +388,60 @@ public class NoteService {
     public void updateMeta(Long noteId, UpdateNoteMetaRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
-        if (request.getPinned() == null || request.getPinned().equals(noteEntity.getPinned())) {
+        String icon = normalizeIcon(request.getIcon());
+        String cover = normalizeCover(request.getCover());
+        boolean pinnedChanged = request.getPinned() != null
+            && !request.getPinned().equals(noteEntity.getPinned());
+        // A null field means "leave unchanged"; an empty string clears it.
+        boolean iconChanged = request.getIcon() != null && !Objects.equals(icon, noteEntity.getIcon());
+        boolean coverChanged = request.getCover() != null && !Objects.equals(cover, noteEntity.getCover());
+        if (!pinnedChanged && !iconChanged && !coverChanged) {
             return;
         }
-        noteMapper.update(null, new LambdaUpdateWrapper<NoteEntity>()
+        LambdaUpdateWrapper<NoteEntity> update = new LambdaUpdateWrapper<NoteEntity>()
             .eq(NoteEntity::getId, noteId)
             .eq(NoteEntity::getUserId, userId)
-            .isNull(NoteEntity::getDeletedAt)
-            .set(NoteEntity::getPinned, request.getPinned()));
-        mutationSideEffects.afterIndexMetadataChange(noteEntity);
+            .isNull(NoteEntity::getDeletedAt);
+        if (pinnedChanged) {
+            update.set(NoteEntity::getPinned, request.getPinned());
+        }
+        if (iconChanged) {
+            update.set(NoteEntity::getIcon, icon);
+        }
+        if (coverChanged) {
+            update.set(NoteEntity::getCover, cover);
+        }
+        noteMapper.update(null, update);
+        if (pinnedChanged) {
+            mutationSideEffects.afterIndexMetadataChange(noteEntity);
+        }
+    }
+
+    private static String normalizeIcon(String icon) {
+        if (icon == null) {
+            return null;
+        }
+        String trimmed = icon.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * Covers are either a preset id shared with the frontend or an absolute
+     * image URL. Rejecting arbitrary CSS keeps a shared page from injecting
+     * background rules into every visitor's browser.
+     */
+    private static String normalizeCover(String cover) {
+        if (cover == null) {
+            return null;
+        }
+        String trimmed = cover.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (!COVER_PRESET.matcher(trimmed).matches() && !COVER_URL.matcher(trimmed).matches()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported page cover value");
+        }
+        return trimmed;
     }
 
     public List<NoteBacklinkResponse> listBacklinks(Long noteId) {
@@ -397,6 +449,56 @@ public class NoteService {
         getActiveNoteByUser(noteId, userId);
         return noteLinkService.listBacklinks(noteId, userId);
     }
+
+    /** A single page as a portable Markdown file, with its metadata as frontmatter. */
+    public NoteExport exportMarkdown(Long noteId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        NoteEntity note = getActiveNoteByUser(noteId, userId);
+        StringBuilder content = new StringBuilder("---\n");
+        content.append("title: ").append(yamlQuote(note.getTitle())).append('\n');
+        if (StringUtils.hasText(note.getIcon())) {
+            content.append("icon: ").append(yamlQuote(note.getIcon())).append('\n');
+        }
+        List<TagResponse> tags = tagService.listTagsByNoteId(noteId);
+        if (!tags.isEmpty()) {
+            content.append("tags:\n");
+            for (TagResponse tag : tags) {
+                content.append("  - ").append(yamlQuote(tag.getName())).append('\n');
+            }
+        }
+        if (note.getCreatedAt() != null) {
+            content.append("created: ").append(note.getCreatedAt()).append('\n');
+        }
+        if (note.getUpdatedAt() != null) {
+            content.append("updated: ").append(note.getUpdatedAt()).append('\n');
+        }
+        content.append("---\n\n");
+        String body = note.getContentMd() == null ? "" : note.getContentMd();
+        content.append(body);
+        if (!body.endsWith("\n")) {
+            content.append('\n');
+        }
+        return new NoteExport(markdownFileName(note.getTitle()), content.toString());
+    }
+
+    private static String yamlQuote(String value) {
+        String safe = value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\r", " ").replace("\n", " ");
+        return "\"" + safe + "\"";
+    }
+
+    private static String markdownFileName(String title) {
+        String name = title == null ? "" : title.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "-").trim();
+        if (name.isEmpty()) {
+            name = "未命名页面";
+        }
+        if (name.length() > 80) {
+            name = name.substring(0, 80).trim();
+        }
+        return name + ".md";
+    }
+
+    public record NoteExport(String fileName, String content) {}
 
     /**
      * Cache-bypassing detail read for callers that must act on the latest committed
@@ -411,6 +513,8 @@ public class NoteService {
         return NoteDetailResponse.builder()
             .id(noteEntity.getId())
             .title(noteEntity.getTitle())
+            .icon(noteEntity.getIcon())
+            .cover(noteEntity.getCover())
             .contentMd(noteEntity.getContentMd())
             .summary(noteEntity.getSummary()).summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
             .summaryStale(noteEntity.getSummary() != null && !AiSummaryService.isCurrent(noteEntity))
@@ -432,6 +536,7 @@ public class NoteService {
             .map(note -> NoteSummaryResponse.builder()
                 .id(note.getId())
                 .title(note.getTitle())
+                .icon(note.getIcon())
                 .parentId(note.getParentId())
                 .sortOrder(normalizeSortOrder(note.getSortOrder()))
                 .pinned(note.getPinned())

@@ -31,7 +31,9 @@ public record DemoWorkspaceSnapshot(
         boolean pinned,
         String summary,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String icon,
+        String cover
     ) { }
 
     public record NoteTagItem(String noteKey, String tagKey) { }

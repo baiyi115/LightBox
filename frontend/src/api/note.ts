@@ -1,4 +1,4 @@
-import { request } from './http'
+import http, { request } from './http'
 import type {
   CreateNoteRequest,
   MoveNoteRequest,
@@ -58,6 +58,12 @@ export function moveNote(id: number, data: MoveNoteRequest) {
 /** Display metadata only: does not bump the version, so an open editor keeps saving. */
 export function patchNoteMeta(id: number, data: UpdateNoteMetaRequest) {
   return request<void>({ url: `/notes/${id}`, method: 'patch', data })
+}
+
+/** Downloads one page as Markdown, including its metadata frontmatter. */
+export async function exportNoteMarkdown(id: number) {
+  const response = await http.get<Blob>(`/notes/${id}/export`, { responseType: 'blob' })
+  return response.data
 }
 
 /** Pages whose body links to this page, derived from content on save. */

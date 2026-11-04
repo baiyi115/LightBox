@@ -374,6 +374,41 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return false
   }
 
+  /**
+   * Icon and cover are display metadata: the backend keeps them out of the
+   * content version, and the local copies are patched in place so the tree and
+   * the open page update without a reload.
+   */
+  async function updateNoteAppearance(
+    noteId: number,
+    patch: { icon?: string | null; cover?: string | null },
+  ) {
+    await patchNoteMeta(noteId, patch)
+    if (activeNote.value?.id === noteId) {
+      activeNote.value = { ...activeNote.value, ...patch }
+    }
+    const summary = notes.value.find((item) => item.id === noteId)
+    if (summary && patch.icon !== undefined) {
+      summary.icon = patch.icon
+    }
+    if (patch.icon !== undefined) {
+      patchTreeIcon(noteTree.value, noteId, patch.icon)
+    }
+  }
+
+  function patchTreeIcon(nodes: NoteTreeNode[], noteId: number, icon: string | null | undefined): boolean {
+    for (const node of nodes) {
+      if (node.id === noteId) {
+        node.icon = icon ?? null
+        return true
+      }
+      if (patchTreeIcon(node.children, noteId, icon)) {
+        return true
+      }
+    }
+    return false
+  }
+
   function touchNoteSummary(noteId: number, title: string, updatedAt?: string, detailPatch: Partial<NoteDetail> = {}) {
     const nextUpdatedAt = updatedAt ?? new Date().toISOString()
     const target = notes.value.find((n) => n.id === noteId)
@@ -509,6 +544,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     renameNote,
     moveNote,
     toggleNotePinned,
+    updateNoteAppearance,
     moveNoteToTrash,
     restoreFromTrash,
     purgeFromTrash,

@@ -614,6 +614,7 @@ function handleWindowPointerDown(event: PointerEvent) {
               @close="closeActivePanel"
               @history="openHistorySafely"
               @manage-tags="openTagManager"
+              @navigate="editorRef?.scrollToHeading($event)"
             />
             <HistoryPanel
               v-else-if="contextPanel === 'history'"

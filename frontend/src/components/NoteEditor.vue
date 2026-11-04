@@ -33,6 +33,7 @@ import { usePageCover } from '@/composables/editor/usePageCover'
 import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
 import { flattenNoteTree, type NoteTreeOption } from '@/utils/noteTree'
 import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
+import PageIconPicker from '@/components/editor/PageIconPicker.vue'
 import NoteConflictDialog, { type NoteConflictSide } from '@/components/editor/NoteConflictDialog.vue'
 import type { NoteDetail, TagResponse } from '@/types/api'
 
@@ -78,9 +79,25 @@ const {
   toggleCoverPicker,
 } = usePageCover()
 
+function applyPageIcon(icon: string | null) {
+  const noteId = detail.value?.id ?? activeNote.value?.id
+  if (noteId == null) return
+  const previous = detail.value?.icon ?? null
+  if (detail.value) detail.value = { ...detail.value, icon }
+  void workspace.updateNoteAppearance(noteId, { icon: icon ?? '' }).catch(() => {
+    if (detail.value) detail.value = { ...detail.value, icon: previous }
+    ElMessage.error('图标保存失败')
+  })
+}
+
 function applyPageCover(value: string | null) {
   const noteId = detail.value?.id ?? activeNote.value?.id
-  setPageCover(value, noteId)
+  if (noteId == null) return
+  setPageCover(value)
+  void workspace.updateNoteAppearance(noteId, { cover: value ?? '' }).catch(() => {
+    ElMessage.error('封面保存失败')
+    loadPageCover(detail.value?.cover)
+  })
 }
 const saveStatus = ref<SaveStatus>('saved')
 const slashVisible = ref(false)
@@ -2489,9 +2506,9 @@ watch(title, () => {
 })
 
 watch(
-  () => activeNote.value?.id,
-  (id) => {
-    loadPageCover(id)
+  () => [activeNote.value?.id, activeNote.value?.cover] as const,
+  ([, cover]) => {
+    loadPageCover(cover)
     coverPickerOpen.value = false
   },
   { immediate: true },
@@ -2602,7 +2619,18 @@ onBeforeUnmount(() => {
   destroyEditor()
 })
 
-defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
+function scrollToHeading(index: number) {
+  const root = getEditorContentRoot()
+  if (!root) return
+  const headings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'))
+  const heading = headings[index]
+  if (!heading) return
+  heading.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  heading.classList.add('editor-heading--active')
+  window.setTimeout(() => heading.classList.remove('editor-heading--active'), 1200)
+}
+
+defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scrollToHeading })
 </script>
 
 <template>
@@ -2619,6 +2647,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
         />
         <header class="editor-head">
           <div class="title-row">
+            <PageIconPicker :icon="detail.icon ?? null" @select="applyPageIcon" />
             <input
               v-model="title"
               class="title-input"
@@ -3004,11 +3033,21 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   padding-bottom: 8px;
 }
 
+.editor-shell :deep(.editor-heading--active) {
+  border-radius: var(--lb-radius-sm);
+  background: color-mix(in srgb, var(--lb-accent) 12%, transparent);
+  transition: background-color var(--lb-motion-fast);
+}
+
 .title-row {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .title-input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   margin: 2px 0 0;
   border: none;

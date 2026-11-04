@@ -21,7 +21,12 @@ import com.natsu.lightbox.vo.NoteTreeNodeResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -142,6 +147,19 @@ public class NoteController {
     @GetMapping("/{id}/backlinks")
     public ApiResponse<List<com.natsu.lightbox.vo.NoteBacklinkResponse>> listBacklinks(@PathVariable Long id) {
         return ApiResponse.success(noteService.listBacklinks(id));
+    }
+
+    /** Downloads one page as Markdown; used by the inspector's export action. */
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> exportNote(@PathVariable Long id) {
+        NoteService.NoteExport export = noteService.exportMarkdown(id);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(export.fileName(), StandardCharsets.UTF_8)
+                .build()
+                .toString())
+            .contentType(new MediaType("text", "markdown", StandardCharsets.UTF_8))
+            .body(export.content().getBytes(StandardCharsets.UTF_8));
     }
 
     @GetMapping("/{id}/histories")
