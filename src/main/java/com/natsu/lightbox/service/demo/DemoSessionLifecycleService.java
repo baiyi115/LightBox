@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -24,24 +23,16 @@ public class DemoSessionLifecycleService {
     private final DemoWorkspaceResourceCleaner resourceCleaner;
     private final LightboxMetrics metrics;
 
-    @Autowired
     public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
                                        DemoSessionMapper demoSessionMapper,
                                        DemoWorkspaceDataCleaner dataCleaner,
                                        DemoWorkspaceResourceCleaner resourceCleaner,
-                                       @Autowired(required = false) LightboxMetrics metrics) {
+                                       LightboxMetrics metrics) {
         this.accessPolicy = accessPolicy;
         this.demoSessionMapper = demoSessionMapper;
         this.dataCleaner = dataCleaner;
         this.resourceCleaner = resourceCleaner;
-        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
-    }
-
-    public DemoSessionLifecycleService(DemoAccessPolicy accessPolicy,
-                                       DemoSessionMapper demoSessionMapper,
-                                       DemoWorkspaceDataCleaner dataCleaner,
-                                       DemoWorkspaceResourceCleaner resourceCleaner) {
-        this(accessPolicy, demoSessionMapper, dataCleaner, resourceCleaner, null);
+        this.metrics = metrics;
     }
 
     public DemoSessionStatusResponse status() {

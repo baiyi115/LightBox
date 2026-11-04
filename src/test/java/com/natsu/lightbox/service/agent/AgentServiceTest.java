@@ -3,8 +3,8 @@ package com.natsu.lightbox.service.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.entity.AgentConversationEntity;
+import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.service.FolderService;
 import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
@@ -25,19 +26,12 @@ import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.TagResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.data.redis.core.script.RedisScript;
 
 class AgentServiceTest {
 
@@ -49,11 +43,10 @@ class AgentServiceTest {
     private FolderService folderService;
     private AgentConversationService conversationService;
     private AiProperties aiProperties;
-    private StringRedisTemplate redisTemplate;
-    private ValueOperations<String, String> valueOperations;
-    private AgentPendingActionStore pendingActionStore;
+    private AgentPendingActionService pendingActions;
     private AgentToolExecutor toolExecutor;
     private AgentContextBudget contextBudget;
+    private AgentRunService agentRunService;
     private AgentService agentService;
 
     @BeforeEach
@@ -65,9 +58,7 @@ class AgentServiceTest {
         folderService = mock(FolderService.class);
         conversationService = mock(AgentConversationService.class);
         aiProperties = new AiProperties();
-        redisTemplate = mock(StringRedisTemplate.class);
-        valueOperations = mock(ValueOperations.class);
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        pendingActions = mock(AgentPendingActionService.class);
         AgentConversationEntity conversation = new AgentConversationEntity();
         conversation.setId(88L);
         conversation.setUserId(1L);
@@ -75,12 +66,16 @@ class AgentServiceTest {
         when(conversationService.loadModelContext(any(), any())).thenReturn(List.of());
         when(conversationService.beginTurn(any(), any(), any()))
             .thenReturn(new AgentConversationService.AgentTurn(88L, 101L, 102L));
-        pendingActionStore = new AgentPendingActionStore(redisTemplate, objectMapper, conversationService);
         contextBudget = new AgentContextBudget(aiProperties);
         toolExecutor = new AgentToolExecutor(
-            noteSearchService, noteService, folderService, pendingActionStore, contextBudget, objectMapper);
+            noteSearchService, noteService, folderService, pendingActions, contextBudget, objectMapper);
+        agentRunService = mock(AgentRunService.class);
+        AgentRunEntity run = new AgentRunEntity();
+        run.setId(500L);
+        when(agentRunService.createAndAcquireRun(any(), any(), any(), any(), any())).thenReturn(run);
+        when(agentRunService.recordEvent(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
         agentService = new AgentService(
-            aiClient, conversationService, pendingActionStore, toolExecutor, contextBudget, objectMapper);
+            aiClient, conversationService, pendingActions, toolExecutor, contextBudget, objectMapper, agentRunService);
     }
 
     @Test
@@ -135,35 +130,16 @@ class AgentServiceTest {
     }
 
     @Test
-    void executeShouldRejectConcurrentRunsForSameConversation() throws Exception {
-        CountDownLatch enteredModel = new CountDownLatch(1);
-        CountDownLatch releaseModel = new CountDownLatch(1);
-        AtomicReference<Throwable> backgroundFailure = new AtomicReference<>();
-        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> {
-            enteredModel.countDown();
-            if (!releaseModel.await(5, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("test timed out");
-            }
-            return "done";
-        });
-        Thread firstRun = new Thread(() -> {
-            try {
-                agentService.execute(1L, "first", 88L, null, null, event -> {});
-            } catch (Throwable error) {
-                backgroundFailure.set(error);
-            }
-        });
-        firstRun.start();
-        assertThat(enteredModel.await(5, TimeUnit.SECONDS)).isTrue();
+    void executeShouldNotStartATurnWhenTheConversationRunLockIsHeld() {
+        when(agentRunService.createAndAcquireRun(any(), any(), any(), any(), any()))
+            .thenThrow(new BusinessException(com.natsu.lightbox.common.ResultCode.BAD_REQUEST,
+                "This conversation is already generating a response"));
 
         assertThatThrownBy(() -> agentService.execute(1L, "second", 88L, null, null, event -> {}))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("already generating");
-
-        releaseModel.countDown();
-        firstRun.join(5000);
-        assertThat(backgroundFailure.get()).isNull();
-        verify(conversationService, times(1)).beginTurn(any(), any(), any());
+        verify(conversationService, never()).beginTurn(any(), any(), any());
+        verify(aiClient, never()).chatStream(any(), any(), any());
     }
 
     @Test
@@ -328,7 +304,8 @@ class AgentServiceTest {
         assertThat(actionJson.path("toolCallId").asText()).isEqualTo("call-1");
         assertThat(actionJson.path("expiresAt").asLong()).isGreaterThan(startedAt);
         verify(noteService, never()).updateNote(any(), any());
-        verify(valueOperations).set(eq("agent:action:1:" + actionIdFrom(events)), any(String.class), any(Duration.class));
+        String actionId = actionIdFrom(events);
+        verify(pendingActions).save(argThat(saved -> actionId.equals(saved.getActionId())));
     }
 
     @Test
@@ -420,8 +397,7 @@ class AgentServiceTest {
             .expectedVersion(7L)
             .contentMd("new body")
             .build();
-        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+        when(pendingActions.claim(1L, actionId)).thenReturn(action);
         when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L)
             .title("Original title")
@@ -438,7 +414,7 @@ class AgentServiceTest {
 
         ArgumentCaptor<UpdateNoteRequest> requestCaptor = ArgumentCaptor.forClass(UpdateNoteRequest.class);
         verify(noteService).updateNote(eq(100L), requestCaptor.capture());
-        verify(redisTemplate).execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId)));
+        verify(pendingActions).resolvePersisted(1L, action, "approved");
         assertThat(response.getNoteId()).isEqualTo(100L);
         UpdateNoteRequest request = requestCaptor.getValue();
         assertThat(request.getTitle()).isEqualTo("Original title");
@@ -460,8 +436,7 @@ class AgentServiceTest {
             .expectedVersion(7L)
             .contentMd("")
             .build();
-        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+        when(pendingActions.claim(1L, actionId)).thenReturn(action);
         when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder()
             .id(100L).version(7L)
             .title("Original title")
@@ -477,9 +452,8 @@ class AgentServiceTest {
     }
 
     @Test
-    void approveActionShouldAtomicallyClaimPendingAction() throws Exception {
+    void approveActionShouldExecuteOnlyWhileItHoldsTheClaim() {
         String actionId = "action-once";
-        String actionKey = "agent:action:1:" + actionId;
         AgentPendingAction action = AgentPendingAction.builder()
             .actionId(actionId)
             .userId(1L)
@@ -487,9 +461,7 @@ class AgentServiceTest {
             .title("Created once")
             .contentMd("body")
             .build();
-        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(actionKey))))
-            .thenReturn(objectMapper.writeValueAsString(action))
-            .thenReturn(null);
+        when(pendingActions.claim(1L, actionId)).thenReturn(action).thenReturn(null);
         when(noteService.createNote(any())).thenReturn(200L);
 
         agentService.approveAction(1L, actionId);
@@ -498,16 +470,10 @@ class AgentServiceTest {
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("expired or not found");
         verify(noteService, times(1)).createNote(any());
-        ArgumentCaptor<RedisScript<String>> scriptCaptor = ArgumentCaptor.forClass(RedisScript.class);
-        verify(redisTemplate, times(2)).execute(scriptCaptor.capture(), eq(List.of(actionKey)));
-        assertThat(scriptCaptor.getValue().getScriptAsString())
-            .contains("redis.call('GET'")
-            .contains("redis.call('DEL'");
-        verify(valueOperations, never()).getAndDelete(any());
     }
 
     @Test
-    void approveActionShouldRestoreClaimWhenWriteFails() throws Exception {
+    void approveActionShouldRestoreClaimWhenWriteFails() {
         String actionId = "action-retry";
         AgentPendingAction action = AgentPendingAction.builder()
             .actionId(actionId)
@@ -516,38 +482,34 @@ class AgentServiceTest {
             .title("Retry later")
             .contentMd("body")
             .build();
-        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:" + actionId))))
-            .thenReturn(objectMapper.writeValueAsString(action));
+        when(pendingActions.claim(1L, actionId)).thenReturn(action);
         when(noteService.createNote(any())).thenThrow(new IllegalStateException("database unavailable"));
 
         assertThatThrownBy(() -> agentService.approveAction(1L, actionId))
             .isInstanceOf(IllegalStateException.class);
 
-        verify(valueOperations).set(
-            eq("agent:action:1:" + actionId),
-            eq(objectMapper.writeValueAsString(action)),
-            eq(Duration.ofMinutes(10)));
+        verify(pendingActions).restore(action);
+        verify(pendingActions, never()).resolvePersisted(any(), any(), any());
     }
 
     @Test
-    void oldProposalMustNotOverwriteNoteEditedAfterToolRead() throws Exception {
+    void oldProposalMustNotOverwriteNoteEditedAfterToolRead() {
         var proposal = AgentPendingAction.builder().actionId("stale").userId(1L).type("update_note")
             .noteId(100L).expectedVersion(7L).contentMd("AI content").build();
-        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("agent:action:1:stale"))))
-            .thenReturn(objectMapper.writeValueAsString(proposal));
+        when(pendingActions.claim(1L, "stale")).thenReturn(proposal);
         when(noteService.getFreshNoteDetail(100L)).thenReturn(NoteDetailResponse.builder().id(100L).version(8L).contentMd("User edit").build());
         assertThatThrownBy(() -> agentService.approveAction(1L,"stale")).isInstanceOf(BusinessException.class);
         verify(noteService,never()).updateNote(any(),any());
     }
 
     @Test
-    void updateWithoutPriorReadMustNotCreateProposal() {
+    void updateWithoutPriorReadMustNotCreateProposal() throws Exception {
         when(aiClient.chatStream(any(),any(),any()))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2),toolCall("update_note","{\"note_id\":100,\"content\":\"new\"}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2),"done"));
         List<AgentEvent> events=new ArrayList<>(); agentService.execute(1L,"edit",null,events::add);
         assertThat(events).noneMatch(event -> "action_request".equals(event.type()));
-        verify(valueOperations,never()).set(anyString(),anyString(),any(Duration.class));
+        verify(pendingActions, never()).save(any());
     }
 
     private String toolCall(String name, String arguments) {

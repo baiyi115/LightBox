@@ -92,28 +92,22 @@ public class AgentPendingActionService {
         entity.setUpdatedAt(now);
         pendingActionMapper.insert(entity);
 
-        if (redisTemplate != null) {
-            try {
-                redisTemplate.opsForValue().set(
-                    actionKey(action.getUserId(), action.getActionId()),
-                    objectMapper.writeValueAsString(action),
-                    ACTION_TTL);
-            } catch (Exception ex) {
-                log.warn("Failed to cache pending action in Redis {}", action.getActionId(), ex);
-            }
+        try {
+            redisTemplate.opsForValue().set(
+                actionKey(action.getUserId(), action.getActionId()),
+                objectMapper.writeValueAsString(action),
+                ACTION_TTL);
+        } catch (Exception ex) {
+            log.warn("Failed to cache pending action in Redis {}", action.getActionId(), ex);
         }
     }
 
     public AgentPendingAction claim(Long userId, String actionId) {
         String json = null;
-        if (redisTemplate != null) {
-            try {
-                json = redisTemplate.execute(
-                    CLAIM_ACTION_SCRIPT,
-                    List.of(actionKey(userId, actionId)));
-            } catch (Exception ex) {
-                log.warn("Failed to claim agent action from Redis {}", actionId, ex);
-            }
+        try {
+            json = redisTemplate.execute(CLAIM_ACTION_SCRIPT, List.of(actionKey(userId, actionId)));
+        } catch (Exception ex) {
+            log.warn("Failed to claim agent action from Redis {}", actionId, ex);
         }
 
         if (StringUtils.hasText(json)) {
@@ -180,7 +174,7 @@ public class AgentPendingActionService {
             Duration remaining = action.getExpiresAt() != null
                 ? Duration.between(Instant.now(), Instant.ofEpochMilli(action.getExpiresAt()))
                 : ACTION_TTL;
-            if (redisTemplate != null && !remaining.isNegative() && !remaining.isZero()) {
+            if (!remaining.isNegative() && !remaining.isZero()) {
                 redisTemplate.opsForValue().set(
                     actionKey(action.getUserId(), action.getActionId()),
                     objectMapper.writeValueAsString(action),
@@ -224,7 +218,7 @@ public class AgentPendingActionService {
     }
 
     public void reconcileRun(Long runId) {
-        if (runId == null || agentRunService == null || !agentRunService.isWaitingApproval(runId)) return;
+        if (runId == null || !agentRunService.isWaitingApproval(runId)) return;
         Long unresolved = pendingActionMapper.selectCount(new LambdaQueryWrapper<AgentPendingActionEntity>()
             .eq(AgentPendingActionEntity::getRunId, runId)
             .in(AgentPendingActionEntity::getStatus, STATUS_PENDING, STATUS_CLAIMED));

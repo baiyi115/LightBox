@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -24,12 +23,11 @@ public class AsyncTaskWorker {
     private final Map<AsyncTaskType, AsyncTaskHandler> handlerMap;
     private final LightboxMetrics metrics;
 
-    @Autowired
     public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
                            AsyncTaskProperties properties,
                            List<AsyncTaskHandler> handlers,
-                           @Autowired(required = false) LightboxMetrics metrics,
-                           @Autowired(required = false) AsyncTaskMqProperties mqProperties) {
+                           LightboxMetrics metrics,
+                           AsyncTaskMqProperties mqProperties) {
         this.asyncTaskMapper = asyncTaskMapper;
         this.properties = properties;
         this.mqProperties = mqProperties;
@@ -37,13 +35,7 @@ public class AsyncTaskWorker {
         for (AsyncTaskHandler handler : handlers) {
             handlerMap.put(handler.type(), handler);
         }
-        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
-    }
-
-    public AsyncTaskWorker(AsyncTaskMapper asyncTaskMapper,
-                           AsyncTaskProperties properties,
-                           List<AsyncTaskHandler> handlers) {
-        this(asyncTaskMapper, properties, handlers, null, null);
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${lightbox.async-task.poll-interval-ms:500}")
@@ -53,7 +45,7 @@ public class AsyncTaskWorker {
         }
         // When the MQ bridge takes over exclusively, the Worker stays as the
         // disabled fallback; when both run, the lease arbitrates races.
-        if (mqProperties != null && mqProperties.isEnabled() && mqProperties.isDisableWorkerWhenEnabled()) {
+        if (mqProperties.isEnabled() && mqProperties.isDisableWorkerWhenEnabled()) {
             return;
         }
         try {

@@ -12,12 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -38,33 +36,22 @@ public class AgentService {
 
     private final AiClient aiClient;
     private final AgentConversationService conversationService;
-    private final AgentPendingActionStore pendingActionStore;
+    private final AgentPendingActionService pendingActions;
     private final AgentToolExecutor toolExecutor;
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
     private final AgentRunService agentRunService;
-    private final ConcurrentHashMap<Long, AtomicBoolean> activeConversationRuns = new ConcurrentHashMap<>();
 
     public AgentService(AiClient aiClient,
                         AgentConversationService conversationService,
-                        AgentPendingActionStore pendingActionStore,
-                        AgentToolExecutor toolExecutor,
-                        AgentContextBudget contextBudget,
-                        ObjectMapper objectMapper) {
-        this(aiClient, conversationService, pendingActionStore, toolExecutor, contextBudget, objectMapper, null);
-    }
-
-    @Autowired
-    public AgentService(AiClient aiClient,
-                        AgentConversationService conversationService,
-                        AgentPendingActionStore pendingActionStore,
+                        AgentPendingActionService pendingActions,
                         AgentToolExecutor toolExecutor,
                         AgentContextBudget contextBudget,
                         ObjectMapper objectMapper,
-                        @Autowired(required = false) AgentRunService agentRunService) {
+                        AgentRunService agentRunService) {
         this.aiClient = aiClient;
         this.conversationService = conversationService;
-        this.pendingActionStore = pendingActionStore;
+        this.pendingActions = pendingActions;
         this.toolExecutor = toolExecutor;
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
@@ -104,26 +91,11 @@ public class AgentService {
                         Consumer<AgentEvent> eventConsumer) {
         AgentConversationEntity conversation = conversationService.resolveConversation(
             userId, conversationId, legacySessionId, query);
-        AgentRunEntity run = null;
-        AtomicBoolean conversationRunning = null;
-        if (agentRunService != null) {
-            run = agentRunService.createAndAcquireRun(
-                userId, conversation.getId(), "CHAT", query, currentNoteId);
-        } else {
-            conversationRunning = activeConversationRuns.computeIfAbsent(
-                conversation.getId(), ignored -> new AtomicBoolean());
-            if (!conversationRunning.compareAndSet(false, true)) {
-                throw new BusinessException(ResultCode.BAD_REQUEST, "This conversation is already generating a response");
-            }
-        }
-        Long runId = run != null ? run.getId() : null;
-        Consumer<AgentEvent> recordingConsumer = event -> {
-            AgentEvent recorded = event;
-            if (agentRunService != null && runId != null) {
-                recorded = agentRunService.recordEvent(runId, event);
-            }
-            eventConsumer.accept(recorded);
-        };
+        // The run row doubles as the per-conversation lock, so this also works across instances.
+        AgentRunEntity run = agentRunService.createAndAcquireRun(
+            userId, conversation.getId(), "CHAT", query, currentNoteId);
+        Long runId = run.getId();
+        Consumer<AgentEvent> recordingConsumer = event -> eventConsumer.accept(agentRunService.recordEvent(runId, event));
 
         try {
             if (retry != null) {
@@ -174,9 +146,7 @@ public class AgentService {
                         recordingConsumer.accept(AgentEvent.answer(fallback));
                         conversationService.failAssistant(
                             turn.assistantMessageId(), fallback, metadataJson(runMetadata));
-                        if (agentRunService != null && runId != null) {
-                            agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, fallback);
-                        }
+                        agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, fallback);
                         return;
                     }
 
@@ -206,13 +176,13 @@ public class AgentService {
                         recordingConsumer.accept(AgentEvent.answer(answer));
                         conversationService.completeAssistant(
                             turn.assistantMessageId(), answer, metadataJson(runMetadata));
-                        if (agentRunService != null && runId != null) {
-                            boolean hasPendingAction = runMetadata.getActions() != null && !runMetadata.getActions().isEmpty();
-                            String finalStatus = hasPendingAction
-                                ? AgentRunService.STATUS_WAITING_APPROVAL
-                                : AgentRunService.STATUS_SUCCEEDED;
-                            agentRunService.transitionStatus(runId, finalStatus, null);
-                            if (hasPendingAction) pendingActionStore.reconcileRun(runId);
+                        boolean hasPendingAction = runMetadata.getActions() != null && !runMetadata.getActions().isEmpty();
+                        String finalStatus = hasPendingAction
+                            ? AgentRunService.STATUS_WAITING_APPROVAL
+                            : AgentRunService.STATUS_SUCCEEDED;
+                        agentRunService.transitionStatus(runId, finalStatus, null);
+                        if (hasPendingAction) {
+                            pendingActions.reconcileRun(runId);
                         }
                         answered = true;
                         break;
@@ -222,17 +192,13 @@ public class AgentService {
                 if (!answered) {
                     String message = "已达到最大工具调用轮数，请缩小问题范围后重试。";
                     conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
-                    if (agentRunService != null && runId != null) {
-                        agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
-                    }
+                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
                     recordingConsumer.accept(AgentEvent.error(message));
                 }
             } catch (CancellationException ex) {
                 conversationService.cancelAssistant(
                     turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));
-                if (agentRunService != null && runId != null) {
-                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "生成已停止。");
-                }
+                agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "生成已停止。");
                 throw ex;
             } catch (Exception ex) {
                 log.error("Agent execution failed for userId={}", userId, ex);
@@ -243,18 +209,11 @@ public class AgentService {
                     ? ex.getMessage()
                     : "Agent 执行失败，请稍后重试。";
                 conversationService.failAssistant(turn.assistantMessageId(), storedMessage, metadataJson(runMetadata));
-                if (agentRunService != null && runId != null) {
-                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);
-                }
+                agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);
                 recordingConsumer.accept(AgentEvent.error(userFacingMessage));
             }
         } finally {
-            if (agentRunService != null && runId != null) {
-                agentRunService.releaseRunLock(conversation.getId(), runId);
-            }
-            if (conversationRunning != null) {
-                activeConversationRuns.remove(conversation.getId(), conversationRunning);
-            }
+            agentRunService.releaseRunLock(conversation.getId(), runId);
         }
     }
 
@@ -268,9 +227,9 @@ public class AgentService {
 
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public AgentActionApproveResponse approveAction(Long userId, String actionId) {
-        AgentActionApproveResponse previous = pendingActionStore.approvedResult(userId, actionId);
+        AgentActionApproveResponse previous = pendingActions.approvedResult(userId, actionId);
         if (previous != null) return previous;
-        AgentPendingAction action = pendingActionStore.claim(userId, actionId);
+        AgentPendingAction action = pendingActions.claim(userId, actionId);
         if (action == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "Agent action expired or not found");
         }
@@ -283,11 +242,11 @@ public class AgentService {
                 default -> throw new BusinessException(ResultCode.BAD_REQUEST, "Unsupported agent action");
             };
         } catch (RuntimeException ex) {
-            pendingActionStore.restore(action);
+            pendingActions.restore(action);
             throw ex;
         }
         action.setResultNoteId(noteId);
-        pendingActionStore.resolvePersisted(userId, action, "approved");
+        pendingActions.resolvePersisted(userId, action, "approved");
         return AgentActionApproveResponse.builder()
             .actionId(actionId)
             .type(action.getType())
@@ -297,9 +256,9 @@ public class AgentService {
 
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public void rejectAction(Long userId, String actionId) {
-        AgentPendingAction action = pendingActionStore.claim(userId, actionId);
+        AgentPendingAction action = pendingActions.claim(userId, actionId);
         if (action != null) {
-            pendingActionStore.resolvePersisted(userId, action, "rejected");
+            pendingActions.resolvePersisted(userId, action, "rejected");
         }
     }
 

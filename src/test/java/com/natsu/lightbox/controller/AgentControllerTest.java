@@ -21,6 +21,7 @@ import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.agent.AgentRunService;
 import com.natsu.lightbox.service.agent.AgentService;
 import com.natsu.lightbox.service.ai.AiClient;
+import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
 import com.natsu.lightbox.vo.AgentRunEventResponse;
 import com.natsu.lightbox.vo.AgentRunResponse;
@@ -47,12 +48,15 @@ class AgentControllerTest {
     private AgentRunService agentRunService;
     @Mock
     private AiClient aiClient;
+    @Mock
+    private UserAiQuotaService userAiQuotaService;
 
     private AgentController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new AgentController(agentService, agentRunService, aiClient, new ObjectMapper(), Runnable::run);
+        controller = new AgentController(
+            agentService, agentRunService, aiClient, new ObjectMapper(), Runnable::run, userAiQuotaService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);

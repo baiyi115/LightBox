@@ -11,7 +11,6 @@ import com.natsu.lightbox.vo.NoteSearchResponse;
 import java.time.Duration;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Slf4j
@@ -26,11 +25,9 @@ public class NoteKeywordSearcher {
     private final NoteMapper noteMapper;
     private final LightboxMetrics metrics;
 
-    @Autowired
-    public NoteKeywordSearcher(NoteMapper noteMapper,
-                               @Autowired(required = false) LightboxMetrics metrics) {
+    public NoteKeywordSearcher(NoteMapper noteMapper, LightboxMetrics metrics) {
         this.noteMapper = noteMapper;
-        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
+        this.metrics = metrics;
     }
 
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {

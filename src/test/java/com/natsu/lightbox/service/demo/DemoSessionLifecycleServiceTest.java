@@ -29,7 +29,8 @@ class DemoSessionLifecycleServiceTest {
     @BeforeEach
     void setUp() {
         lifecycleService = new DemoSessionLifecycleService(
-            accessPolicy, demoSessionMapper, dataCleaner, resourceCleaner);
+            accessPolicy, demoSessionMapper, dataCleaner, resourceCleaner,
+            new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
     @Test

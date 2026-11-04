@@ -47,7 +47,8 @@ class AsyncTaskWorkerTest {
         properties.setLeaseDuration(Duration.ofSeconds(10));
 
         when(summaryHandler.type()).thenReturn(AsyncTaskType.AI_SUMMARY);
-        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(summaryHandler), metrics, null);
+        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(summaryHandler), metrics,
+            new com.natsu.lightbox.service.async.AsyncTaskMqProperties());
     }
 
     @Test

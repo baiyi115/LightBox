@@ -44,7 +44,8 @@ class AgentRunServiceTest {
         conversationMapper = mock(AgentConversationMapper.class);
         objectMapper = new ObjectMapper();
         org.mockito.Mockito.doAnswer(call -> { ((AgentRunEntity) call.getArgument(0)).setId(50L); return 1; }).when(runMapper).insert(any(AgentRunEntity.class));
-        runService = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper);
+        runService = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper,
+            new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
     private void initTableInfo(Class<?> entityType) {

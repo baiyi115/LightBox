@@ -56,7 +56,8 @@ class NoteSearchServiceTest {
     void setUp() {
         aiProperties.setAnswerCacheTtl(Duration.ofMinutes(5));
         Executor directExecutor = Runnable::run;
-        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(noteMapper, null);
+        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(
+            noteMapper, new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
         NoteAiAnswerService aiAnswerService = new NoteAiAnswerService(
             aiClient, directExecutor, stringRedisTemplate, objectMapper, aiProperties,
             noteMapper, demoAccessPolicy, aiSearchCacheService);

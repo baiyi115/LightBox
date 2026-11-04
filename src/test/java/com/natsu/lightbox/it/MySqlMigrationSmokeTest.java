@@ -129,10 +129,9 @@ class MySqlMigrationSmokeTest {
     @Autowired private com.natsu.lightbox.mapper.ResourceManifestMapper manifestMapper;
     @Autowired private com.natsu.lightbox.service.storage.ResourceManifestStore manifests;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
-    @Autowired private com.natsu.lightbox.service.agent.AgentPendingActionService pendingActions;
     @Autowired private com.natsu.lightbox.service.agent.AgentService agent;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.natsu.lightbox.service.agent.AgentPendingActionStore actionStore;
+    private com.natsu.lightbox.service.agent.AgentPendingActionService pendingActions;
 
     @Test void durableRevocationUpsertNeverMovesBoundaryOrExpiryBackwards() {
         LocalDateTime expiry=LocalDateTime.now().plusHours(1);
@@ -197,7 +196,7 @@ class MySqlMigrationSmokeTest {
         long user=77005L;authenticate(user);
         try {
             proposal(user,"smoke-rollback");
-            org.mockito.Mockito.doThrow(new IllegalStateException("resolution failure")).when(actionStore)
+            org.mockito.Mockito.doThrow(new IllegalStateException("resolution failure")).when(pendingActions)
                 .resolvePersisted(org.mockito.ArgumentMatchers.eq(user),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("approved"));
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> agent.approveAction(user,"smoke-rollback"))
                 .isInstanceOf(IllegalStateException.class);

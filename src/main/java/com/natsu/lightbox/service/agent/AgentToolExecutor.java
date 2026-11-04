@@ -29,20 +29,20 @@ public class AgentToolExecutor {
     private final NoteSearchService noteSearchService;
     private final NoteService noteService;
     private final FolderService folderService;
-    private final AgentPendingActionStore pendingActionStore;
+    private final AgentPendingActionService pendingActions;
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
 
     public AgentToolExecutor(NoteSearchService noteSearchService,
                              NoteService noteService,
                              FolderService folderService,
-                             AgentPendingActionStore pendingActionStore,
+                             AgentPendingActionService pendingActions,
                              AgentContextBudget contextBudget,
                              ObjectMapper objectMapper) {
         this.noteSearchService = noteSearchService;
         this.noteService = noteService;
         this.folderService = folderService;
-        this.pendingActionStore = pendingActionStore;
+        this.pendingActions = pendingActions;
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
     }
@@ -125,7 +125,7 @@ public class AgentToolExecutor {
                     Long folderId = readLong(args, "folder_id");
                     AgentPendingAction action = pendingAction(
                         userId, turn, toolCall.id(), "create_note", null, folderId, title, content, runId);
-                    pendingActionStore.save(action);
+                    pendingActions.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
@@ -149,7 +149,7 @@ public class AgentToolExecutor {
                         action.setExpectedVersion(baseline.getVersion());
                         action.setBaseContentMd(baseline.getContentMd());
                     }
-                    pendingActionStore.save(action);
+                    pendingActions.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
                     eventConsumer.accept(AgentEvent.actionRequest(
@@ -229,7 +229,7 @@ public class AgentToolExecutor {
             .folderId(folderId)
             .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
             .contentMd("create_note".equals(type) && content == null ? "" : content)
-            .expiresAt(System.currentTimeMillis() + AgentPendingActionStore.ACTION_TTL.toMillis())
+            .expiresAt(System.currentTimeMillis() + AgentPendingActionService.ACTION_TTL.toMillis())
             .build();
     }
 

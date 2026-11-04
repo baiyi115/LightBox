@@ -19,7 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -46,24 +45,16 @@ public class AgentRunService {
     private final java.util.Set<Long> firstTokens = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
-    @Autowired
     public AgentRunService(AgentRunMapper runMapper,
                            AgentRunEventMapper runEventMapper,
                            AgentConversationMapper conversationMapper,
                            ObjectMapper objectMapper,
-                           @Autowired(required = false) LightboxMetrics metrics) {
+                           LightboxMetrics metrics) {
         this.runMapper = runMapper;
         this.runEventMapper = runEventMapper;
         this.conversationMapper = conversationMapper;
         this.objectMapper = objectMapper;
-        this.metrics = metrics != null ? metrics : new LightboxMetrics(null);
-    }
-
-    public AgentRunService(AgentRunMapper runMapper,
-                           AgentRunEventMapper runEventMapper,
-                           AgentConversationMapper conversationMapper,
-                           ObjectMapper objectMapper) {
-        this(runMapper, runEventMapper, conversationMapper, objectMapper, null);
+        this.metrics = metrics;
     }
 
     @Transactional(rollbackFor = Exception.class)

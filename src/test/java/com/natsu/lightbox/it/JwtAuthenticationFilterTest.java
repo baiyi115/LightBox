@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.natsu.lightbox.controller.UserController;
+import com.natsu.lightbox.service.ai.UserAiQuotaService;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
 import com.natsu.lightbox.security.JwtProperties;
@@ -50,6 +51,8 @@ class JwtAuthenticationFilterTest {
 
     @MockitoBean
     private UserService userService;
+    @MockitoBean
+    private UserAiQuotaService userAiQuotaService;
     @MockitoBean
     private LightBoxUserDetailsService userDetailsService;
     @MockitoBean

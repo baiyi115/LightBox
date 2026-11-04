@@ -8,7 +8,6 @@ import com.natsu.lightbox.service.ai.EmbeddingClient;
 
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -43,15 +42,6 @@ return 1
     public record Snapshot(
             long version, String fingerprint, String model, String title, List<Chunk> chunks) {}
 
-    public RedisVectorSearchService(
-            StringRedisTemplate redis,
-            EmbeddingClient embeddings,
-            AiProperties properties,
-            ObjectMapper json) {
-        this(redis, embeddings, properties, json, null);
-    }
-
-    @Autowired
     public RedisVectorSearchService(
             StringRedisTemplate redis,
             EmbeddingClient embeddings,

@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -71,17 +70,8 @@ public class AgentController {
                            AgentRunService agentRunService,
                            AiClient aiClient,
                            ObjectMapper objectMapper,
-                           @Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
-        this(agentService, agentRunService, aiClient, objectMapper, aiTaskExecutor, null);
-    }
-
-    @Autowired
-    public AgentController(AgentService agentService,
-                           AgentRunService agentRunService,
-                           AiClient aiClient,
-                           ObjectMapper objectMapper,
                            @Qualifier("aiTaskExecutor") Executor aiTaskExecutor,
-                           @Autowired(required = false) UserAiQuotaService userAiQuotaService) {
+                           UserAiQuotaService userAiQuotaService) {
         this.agentService = agentService;
         this.agentRunService = agentRunService;
         this.aiClient = aiClient;
@@ -95,9 +85,7 @@ public class AgentController {
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@Valid @RequestBody AgentChatRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        if (userAiQuotaService != null) {
-            userAiQuotaService.consume(userId);
-        }
+        userAiQuotaService.consume(userId);
         // No emitter timeout: an agent turn can legitimately run for minutes.
         // Liveness is maintained by SSE heartbeats and disconnect cancellation below.
         SseEmitter emitter = new SseEmitter(0L);
@@ -146,9 +134,7 @@ public class AgentController {
     @PostMapping(value = "/operate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter operate(@Valid @RequestBody AiOperateRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        if (userAiQuotaService != null) {
-            userAiQuotaService.consume(userId);
-        }
+        userAiQuotaService.consume(userId);
         SseEmitter emitter = new SseEmitter(0L);
         AtomicBoolean clientDisconnected = new AtomicBoolean(false);
         emitter.onError(throwable -> {
