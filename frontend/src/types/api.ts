@@ -309,6 +309,26 @@ export interface NoteSearchHit {
   updatedAt?: string
 }
 
+export interface VectorIndexTaskCount {
+  status: string
+  task_count: number
+}
+
+export interface VectorIndexStatus {
+  available: boolean
+  totalNotes: number
+  sampledNotes: number
+  sampledIndexed: number
+  sampledMissingOrStale: number
+  tasks: VectorIndexTaskCount[]
+}
+
+export interface VectorIndexRebuildResult {
+  queued: number
+  nextCursor: number
+  hasMore: boolean
+}
+
 export interface ImageUploadResult {
   objectKey: string
   fileName: string

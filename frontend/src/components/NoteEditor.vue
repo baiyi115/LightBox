@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   ArrowDown,
   ArrowLeft,
@@ -30,6 +30,7 @@ import { formatShortTime } from '@/utils/formatTime'
 import { operateAiText } from '@/api/agent'
 import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
+import { useTableStructure } from '@/composables/editor/useTableStructure'
 import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
 import { flattenNoteTree, type NoteTreeOption } from '@/utils/noteTree'
 import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
@@ -79,6 +80,9 @@ const {
   toggleCoverPicker,
 } = usePageCover()
 
+const { insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn } =
+  useTableStructure((focusCell) => syncTableMutation(focusCell))
+
 function applyPageIcon(icon: string | null) {
   const noteId = detail.value?.id ?? activeNote.value?.id
   if (noteId == null) return
@@ -86,7 +90,7 @@ function applyPageIcon(icon: string | null) {
   if (detail.value) detail.value = { ...detail.value, icon }
   void workspace.updateNoteAppearance(noteId, { icon: icon ?? '' }).catch(() => {
     if (detail.value) detail.value = { ...detail.value, icon: previous }
-    ElMessage.error('图标保存失败')
+    toast.error('图标保存失败')
   })
 }
 
@@ -95,7 +99,7 @@ function applyPageCover(value: string | null) {
   if (noteId == null) return
   setPageCover(value)
   void workspace.updateNoteAppearance(noteId, { cover: value ?? '' }).catch(() => {
-    ElMessage.error('封面保存失败')
+    toast.error('封面保存失败')
     loadPageCover(detail.value?.cover)
   })
 }
@@ -308,7 +312,7 @@ async function initEditor() {
             const res = await uploadImage(files[0])
             vditor?.insertValue(res.markdown || `![](${res.url})`)
           } catch {
-            ElMessage.error('图片上传失败')
+            toast.error('图片上传失败')
           }
           return null
         },
@@ -945,7 +949,7 @@ async function copySelectedBlock() {
   const markdown = getBlockMarkdown(block)
   if (!markdown) return
   await copyText(markdown)
-  ElMessage.success('已复制整个区块')
+  toast.success('已复制整个区块')
 }
 
 function deleteSelectedBlock() {
@@ -1006,7 +1010,7 @@ function onEditorClick(event: MouseEvent) {
   void copyText(code).then(() => {
     block.classList.add('lb-code-copied')
     window.setTimeout(() => block.classList.remove('lb-code-copied'), 1200)
-    ElMessage.success('已复制代码')
+    toast.success('已复制代码')
   })
 }
 
@@ -1222,24 +1226,24 @@ function applySelectionAction(action: (range: Range | null) => void | Promise<vo
     const result = action(actionRange)
     hideSelectionToolbar()
     void Promise.resolve(result).catch(() => {
-      ElMessage.error('操作失败，请重新选择后重试')
+      toast.error('操作失败，请重新选择后重试')
     })
   } catch {
     hideSelectionToolbar()
-    ElMessage.error('操作失败，请重新选择后重试')
+    toast.error('操作失败，请重新选择后重试')
   }
 }
 
 function toggleSelectionFormat(command: SelectionFormatCommand, range: Range | null) {
   if (!vditor || !range || !editorEl.value?.contains(range.commonAncestorContainer)) return
   if (!canFormatRange(range) || (command === 'quote' && getClosestAtRangeEdge(range, 'start', 'table'))) {
-    ElMessage.warning('当前选区不支持此格式')
+    toast.warning('当前选区不支持此格式')
     return
   }
 
   const actionButton = editorEl.value.querySelector<HTMLElement>(`.vditor-toolbar [data-type="${command}"]`)
   if (!actionButton) {
-    ElMessage.error('格式工具暂不可用')
+    toast.error('格式工具暂不可用')
     return
   }
 
@@ -1288,14 +1292,14 @@ function runTableAction(action: (cell: HTMLElement) => void) {
 
 async function copySelectedText(text: string) {
   await copyText(text)
-  ElMessage.success('已复制')
+  toast.success('已复制')
 }
 
 async function cutSelectedText(text: string, range: Range | null) {
   if (!text) return
   await copyText(text)
   if (!range || !editorEl.value?.contains(range.commonAncestorContainer)) {
-    ElMessage.success('已复制')
+    toast.success('已复制')
     return
   }
   range.deleteContents()
@@ -1305,7 +1309,7 @@ async function cutSelectedText(text: string, range: Range | null) {
     pendingContent = nextValue
     scheduleSave()
   }
-  ElMessage.success('已剪切')
+  toast.success('已剪切')
 }
 
 function clampLinkEditor(rect: DOMRect) {
@@ -1334,7 +1338,7 @@ function hideLinkEditor() {
 async function openLinkEditor(range: Range | null) {
   if (!vditor || !range || !editorEl.value?.contains(range.commonAncestorContainer)) return
   if (!canFormatRange(range)) {
-    ElMessage.warning('当前选区不支持链接')
+    toast.warning('当前选区不支持链接')
     return
   }
   const selected = range.toString()
@@ -1379,12 +1383,12 @@ function confirmLinkEditor() {
     return
   }
   if (!href || href === 'https://' || href === 'http://') {
-    ElMessage.warning('请输入有效链接地址')
+    toast.warning('请输入有效链接地址')
     linkEditorInputEl.value?.focus()
     return
   }
   if (!isSafeLinkUrl(href)) {
-    ElMessage.warning('仅支持 http、https 或 mailto 链接')
+    toast.warning('仅支持 http、https 或 mailto 链接')
     linkEditorInputEl.value?.focus()
     return
   }
@@ -1397,7 +1401,7 @@ function confirmLinkEditor() {
   const escaped = selected.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
   const markdown = `[${escaped}](${href})`
   if (!replaceRangeText(range, selected, markdown)) {
-    ElMessage.warning('原选区已发生变化，请重新选择后重试')
+    toast.warning('原选区已发生变化，请重新选择后重试')
   }
   hideLinkEditor()
   hideSelectionToolbar()
@@ -1440,86 +1444,6 @@ function replaceRangeText(range: Range | null, expectedText: string, replacement
   return true
 }
 
-function getTableRows(table: HTMLTableElement) {
-  return Array.from(table.querySelectorAll('tr')) as HTMLTableRowElement[]
-}
-
-function getMaxColumnCount(table: HTMLTableElement) {
-  return Math.max(0, ...getTableRows(table).map((row) => row.cells.length))
-}
-
-function getCellIndex(cell: HTMLElement) {
-  const row = cell.closest('tr') as HTMLTableRowElement | null
-  if (!row) return -1
-  return Array.from(row.cells).findIndex((item) => item === cell)
-}
-
-function createEmptyCell(referenceCell?: HTMLTableCellElement) {
-  const cell = document.createElement(referenceCell?.tagName.toLowerCase() === 'th' ? 'th' : 'td')
-  cell.appendChild(document.createElement('wbr'))
-  return cell
-}
-
-function createEmptyTableRow(columnCount: number) {
-  const row = document.createElement('tr')
-  for (let i = 0; i < columnCount; i += 1) {
-    row.appendChild(createEmptyCell())
-  }
-  return row
-}
-
-function insertTableRow(cell: HTMLElement, position: 'above' | 'below') {
-  const row = cell.closest('tr') as HTMLTableRowElement | null
-  const table = cell.closest('table') as HTMLTableElement | null
-  if (!row || !table) return
-  if (row.parentElement?.tagName === 'THEAD' && position === 'above') {
-    ElMessage.warning('不能在表头上方插入数据行')
-    return
-  }
-  const nextRow = createEmptyTableRow(getMaxColumnCount(table))
-  if (row.parentElement?.tagName === 'THEAD') {
-    const body = table.tBodies[0] ?? table.createTBody()
-    body.insertBefore(nextRow, body.firstElementChild)
-  } else {
-    row.insertAdjacentElement(position === 'above' ? 'beforebegin' : 'afterend', nextRow)
-  }
-  syncTableMutation(nextRow.cells[Math.max(0, getCellIndex(cell))] || nextRow.cells[0])
-}
-
-function insertTableColumn(cell: HTMLElement, position: 'left' | 'right') {
-  const table = cell.closest('table') as HTMLTableElement | null
-  const columnIndex = getCellIndex(cell)
-  if (!table || columnIndex < 0) return
-  const insertIndex = position === 'left' ? columnIndex : columnIndex + 1
-  getTableRows(table).forEach((row) => {
-    const referenceCell = row.cells[Math.min(columnIndex, row.cells.length - 1)]
-    const nextCell = createEmptyCell(referenceCell)
-    row.insertBefore(nextCell, row.cells[insertIndex] ?? null)
-  })
-  syncTableMutation(table.rows[0]?.cells[insertIndex])
-}
-
-function deleteTableRow(cell: HTMLElement) {
-  const row = cell.closest('tr') as HTMLTableRowElement | null
-  const table = cell.closest('table') as HTMLTableElement | null
-  if (!row || !table || getTableRows(table).length <= 1) return
-  if (row.parentElement?.tagName === 'THEAD') {
-    ElMessage.warning('表头行不能删除')
-    return
-  }
-  const fallbackRow = row.nextElementSibling || row.previousElementSibling
-  row.remove()
-  syncTableMutation((fallbackRow as HTMLTableRowElement | null)?.cells[0])
-}
-
-function deleteTableColumn(cell: HTMLElement) {
-  const table = cell.closest('table') as HTMLTableElement | null
-  const columnIndex = getCellIndex(cell)
-  if (!table || columnIndex < 0 || getMaxColumnCount(table) <= 1) return
-  getTableRows(table).forEach((row) => row.cells[columnIndex]?.remove())
-  syncTableMutation(table.rows[0]?.cells[Math.max(0, columnIndex - 1)] || table.rows[0]?.cells[0])
-}
-
 function syncTableMutation(focusCell?: Element | null) {
   if (!vditor) return
   if (focusCell instanceof HTMLElement) {
@@ -1548,7 +1472,7 @@ async function aiOperate(operation: string, selectedText: string, range: Range |
   )
   if (!selectedContent) return
 
-  ElMessage.info('AI 处理中...')
+  toast.info('AI 处理中...')
   try {
     const result = await operateAiText(operation, selectedContent)
     if (result?.text) {
@@ -1558,13 +1482,13 @@ async function aiOperate(operation: string, selectedText: string, range: Range |
         `${leadingWhitespace}${result.text}${trailingWhitespace}`,
       )
       if (!replaced) {
-        ElMessage.warning('原选区已发生变化，请重新选择后重试')
+        toast.warning('原选区已发生变化，请重新选择后重试')
         return
       }
-      ElMessage.success('AI 处理完成')
+      toast.success('AI 处理完成')
     }
   } catch {
-    ElMessage.error('AI 处理失败')
+    toast.error('AI 处理失败')
   }
 }
 
@@ -1572,21 +1496,21 @@ async function runAiSlashCommand(operation: string) {
   if (!vditor) return
   const source = vditor.getValue().trim()
   if (!source) {
-    ElMessage.warning('笔记为空，无法执行 AI 操作')
+    toast.warning('笔记为空，无法执行 AI 操作')
     return
   }
 
-  ElMessage.info('AI 处理中...')
+  toast.info('AI 处理中...')
   try {
     const result = await operateAiText(operation, source)
     if (result?.text) {
       vditor.insertValue(result.text)
       pendingContent = vditor.getValue()
       scheduleSave()
-      ElMessage.success('AI 处理完成')
+      toast.success('AI 处理完成')
     }
   } catch {
-    ElMessage.error('AI 处理失败')
+    toast.error('AI 处理失败')
   }
 }
 
@@ -1890,7 +1814,7 @@ function applyWikiPage(page: NoteTreeOption) {
   const escaped = title.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
   closeWikiMenu()
   if (!replaceRangeText(range, expected, `[${escaped}](/notes/${page.id})`)) {
-    ElMessage.warning('\u9875\u9762\u94FE\u63A5\u672A\u80FD\u63D2\u5165\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165')
+    toast.warning('\u9875\u9762\u94FE\u63A5\u672A\u80FD\u63D2\u5165\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165')
   }
 }
 
@@ -2076,7 +2000,7 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   const nextTitle = title.value.trim()
   if (!nextTitle) {
     if (!options.silentValidation) {
-      ElMessage.warning('标题不能为空')
+      toast.warning('标题不能为空')
     }
     return false
   }
@@ -2181,7 +2105,7 @@ async function handleSaveConflict() {
     }
   } catch {
     conflictDialogOpen.value = false
-    ElMessage.error('无法获取云端最新内容，请稍后重试')
+    toast.error('无法获取云端最新内容，请稍后重试')
   }
 }
 
@@ -2215,7 +2139,7 @@ async function resolveConflict(action: 'overwrite' | 'discard' | 'copy') {
         parentId: detail.value?.parentId ?? null,
         tagIds: (detail.value?.tags || []).map((tag) => tag.id),
       })
-      ElMessage.success('已另存为新笔记')
+      toast.success('已另存为新笔记')
       conflictDialogOpen.value = false
       conflictCloudNote = null
       await workspace.loadNotes(true)
@@ -2241,7 +2165,7 @@ async function resolveConflict(action: 'overwrite' | 'discard' | 'copy') {
   syncingState = false
   conflictDialogOpen.value = false
   conflictCloudNote = null
-  ElMessage.success('已加载云端最新版本')
+  toast.success('已加载云端最新版本')
 }
 
 function onConflictDialogClose() {
@@ -2325,7 +2249,7 @@ async function insertImageFromPicker() {
     pendingContent = vditor.getValue()
     scheduleSave()
   } catch {
-    ElMessage.error('图片上传失败')
+    toast.error('图片上传失败')
   }
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { createInitialAdmin } from '@/api/setup'
 import { invalidateSetupStatusCache } from '@/router'
 
@@ -20,15 +20,15 @@ const form = reactive({
 
 async function submit() {
   if (!form.username || !form.email || !form.password || !form.confirmPassword) {
-    ElMessage.warning('请填写所有字段')
+    toast.warning('请填写所有字段')
     return
   }
   if (form.password.length < 12) {
-    ElMessage.warning('密码长度至少 12 位')
+    toast.warning('密码长度至少 12 位')
     return
   }
   if (form.password !== form.confirmPassword) {
-    ElMessage.warning('两次输入的密码不一致')
+    toast.warning('两次输入的密码不一致')
     return
   }
 
@@ -40,10 +40,10 @@ async function submit() {
       password: form.password,
     })
     invalidateSetupStatusCache()
-    ElMessage.success('管理员创建成功，请登录')
+    toast.success('管理员创建成功，请登录')
     await router.replace({ name: 'login' })
   } catch (err: any) {
-    ElMessage.error(err?.message ?? '创建失败')
+    toast.error(err?.message ?? '创建失败')
   } finally {
     loading.value = false
   }

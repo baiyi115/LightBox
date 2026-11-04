@@ -130,10 +130,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  /** Appends the next page; a full re-fetch would grow with every page turn. */
   async function loadMoreNotes() {
     if (notesLoading.value || notes.value.length >= noteTotal.value) return
-    pageNum.value += 1
-    await loadNotes(false, { activate: false })
+    const seq = ++notesListSeq
+    notesLoading.value = true
+    try {
+      const page = await listNotes({
+        pageNum: pageNum.value + 1,
+        pageSize: pageSize.value,
+        tagId: activeTagId.value ?? undefined,
+      })
+      if (seq !== notesListSeq) return
+      const seen = new Set(notes.value.map((note) => note.id))
+      notes.value = [...notes.value, ...page.records.filter((note) => !seen.has(note.id))]
+      noteTotal.value = page.total
+      pageNum.value += 1
+      clearLoadError()
+    } catch (error) {
+      if (seq === notesListSeq) rememberLoadError(error, '笔记列表加载失败')
+    } finally {
+      if (seq === notesListSeq) notesLoading.value = false
+    }
   }
 
   async function loadTrash(reset = true, options: LoadOptions = {}) {
@@ -172,8 +190,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function loadMoreTrash() {
     if (trashLoading.value || trashNotes.value.length >= trashTotal.value) return
-    trashPageNum.value += 1
-    await loadTrash(false, { activate: false })
+    const seq = ++trashListSeq
+    trashLoading.value = true
+    try {
+      const page = await listTrash({
+        pageNum: trashPageNum.value + 1,
+        pageSize: trashPageSize.value,
+      })
+      if (seq !== trashListSeq) return
+      const seen = new Set(trashNotes.value.map((note) => note.id))
+      trashNotes.value = [...trashNotes.value, ...page.records.filter((note) => !seen.has(note.id))]
+      trashTotal.value = page.total
+      trashPageNum.value += 1
+      clearLoadError()
+    } catch (error) {
+      if (seq === trashListSeq) rememberLoadError(error, '回收站加载失败')
+    } finally {
+      if (seq === trashListSeq) trashLoading.value = false
+    }
   }
 
   async function init() {

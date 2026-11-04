@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   Calendar,
   Clock,
@@ -157,9 +157,9 @@ async function exportMarkdown() {
     const blob = await exportNoteMarkdown(note.id)
     const base = (note.title || '未命名页面').replace(/[\\/:*?"<>|]/g, '-').trim() || '未命名页面'
     saveBlob(blob, `${base}.md`)
-    ElMessage.success('已导出 Markdown')
+    toast.success('已导出 Markdown')
   } catch {
-    ElMessage.error('导出失败')
+    toast.error('导出失败')
   }
 }
 
@@ -218,7 +218,7 @@ async function selectLocation(parentId: number | null) {
   try {
     await workspace.moveNote(note.id, parentId)
     locationPickerOpen.value = false
-    ElMessage.success(parentId == null ? '已移到顶层页面' : '已移动页面')
+    toast.success(parentId == null ? '已移到顶层页面' : '已移动页面')
   } catch (error) {
     reportAsyncActionError(error, '移动页面失败')
   } finally {
@@ -265,7 +265,7 @@ async function saveTagSelection(tagIds: number[]) {
       workspace.reloadActiveNote(),
       workspace.loadNotes(false, { activate: false }),
     ])
-    ElMessage.success('标签已更新')
+    toast.success('标签已更新')
   } catch (error) {
     reportAsyncActionError(error, '标签更新失败')
   } finally {
@@ -277,7 +277,7 @@ function enableShare() {
   runAsyncAction(async () => {
     if (!activeNote.value) return
     await workspace.enableActiveShare(shareExpiresAt.value || null)
-    ElMessage.success('分享链接已开启')
+    toast.success('分享链接已开启')
   }, '开启分享失败')
 }
 
@@ -292,7 +292,7 @@ function disableShare() {
     })
     if (!confirmed) return
     await workspace.disableActiveShare()
-    ElMessage.success('分享链接已关闭')
+    toast.success('分享链接已关闭')
   }, '关闭分享失败')
 }
 
@@ -300,7 +300,7 @@ function copyShareLink() {
   runAsyncAction(async () => {
     if (!displayShareUrl.value) return
     await copyText(displayShareUrl.value)
-    ElMessage.success('已复制分享链接')
+    toast.success('已复制分享链接')
   }, '复制分享链接失败')
 }
 

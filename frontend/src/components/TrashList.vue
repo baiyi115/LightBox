@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { Close, Delete, RefreshLeft } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -17,7 +17,7 @@ function restore(note: NoteSummary) {
     await workspace.restoreFromTrash(note.id)
     emit('restored')
     await workspace.openNote(note.id)
-    ElMessage.success('已恢复笔记')
+    toast.success('已恢复笔记')
   }, '恢复笔记失败')
 }
 
@@ -31,7 +31,7 @@ function purge(note: NoteSummary) {
     })
     if (!confirmed) return
     await workspace.purgeFromTrash(note.id)
-    ElMessage.success('已彻底删除')
+    toast.success('已彻底删除')
   }, '彻底删除失败')
 }
 

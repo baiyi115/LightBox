@@ -8,7 +8,7 @@ import {
   User,
   View,
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { getDemoMetrics, revokeAllDemoSessions } from '@/api/admin'
 import { confirmAction } from '@/composables/useConfirm'
 import { isHandledError } from '@/utils/handledError'
@@ -34,10 +34,10 @@ function toggleAutoRefresh() {
     refreshTimer = setInterval(() => {
       void reload(true)
     }, 15000)
-    ElMessage.info('已开启 15 秒自动刷新')
+    toast.info('已开启 15 秒自动刷新')
   } else {
     stopAutoRefresh()
-    ElMessage.info('已关闭自动刷新')
+    toast.info('已关闭自动刷新')
   }
 }
 
@@ -54,7 +54,7 @@ async function reload(silent = false) {
     metrics.value = await getDemoMetrics()
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '加载指标失败')
+      toast.error(err instanceof Error ? err.message : '加载指标失败')
     }
   } finally {
     if (!silent) loading.value = false
@@ -74,11 +74,11 @@ async function revokeAll() {
   busy.value = true
   try {
     const result = await revokeAllDemoSessions()
-    ElMessage.success(`已成功清退并吊销 ${result.revoked} 个访客会话`)
+    toast.success(`已成功清退并吊销 ${result.revoked} 个访客会话`)
     await reload()
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '吊销会话失败')
+      toast.error(err instanceof Error ? err.message : '吊销会话失败')
     }
   } finally {
     busy.value = false

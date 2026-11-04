@@ -1,6 +1,7 @@
 package com.natsu.lightbox.controller;
 
 import com.natsu.lightbox.common.aop.OperationLog;
+import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.dto.CreateNoteRequest;
@@ -13,6 +14,8 @@ import com.natsu.lightbox.service.async.AsyncTaskQueryService;
 import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AsyncTaskResponse;
+import com.natsu.lightbox.vo.NoteAiStatusResponse;
+import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
@@ -113,9 +116,24 @@ public class NoteController {
         return ApiResponse.success(asyncTaskQueryService.listTasksByNoteId(id));
     }
 
+    /**
+     * One request for the inspector's AI block: the open page used to fetch the
+     * full detail (body included) plus the task list on every autosave.
+     */
+    @GetMapping("/{id}/ai-status")
+    public ApiResponse<NoteAiStatusResponse> getNoteAiStatus(@PathVariable Long id) {
+        NoteDetailResponse note = noteService.getFreshNoteDetail(id);
+        return ApiResponse.success(NoteAiStatusResponse.builder()
+            .summary(note.getSummary())
+            .summaryStale(note.getSummaryStale())
+            .summaryGeneratedAt(note.getSummaryGeneratedAt())
+            .tasks(asyncTaskQueryService.listTasksByNoteId(id))
+            .build());
+    }
+
     @PostMapping("/{id}/tasks/{taskId}/retry")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @com.natsu.lightbox.common.aop.RateLimit(permits=5, windowSeconds=60, key="task-retry")
+    @RateLimit(permits=5, windowSeconds=60, key="task-retry")
     public ApiResponse<Void> retryTask(@PathVariable Long id, @PathVariable Long taskId) {
         aiCommands.retry(id, taskId);
         return ApiResponse.success();
@@ -123,7 +141,7 @@ public class NoteController {
 
     @PostMapping("/{id}/ai/regenerate")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @com.natsu.lightbox.common.aop.RateLimit(permits=3, windowSeconds=60, key="ai-regenerate")
+    @RateLimit(permits=3, windowSeconds=60, key="ai-regenerate")
     public ApiResponse<Void> regenerateAi(@PathVariable Long id) {
         aiCommands.regenerate(id);
         return ApiResponse.success();
@@ -145,7 +163,7 @@ public class NoteController {
     }
 
     @GetMapping("/{id}/backlinks")
-    public ApiResponse<List<com.natsu.lightbox.vo.NoteBacklinkResponse>> listBacklinks(@PathVariable Long id) {
+    public ApiResponse<List<NoteBacklinkResponse>> listBacklinks(@PathVariable Long id) {
         return ApiResponse.success(noteService.listBacklinks(id));
     }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   createPublicDemoSession,
   exchangePreviewCode,
@@ -36,7 +36,7 @@ onMounted(async () => {
 
 async function startPublic() {
   if (!status.value?.available) {
-    ElMessage.warning('演示暂不可用')
+    toast.warning('演示暂不可用')
     return
   }
   starting.value = true
@@ -53,7 +53,7 @@ async function startPublic() {
       await router.replace({ name: 'demo-workspace' })
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '创建演示会话失败')
+    toast.error(err instanceof Error ? err.message : '创建演示会话失败')
   } finally {
     starting.value = false
   }

@@ -21,7 +21,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import PageTree from './PageTree.vue'
 import { importWorkspaceArchive, downloadWorkspaceArchive } from '@/api/archive'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 
 const emit = defineEmits<{
   search: []
@@ -51,7 +51,7 @@ async function importArchive(event: Event) {
   const input = event.target as HTMLInputElement, file = input.files?.[0]
   if (!file || archiveBusy.value) return
   archiveBusy.value = true
-  try { const result = await importWorkspaceArchive(file); await workspace.refreshAll(); ElMessage.success(`已导入 ${Object.keys(result.notes).length} 篇笔记、${result.images} 张图片`); for (const warning of result.warnings) ElMessage.warning(warning) }
+  try { const result = await importWorkspaceArchive(file); await workspace.refreshAll(); toast.success(`已导入 ${Object.keys(result.notes).length} 篇笔记、${result.images} 张图片`); for (const warning of result.warnings) toast.warning(warning) }
   finally { input.value = ''; archiveBusy.value = false }
 }
 function exportArchive() {

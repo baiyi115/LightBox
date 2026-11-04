@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import TextDiff from './TextDiff.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   ChatDotRound,
@@ -13,7 +12,7 @@ import {
   Plus,
   Refresh,
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   approveAgentAction,
   createAgentConversation,
@@ -33,8 +32,6 @@ import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { copyText } from '@/utils/clipboard'
 import { isHttpStatus } from '@/api/http'
 import {
-  actionTarget,
-  actionTitle,
   formatAgentError,
   isActionExpired,
   mergeSources,
@@ -48,6 +45,7 @@ import {
   type ToolStep,
 } from '@/utils/agentMessage'
 import { useChatScrollPin } from '@/composables/useChatScrollPin'
+import AgentActionCard from '@/components/agent/AgentActionCard.vue'
 import AgentHistoryDrawer from '@/components/agent/AgentHistoryDrawer.vue'
 import AgentComposer from '@/components/agent/AgentComposer.vue'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
@@ -730,7 +728,7 @@ async function approveAction(action: AgentActionRequest) {
     const result = await approveAgentAction(action.actionId)
     updateActionStep(action, 'completed', action.type === 'create_note' ? '页面已创建' : '页面已更新')
     removeActionFromMessages(action.actionId)
-    ElMessage.success(action.type === 'create_note' ? '页面已创建' : '页面已更新')
+    toast.success(action.type === 'create_note' ? '页面已创建' : '页面已更新')
     emit('open-note', result.noteId)
   } catch (error) {
     if (isHttpStatus(error, 404)) {
@@ -756,7 +754,7 @@ async function rejectAction(action: AgentActionRequest) {
     await rejectAgentAction(action.actionId)
     updateActionStep(action, 'cancelled', '操作已取消')
     removeActionFromMessages(action.actionId)
-    ElMessage.info('已取消 AI 操作')
+    toast.info('已取消 AI 操作')
   } catch {
     actionErrors.value = { ...actionErrors.value, [action.actionId]: '取消失败，请重试。' }
   } finally {
@@ -853,7 +851,7 @@ function readStoredConversationId() {
 
 async function copyAnswer(content: string) {
   await copyText(content)
-  ElMessage.success('回答已复制')
+  toast.success('回答已复制')
 }
 
 function regenerate(messageIndex: number) {
@@ -1040,37 +1038,16 @@ function regenerate(messageIndex: number) {
                         </div>
                       </details>
 
-                      <article
+                      <AgentActionCard
                         v-for="action in actionsForTool(message, step.id)"
                         :key="action.actionId"
-                        class="action-card action-card--embedded"
-                        :class="{ 'action-card--expired': isActionExpired(action) }"
-                      >
-                        <span class="action-card__eyebrow">
-                          {{ isActionExpired(action) ? '操作已过期' : '需要确认' }}
-                        </span>
-                        <h3>{{ actionTitle(action) }}</h3>
-                        <p class="action-card__target">{{ actionTarget(action) }}</p>
-                        <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
-                        <TextDiff v-if="action.type === 'update_note' && action.baseContentMd != null && action.contentMd != null" :before="action.baseContentMd" :after="action.contentMd" after-label="Agent 提议" />
-                        <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
-                          {{ actionErrors[action.actionId] }}
-                        </p>
-                        <footer v-if="!isActionExpired(action)">
-                          <button
-                            type="button"
-                            class="action-secondary"
-                            :disabled="actionBusy[action.actionId]"
-                            @click="rejectAction(action)"
-                          >取消</button>
-                          <button
-                            type="button"
-                            class="action-primary"
-                            :disabled="actionBusy[action.actionId]"
-                            @click="approveAction(action)"
-                          >{{ actionBusy[action.actionId] ? '处理中…' : actionErrors[action.actionId] ? '重试执行' : '确认执行' }}</button>
-                        </footer>
-                      </article>
+                        :action="action"
+                        embedded
+                        :busy="actionBusy[action.actionId]"
+                        :error="actionErrors[action.actionId]"
+                        @approve="approveAction(action)"
+                        @reject="rejectAction(action)"
+                      />
                     </div>
                   </li>
                 </ol>
@@ -1123,30 +1100,15 @@ function regenerate(messageIndex: number) {
             </section>
 
             <section v-if="unmatchedActions(message).length" class="message-actions">
-              <article v-for="action in unmatchedActions(message)" :key="action.actionId" class="action-card">
-                <span class="action-card__eyebrow">需要确认</span>
-                <h3>{{ actionTitle(action) }}</h3>
-                <p class="action-card__target">{{ actionTarget(action) }}</p>
-                <blockquote v-if="action.contentPreview">{{ action.contentPreview }}</blockquote>
-                        <TextDiff v-if="action.type === 'update_note' && action.baseContentMd != null && action.contentMd != null" :before="action.baseContentMd" :after="action.contentMd" after-label="Agent 提议" />
-                <p v-if="actionErrors[action.actionId]" class="action-card__error" role="status">
-                  {{ actionErrors[action.actionId] }}
-                </p>
-                <footer>
-                  <button
-                    type="button"
-                    class="action-secondary"
-                    :disabled="actionBusy[action.actionId]"
-                    @click="rejectAction(action)"
-                  >取消</button>
-                  <button
-                    type="button"
-                    class="action-primary"
-                    :disabled="actionBusy[action.actionId]"
-                    @click="approveAction(action)"
-                  >{{ actionBusy[action.actionId] ? '处理中…' : actionErrors[action.actionId] ? '重试执行' : '确认执行' }}</button>
-                </footer>
-              </article>
+              <AgentActionCard
+                v-for="action in unmatchedActions(message)"
+                :key="action.actionId"
+                :action="action"
+                :busy="actionBusy[action.actionId]"
+                :error="actionErrors[action.actionId]"
+                @approve="approveAction(action)"
+                @reject="rejectAction(action)"
+              />
             </section>
 
             <div v-if="message.content && message.status !== 'generating'" class="message-utilities">
@@ -1844,111 +1806,6 @@ function regenerate(messageIndex: number) {
 
 .message-actions {
   margin-top: 14px;
-}
-
-.action-card {
-  border: 1px solid color-mix(in srgb, var(--lb-yellow-text) 18%, var(--lb-border));
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-yellow-bg);
-  padding: 11px 12px;
-}
-
-.action-card--embedded {
-  margin-top: 9px;
-}
-
-.action-card--expired {
-  border-color: var(--lb-border);
-  background: var(--lb-surface-subtle);
-  box-shadow: none;
-  opacity: 0.78;
-}
-
-.action-card--expired .action-card__eyebrow {
-  color: var(--lb-text-muted);
-}
-
-.action-card__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--lb-yellow-text);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.action-card h3 {
-  margin: 6px 0 2px;
-  color: var(--lb-text-strong);
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.action-card__target {
-  margin: 0;
-  color: var(--lb-text-muted);
-  font-size: 11px;
-}
-
-.action-card blockquote {
-  margin: 9px 0 0;
-  border-left: 2px solid color-mix(in srgb, var(--lb-yellow-text) 35%, transparent);
-  padding-left: 8px;
-  color: var(--lb-text);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.action-card__error {
-  margin: 8px 0 0;
-  color: var(--lb-danger);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.action-card footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.action-card footer button {
-  min-height: 32px;
-  border: 0;
-  border-radius: var(--lb-radius-md);
-  padding: 0 12px;
-  font-size: 12px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background var(--lb-motion-fast), opacity var(--lb-motion-fast);
-}
-
-.action-secondary {
-  background: color-mix(in srgb, var(--lb-surface) 82%, transparent);
-  color: var(--lb-text);
-  border: 1px solid var(--lb-border-soft) !important;
-}
-
-.action-secondary:hover:not(:disabled) {
-  background: var(--lb-surface);
-}
-
-.action-primary {
-  background: var(--lb-inverse-bg);
-  color: var(--lb-inverse-text);
-}
-
-.action-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--lb-inverse-bg) 86%, var(--lb-inverse-text));
-}
-
-.action-card footer button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .message-utilities {

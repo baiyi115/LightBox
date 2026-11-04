@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -222,7 +222,7 @@ function createNoteFromCommand() {
 
 function openAi() {
   if (!canUseAgent.value) {
-    ElMessage.warning('当前演示未开放 AI 能力')
+    toast.warning('当前演示未开放 AI 能力')
     return
   }
   mobileSidebarOpen.value = false
@@ -232,7 +232,7 @@ function openAi() {
 
 function askAgent(question: string) {
   if (!canUseAgent.value) {
-    ElMessage.warning('当前演示未开放 AI 能力')
+    toast.warning('当前演示未开放 AI 能力')
     return
   }
   searchVisible.value = false
@@ -253,7 +253,7 @@ async function resetDemoWorkspace() {
     } else {
       workspace.closeNote()
     }
-    ElMessage.success('演示工作区已重置')
+    toast.success('演示工作区已重置')
   }, '重置失败')
 }
 
@@ -282,7 +282,7 @@ async function openNoteFromAgent(noteId: number) {
     const status = getHttpStatus(error)
     if (status === 403 || status === 404) {
       unavailableAgentNoteIds.value = new Set(unavailableAgentNoteIds.value).add(noteId)
-      ElMessage.warning('该引用笔记已删除或无权访问')
+      toast.warning('该引用笔记已删除或无权访问')
     }
     handleRequestFailure(error)
   }
@@ -383,7 +383,7 @@ function openInspector() {
 
 function openShareSettings() {
   if (!canShare.value) {
-    ElMessage.warning('当前演示未开放分享能力')
+    toast.warning('当前演示未开放分享能力')
     return
   }
   agentVisible.value = false
@@ -409,7 +409,7 @@ async function onHistoryRestored() {
   closeActivePanel()
   try {
     await workspace.reloadActiveNote()
-    ElMessage.success('已恢复到该版本')
+    toast.success('已恢复到该版本')
   } catch (error) {
     handleRequestFailure(error)
   }

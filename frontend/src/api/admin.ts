@@ -11,6 +11,8 @@ import type {
   DemoRelease,
   DemoWorkspaceToken,
   SiteConfig,
+  VectorIndexRebuildResult,
+  VectorIndexStatus,
 } from '@/types/api'
 
 export function getDemoConfig() {
@@ -71,4 +73,17 @@ export function updateAiConfig(data: AdminAiConfigUpdate) {
 
 export function testAiConfig(data?: AdminAiConfigTestRequest) {
   return request<AdminAiConfigTestResponse>({ url: '/admin/ai/test', method: 'post', data })
+}
+
+export function getVectorIndexStatus() {
+  return request<VectorIndexStatus>({ url: '/admin/ai/index', method: 'get' })
+}
+
+/** One batch of the cursor-paged rebuild; call again while hasMore is true. */
+export function rebuildVectorIndex(afterId: number) {
+  return request<VectorIndexRebuildResult>({
+    url: '/admin/ai/index/rebuild',
+    method: 'post',
+    params: { afterId },
+  })
 }

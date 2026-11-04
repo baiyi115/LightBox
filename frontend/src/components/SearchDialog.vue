@@ -334,7 +334,7 @@ function escapeHtml(value: string) {
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(30, 31, 33, 0.28);
+  background: var(--lb-backdrop);
 }
 
 .search-dialog {
@@ -569,23 +569,23 @@ kbd {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px dashed var(--lb-accent, #10b981);
+  border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-md);
-  background: rgba(16, 185, 129, 0.05);
+  background: var(--lb-surface-subtle);
   color: var(--lb-text);
   font-size: 13.5px;
   cursor: pointer;
   text-align: left;
-  transition: all 0.15s ease;
+  transition: background-color var(--lb-motion-fast), border-color var(--lb-motion-fast);
 }
 
 .ai-trigger-btn:hover {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: var(--lb-accent-strong, #059669);
+  background: var(--lb-surface-hover);
+  border-color: var(--lb-border-strong);
 }
 
 .ai-spark-icon {
-  color: var(--lb-accent, #10b981);
+  color: var(--lb-accent);
   font-size: 16px;
   flex-shrink: 0;
 }

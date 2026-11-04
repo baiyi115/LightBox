@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
 import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -31,7 +31,7 @@ function createNote() {
   runAsyncAction(async () => {
     await workspace.createNote()
     emit('close')
-    ElMessage.success('已新建页面')
+    toast.success('已新建页面')
   }, '新建页面失败')
 }
 

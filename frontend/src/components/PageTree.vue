@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { Delete, Document, EditPen, Plus, Top } from '@element-plus/icons-vue'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { showUndoToast } from '@/composables/useUndoToast'
@@ -84,7 +84,7 @@ function toggle(noteId: number) {
 function createRootPage() {
   runAsyncAction(async () => {
     await workspace.createNote({ parentId: null })
-    ElMessage.success('已新建页面')
+    toast.success('已新建页面')
   }, '新建页面失败')
 }
 
@@ -92,7 +92,7 @@ function createChildPage(parentId: number) {
   runAsyncAction(async () => {
     await workspace.createChildNote(parentId)
     expandedIds.value = new Set(expandedIds.value).add(parentId)
-    ElMessage.success('已新建子页面')
+    toast.success('已新建子页面')
   }, '新建子页面失败')
 }
 
@@ -119,7 +119,7 @@ function dropOn(target: NoteTreeNode, position: PageDropPosition) {
   const draggedNode = findNode(noteTree.value, dragged)
   if (!draggedNode) return
   if (collectIds(draggedNode).has(target.id)) {
-    ElMessage.warning('不能把页面移动到自己的子页面里')
+    toast.warning('不能把页面移动到自己的子页面里')
     return
   }
 
@@ -217,7 +217,7 @@ function confirmRename(noteId: number) {
   runAsyncAction(async () => {
     await workspace.renameNote(noteId, title)
     cancelRename()
-    ElMessage.success('页面已重命名')
+    toast.success('页面已重命名')
   }, '页面重命名失败')
 }
 

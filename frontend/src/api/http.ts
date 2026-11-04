@@ -1,5 +1,5 @@
 ﻿import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import type { ApiResponse, TokenScope } from '@/types/api'
 import { markHandledError } from '@/utils/handledError'
 
@@ -78,11 +78,11 @@ export function expireAuthSession(): void {
   if (authExpiredNotified) return
   authExpiredNotified = true
   if (scope === 'demo') {
-    ElMessage.error('演示会话已过期')
+    toast.error('演示会话已过期')
   } else if (scope === 'template') {
-    ElMessage.error('模板会话已过期')
+    toast.error('模板会话已过期')
   } else {
-    ElMessage.error('登录已过期，请重新登录')
+    toast.error('登录已过期，请重新登录')
   }
   void Promise.resolve(authExpiredRedirect?.()).catch(() => undefined)
 }
@@ -109,7 +109,7 @@ instance.interceptors.response.use(
     if (body.code === 0) {
       return response
     }
-    ElMessage.error(body.message || '请求失败')
+    toast.error(body.message || '请求失败')
     return Promise.reject(markHandledError(new Error(body.message || `业务错误(code=${body.code})`)))
   },
   (error: AxiosError<ApiResponse<unknown>>) => {
@@ -123,9 +123,9 @@ instance.interceptors.response.use(
     } else if (status === 409 && /^\/notes\/\d+$/.test(requestUrl)) {
       // Note save conflicts are surfaced by the editor's conflict dialog.
     } else if (status === 503) {
-      ElMessage.error(message || '服务暂时不可用，请稍后重试')
+      toast.error(message || '服务暂时不可用，请稍后重试')
     } else {
-      ElMessage.error(message || error.message || '网络错误')
+      toast.error(message || error.message || '网络错误')
     }
     return Promise.reject(markHandledError(error))
   },

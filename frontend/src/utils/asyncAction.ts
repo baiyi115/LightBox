@@ -1,4 +1,4 @@
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { isHandledError } from './handledError'
 
 export function runAsyncAction<T>(action: () => T | Promise<T>, fallbackMessage = '操作失败'): void {
@@ -21,7 +21,7 @@ export async function withAsyncAction<T>(
 
 export function reportAsyncActionError(error: unknown, fallbackMessage = '操作失败'): void {
   if (isHandledError(error)) return
-  ElMessage.error(getErrorMessage(error) || fallbackMessage)
+  toast.error(getErrorMessage(error) || fallbackMessage)
 }
 
 function getErrorMessage(error: unknown): string {

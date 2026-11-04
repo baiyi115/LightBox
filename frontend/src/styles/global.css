@@ -34,6 +34,12 @@
   --lb-yellow-text: #8a5a00;
   --lb-green-bg: #eaf7ef;
   --lb-green-text: #2e7d4f;
+  --lb-diff-added-bg: #e9f6ee;
+  --lb-diff-added-text: #1d6b3c;
+  --lb-diff-removed-bg: #fdecea;
+  --lb-diff-removed-text: #a33125;
+  --lb-diff-gutter: #a5a39d;
+  --lb-backdrop: rgba(30, 31, 33, 0.28);
   --lb-border-light: rgba(15, 23, 42, 0.08);
 
   --lb-inverse-bg: #2f2f2c;
@@ -79,23 +85,6 @@
   --lb-z-popover: 2700;
   --lb-z-dialog: 2800;
   --lb-z-toast: 3000;
-
-  --border-color: var(--lb-border);
-  --brand-color: var(--lb-accent);
-  --text-primary: var(--lb-text-strong);
-  --text-secondary: var(--lb-text-muted);
-  --text-muted: var(--lb-text-faint);
-  --bg-subtle: var(--lb-panel-bg);
-  --color-text: var(--lb-text);
-  --color-text-muted: var(--lb-text-muted);
-  --color-hover: var(--lb-surface-hover);
-  --color-active: var(--lb-surface-active);
-  --bg-page: var(--lb-editor-bg);
-  --bg-sidebar: var(--lb-sidebar-bg);
-  --bg-hover: #f1f1ef;
-  --border-light: var(--lb-border-light);
-  --green-bg: var(--lb-green-bg);
-  --green-text: var(--lb-green-text);
 }
 
 /*
@@ -140,6 +129,12 @@
   --lb-yellow-text: #e0b25c;
   --lb-green-bg: rgba(80, 190, 130, 0.16);
   --lb-green-text: #6ecf9a;
+  --lb-diff-added-bg: rgba(80, 190, 130, 0.14);
+  --lb-diff-added-text: #7ed7a4;
+  --lb-diff-removed-bg: rgba(242, 112, 92, 0.14);
+  --lb-diff-removed-text: #f39c8e;
+  --lb-diff-gutter: #6b6964;
+  --lb-backdrop: rgba(0, 0, 0, 0.58);
 
   /* Inverse surfaces are the dark tooltips/toasts in light mode, so they flip. */
   --lb-inverse-bg: #f2f1ee;
@@ -157,8 +152,6 @@
   --lb-scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --lb-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
   --lb-scrollbar-thumb-active: rgba(255, 255, 255, 0.34);
-
-  --bg-hover: #2f2f2d;
 
   /* Element Plus reads these for the few widgets we use (loading, messages). */
   --el-bg-color: var(--lb-surface);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { isAxiosError } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { register as registerApi } from '@/api/auth'
@@ -27,11 +27,11 @@ function switchMode(next: 'login' | 'register') {
 
 async function submit() {
   if (!form.username || !form.password) {
-    ElMessage.warning('请输入用户名和密码')
+    toast.warning('请输入用户名和密码')
     return
   }
   if (mode.value === 'register' && !form.email) {
-    ElMessage.warning('请输入邮箱')
+    toast.warning('请输入邮箱')
     return
   }
 
@@ -43,11 +43,11 @@ async function submit() {
         password: form.password,
         email: form.email,
       })
-      ElMessage.success('注册成功，请登录')
+      toast.success('注册成功，请登录')
       mode.value = 'login'
     } else {
       await authStore.login(form.username, form.password)
-      ElMessage.success('登录成功')
+      toast.success('登录成功')
       const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
         ? route.query.redirect
         : '/'
@@ -63,7 +63,7 @@ async function submit() {
       : err instanceof Error
         ? err.message
         : '操作失败'
-    ElMessage.error(message || '操作失败')
+    toast.error(message || '操作失败')
   } finally {
     loading.value = false
   }

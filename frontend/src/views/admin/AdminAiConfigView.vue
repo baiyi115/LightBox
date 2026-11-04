@@ -12,7 +12,7 @@ import {
   Timer,
   View,
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { getAiConfig, testAiConfig, updateAiConfig } from '@/api/admin'
 import { isHandledError } from '@/utils/handledError'
 import type {
@@ -82,7 +82,7 @@ async function loadConfig() {
     form.apiKey = ''
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '加载 AI 配置失败')
+      toast.error(err instanceof Error ? err.message : '加载 AI 配置失败')
     }
   } finally {
     loading.value = false
@@ -91,11 +91,11 @@ async function loadConfig() {
 
 async function handleSave() {
   if (!form.baseUrl.trim()) {
-    ElMessage.warning('请输入 AI 服务的 Base URL')
+    toast.warning('请输入 AI 服务的 Base URL')
     return
   }
   if (!form.model.trim()) {
-    ElMessage.warning('请输入对话模型名称')
+    toast.warning('请输入对话模型名称')
     return
   }
 
@@ -116,10 +116,10 @@ async function handleSave() {
     currentConfig.value = updated
     form.apiKey = ''
     form.embeddingApiKey = ''
-    ElMessage.success('AI 与向量检索配置已保存并即时生效')
+    toast.success('AI 与向量检索配置已保存并即时生效')
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '保存配置失败')
+      toast.error(err instanceof Error ? err.message : '保存配置失败')
     }
   } finally {
     saving.value = false
@@ -128,7 +128,7 @@ async function handleSave() {
 
 async function handleTestChat() {
   if (!form.baseUrl.trim()) {
-    ElMessage.warning('请先输入 Base URL 再进行测试')
+    toast.warning('请先输入 Base URL 再进行测试')
     return
   }
 
@@ -143,9 +143,9 @@ async function handleTestChat() {
     })
     chatTestResult.value = res
     if (res.success) {
-      ElMessage.success(`对话模型测试成功 (耗时 ${res.latencyMs}ms)`)
+      toast.success(`对话模型测试成功 (耗时 ${res.latencyMs}ms)`)
     } else {
-      ElMessage.error(`对话模型测试失败: ${res.message}`)
+      toast.error(`对话模型测试失败: ${res.message}`)
     }
   } catch (err) {
     if (!isHandledError(err)) {
@@ -156,7 +156,7 @@ async function handleTestChat() {
         message: msg,
         latencyMs: 0,
       }
-      ElMessage.error(msg)
+      toast.error(msg)
     }
   } finally {
     testingChat.value = false
@@ -169,11 +169,11 @@ async function handleTestEmbedding() {
     : form.baseUrl.trim()
 
   if (!effectiveBaseUrl) {
-    ElMessage.warning('请先输入 Base URL 再进行测试')
+    toast.warning('请先输入 Base URL 再进行测试')
     return
   }
   if (!form.embeddingModel?.trim()) {
-    ElMessage.warning('请先输入 Embedding 模型名称再进行测试')
+    toast.warning('请先输入 Embedding 模型名称再进行测试')
     return
   }
 
@@ -191,9 +191,9 @@ async function handleTestEmbedding() {
     embeddingTestResult.value = res
     if (res.success) {
       const dimInfo = res.dimension ? `，向量维度: ${res.dimension}` : ''
-      ElMessage.success(`Embedding 接口测试成功 (耗时 ${res.latencyMs}ms${dimInfo})`)
+      toast.success(`Embedding 接口测试成功 (耗时 ${res.latencyMs}ms${dimInfo})`)
     } else {
-      ElMessage.error(`Embedding 测试失败: ${res.message}`)
+      toast.error(`Embedding 测试失败: ${res.message}`)
     }
   } catch (err) {
     if (!isHandledError(err)) {
@@ -204,7 +204,7 @@ async function handleTestEmbedding() {
         message: msg,
         latencyMs: 0,
       }
-      ElMessage.error(msg)
+      toast.error(msg)
     }
   } finally {
     testingEmbedding.value = false

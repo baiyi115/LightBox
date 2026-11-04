@@ -10,7 +10,7 @@ import {
   Refresh,
   RefreshRight,
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   createPreviewCode,
   createTemplateSession,
@@ -43,7 +43,7 @@ async function reload() {
     releases.value = await listDemoReleases()
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '加载发布历史失败')
+      toast.error(err instanceof Error ? err.message : '加载发布历史失败')
     }
   } finally {
     loading.value = false
@@ -58,7 +58,7 @@ async function openTemplate() {
     await router.push({ name: 'admin-template' })
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '打开模板工作区失败')
+      toast.error(err instanceof Error ? err.message : '打开模板工作区失败')
     }
   } finally {
     busy.value = false
@@ -77,11 +77,11 @@ async function publish() {
   busy.value = true
   try {
     await publishDemoRelease()
-    ElMessage.success('已成功发布新演示版本快照')
+    toast.success('已成功发布新演示版本快照')
     await reload()
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '发布演示版本失败')
+      toast.error(err instanceof Error ? err.message : '发布演示版本失败')
     }
   } finally {
     busy.value = false
@@ -101,11 +101,11 @@ async function rollback(item: DemoRelease) {
   busy.value = true
   try {
     await rollbackDemoRelease(item.id)
-    ElMessage.success(`已成功回滚至版本 v${item.version}`)
+    toast.success(`已成功回滚至版本 v${item.version}`)
     await reload()
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '回滚失败')
+      toast.error(err instanceof Error ? err.message : '回滚失败')
     }
   } finally {
     busy.value = false
@@ -118,10 +118,10 @@ async function makePreviewCode() {
     preview.value = await createPreviewCode()
     const origin = window.location.origin
     previewUrl.value = `${origin}/demo?code=${encodeURIComponent(preview.value.code)}`
-    ElMessage.success('已生成专属预览码与访问链接')
+    toast.success('已生成专属预览码与访问链接')
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '生成预览码失败')
+      toast.error(err instanceof Error ? err.message : '生成预览码失败')
     }
   } finally {
     busy.value = false
@@ -131,12 +131,12 @@ async function makePreviewCode() {
 async function copyPreviewUrl() {
   if (!previewUrl.value) return
   await copyText(previewUrl.value)
-  ElMessage.success('预览链接已复制到剪贴板')
+  toast.success('预览链接已复制到剪贴板')
 }
 
 async function copyChecksum(hash: string) {
   await copyText(hash)
-  ElMessage.success('快照哈希校验和已复制')
+  toast.success('快照哈希校验和已复制')
 }
 </script>
 

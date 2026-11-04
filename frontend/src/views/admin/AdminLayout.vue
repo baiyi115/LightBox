@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Admin-only chrome; keeping it out of the workspace entry chunk.
+import '@/styles/admin.css'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {

@@ -14,7 +14,7 @@ import {
   Star,
   StarFilled,
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
@@ -94,7 +94,7 @@ function copyShareLink() {
   runAsyncAction(async () => {
     if (!publicShareUrl.value) return
     await copyText(publicShareUrl.value)
-    ElMessage.success('已复制分享链接')
+    toast.success('已复制分享链接')
   }, '复制分享链接失败')
 }
 

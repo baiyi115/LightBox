@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { Check, Lock, Refresh, Unlock } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import {
   getDemoConfig,
   getSiteConfig,
@@ -68,7 +68,7 @@ async function reload() {
     site.value = siteConfig
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '加载配置失败')
+      toast.error(err instanceof Error ? err.message : '加载配置失败')
     }
   } finally {
     loading.value = false
@@ -98,10 +98,10 @@ async function save() {
       .filter(Boolean)
     const config = await updateDemoConfig({ ...form })
     applyConfig(config)
-    ElMessage.success('演示沙箱配置已成功保存')
+    toast.success('演示沙箱配置已成功保存')
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '保存失败')
+      toast.error(err instanceof Error ? err.message : '保存失败')
     }
   } finally {
     saving.value = false
@@ -124,10 +124,10 @@ async function toggleRegistration() {
   togglingSite.value = true
   try {
     site.value = await updateSiteConfig(nextState)
-    ElMessage.success(site.value.registrationEnabled ? '全站已开启用户注册' : '全站已关闭用户注册')
+    toast.success(site.value.registrationEnabled ? '全站已开启用户注册' : '全站已关闭用户注册')
   } catch (err) {
     if (!isHandledError(err)) {
-      ElMessage.error(err instanceof Error ? err.message : '更新站点注册状态失败')
+      toast.error(err instanceof Error ? err.message : '更新站点注册状态失败')
     }
   } finally {
     togglingSite.value = false

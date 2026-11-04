@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { closeUndoToast, runUndoToastAction, undoToastState } from '@/composables/useUndoToast'
 
 async function undo() {
   try {
     await runUndoToastAction()
-    ElMessage.success('已撤销删除')
+    toast.success('已撤销删除')
   } catch {
-    ElMessage.error('撤销失败，请到回收站恢复')
+    toast.error('撤销失败，请到回收站恢复')
   }
 }
 

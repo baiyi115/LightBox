@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { Check, Close, CollectionTag, Delete, EditPen, MagicStick } from '@element-plus/icons-vue'
 import { createTag, deleteTags, deleteUnusedTags, updateTag } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
@@ -67,7 +67,7 @@ function startEdit(tag: TagResponse) {
 async function saveEdit(tag: TagResponse) {
   const name = draftName.value.trim()
   if (!name) {
-    ElMessage.warning('标签名称不能为空')
+    toast.warning('标签名称不能为空')
     return
   }
   busy.value = true
@@ -76,7 +76,7 @@ async function saveEdit(tag: TagResponse) {
     editingId.value = null
     await workspace.loadTags()
     await workspace.loadNotes(false, { activate: false })
-    ElMessage.success('标签已更新')
+    toast.success('标签已更新')
   } catch (error) {
     reportAsyncActionError(error, '标签更新失败')
   } finally {
@@ -92,7 +92,7 @@ async function createNewTag() {
     await createTag({ name, color: null })
     newTagName.value = ''
     await workspace.loadTags()
-    ElMessage.success('标签已创建')
+    toast.success('标签已创建')
   } catch (error) {
     reportAsyncActionError(error, '标签创建失败')
   } finally {
@@ -119,7 +119,7 @@ async function removeSelectedTags() {
       workspace.loadNotes(false, { activate: false }),
       workspace.reloadActiveNote(),
     ])
-    ElMessage.success('标签已删除')
+    toast.success('标签已删除')
   } catch (error) {
     reportAsyncActionError(error, '标签删除失败')
   } finally {
@@ -139,7 +139,7 @@ async function cleanUnusedTags() {
   try {
     const count = await deleteUnusedTags()
     await workspace.loadTags()
-    ElMessage.success(count ? `已清理 ${count} 个标签` : '没有需要清理的标签')
+    toast.success(count ? `已清理 ${count} 个标签` : '没有需要清理的标签')
   } catch (error) {
     reportAsyncActionError(error, '未使用标签清理失败')
   } finally {
@@ -244,7 +244,7 @@ async function cleanUnusedTags() {
   position: fixed;
   inset: 0;
   z-index: var(--lb-z-panel);
-  background: rgba(30, 32, 34, 0.18); /* modal backdrop */
+  background: var(--lb-backdrop);
 }
 
 .tag-panel {
