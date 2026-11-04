@@ -54,6 +54,10 @@
   --lb-radius-sm: 6px;
   --lb-radius-md: 8px;
   --lb-radius-lg: 12px;
+  /* Squircle profile for every rounded surface; the @supports block at the end
+     of this file applies it, and browsers without corner-shape ignore it. */
+  --lb-corner-shape: superellipse(2.5);
+  --lb-corner-shape-round: round;
   --lb-space-1: 4px;
   --lb-space-2: 8px;
   --lb-space-3: 12px;
@@ -643,29 +647,50 @@ a {
  * same G2 profile, so 6/8/12px corners read as one shape family instead of
  * three different arcs. Exponent 2.5 keeps the G2 joint (zero curvature where
  * the corner meets the edge) while still reading round at small sizes — the
- * canonical squircle (4) squares off 8px buttons. Circles and pills stay
- * circular: a superellipse would flatten them.
+ * canonical squircle (4) squares off 8px buttons.
+ *
+ * Pseudo-elements need their own selectors: `*` does not match ::before/::after,
+ * and a few surfaces are painted there.
  */
 @supports (corner-shape: superellipse(2.5)) {
-  * {
-    corner-shape: superellipse(2.5);
+  *,
+  *::before,
+  *::after {
+    corner-shape: var(--lb-corner-shape);
   }
 
+  /*
+   * A radius equal to half the box (dots, pills, toggle bars, avatars) must
+   * stay circular: a superellipse there flattens the ends into a rounded
+   * rectangle. Give any new circular surface the .lb-round class. Element Plus
+   * widgets that draw circles (switch core/action, avatar, radio, timeline
+   * node) would need the same opt-out if they are ever imported.
+   */
   :where(
+    .lb-round,
     .lb-loading-dots > span,
     .tag-dot,
     .current-tag,
     .share-toggle,
     .editor-meta__more,
+    .editor-meta__tag,
     .block-handle__dots i,
     .user-avatar,
     .pulse-dot,
     .edited-time__dot,
     .tool-trace__pulse,
-    .tool-step__dot
+    .tool-step__dot,
+    .switcher-row--active::before,
+    .page-row--drop-before::before,
+    .page-row--drop-after::after
   ) {
-    corner-shape: round;
+    corner-shape: var(--lb-corner-shape-round);
   }
+}
+
+/* Opt-out for any new circular surface; no-op where corner-shape is unsupported. */
+.lb-round {
+  corner-shape: var(--lb-corner-shape-round);
 }
 
 @media (forced-colors: active) {
