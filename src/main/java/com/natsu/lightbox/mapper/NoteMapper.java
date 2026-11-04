@@ -11,7 +11,7 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
     @Select("SELECT * FROM note WHERE id=#{id} FOR UPDATE")
     NoteEntity lockForAiTags(@Param("id") Long id);
 
-    @Select("SELECT id, user_id, parent_id, title, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note " +
+    @Select("SELECT id, user_id, parent_id, title, icon, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note " +
             "WHERE user_id = #{userId} " +
             "AND deleted_at IS NULL " +
             "AND (title LIKE CONCAT('%', #{keyword}, '%') " +
@@ -31,7 +31,7 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
     long countByLike(@Param("userId") Long userId,
                      @Param("keyword") String keyword);
 
-    @Select("SELECT id, user_id, parent_id, title, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note " +
+    @Select("SELECT id, user_id, parent_id, title, icon, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note " +
             "WHERE user_id = #{userId} " +
             "AND deleted_at IS NULL " +
             "AND MATCH(title, content_plain) AGAINST (#{keyword}) " +

@@ -268,9 +268,16 @@ function escapeHtml(value: string) {
                     @mouseenter="highlightedIndex = index"
                     @click="openNote(item.noteId)"
                   >
-                    <span class="search-result__mark" aria-hidden="true"><el-icon><Document /></el-icon></span>
+                    <span class="search-result__mark" aria-hidden="true">
+                      <span v-if="item.icon">{{ item.icon }}</span>
+                      <el-icon v-else><Document /></el-icon>
+                    </span>
                     <span class="search-result__body">
                       <span class="search-result__title" v-html="titleHighlightHtml(item.title)" />
+                      <span v-if="item.path || item.updatedAt" class="search-result__meta">
+                        <span v-if="item.path" class="search-result__path">{{ item.path }}</span>
+                        <span v-if="item.updatedAt">{{ formatShortTime(item.updatedAt) }}</span>
+                      </span>
                       <span class="search-result__excerpt" v-html="safeHighlightHtml(item.highlight)" />
                     </span>
                   </button>
@@ -456,6 +463,21 @@ kbd {
   color: var(--lb-text-strong);
   font-size: 14px;
   font-weight: 650;
+}
+
+.search-result__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lb-text-faint);
+  font-size: 11px;
+}
+
+.search-result__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-result__excerpt {

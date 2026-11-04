@@ -213,6 +213,7 @@ export interface TagResponse {
 export interface NoteSummary {
   id: number
   title: string
+  icon?: string | null
   parentId: number | null
   sortOrder: number
   pinned: boolean
@@ -224,6 +225,9 @@ export interface NoteSummary {
 export interface NoteDetail {
   id: number
   title: string
+  icon?: string | null
+  /** A preset id or an absolute image URL; resolved to CSS by the editor. */
+  cover?: string | null
   contentMd: string
   summary?: string | null
   summaryStale?: boolean
@@ -250,6 +254,7 @@ export interface NoteSaveResult {
 export interface NoteTreeNode {
   id: number
   title: string
+  icon?: string | null
   parentId: number | null
   sortOrder: number
   children: NoteTreeNode[]
@@ -286,6 +291,8 @@ export interface NoteShare {
 export interface PublicNote {
   id: number
   title: string
+  icon?: string | null
+  cover?: string | null
   contentMd: string
   contentPlain: string
   tags: TagResponse[]
@@ -295,7 +302,11 @@ export interface PublicNote {
 export interface NoteSearchHit {
   noteId: number
   title: string
+  icon?: string | null
   highlight: string
+  /** Ancestor titles from the root down, joined with " / ". */
+  path?: string
+  updatedAt?: string
 }
 
 export interface ImageUploadResult {
@@ -325,6 +336,8 @@ export interface CreateNotePayload {
   sortOrder?: number | null
   pinned?: boolean
   tagIds?: number[]
+  icon?: string | null
+  cover?: string | null
 }
 
 /** Pin and tags have their own endpoints, so a content save never overwrites them. */
@@ -339,6 +352,10 @@ export interface UpdateNotePayload {
 
 export interface UpdateNoteMetaPayload {
   pinned?: boolean
+  /** Omit to leave unchanged; an empty string clears the icon. */
+  icon?: string | null
+  /** Omit to leave unchanged; an empty string clears the cover. */
+  cover?: string | null
 }
 
 /** Moving a page is navigation, not a content edit, so it carries no version. */

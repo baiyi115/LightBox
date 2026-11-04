@@ -1,0 +1,99 @@
+package com.natsu.lightbox.service.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import com.natsu.lightbox.common.PageResponse;
+import com.natsu.lightbox.common.metrics.LightboxMetrics;
+import com.natsu.lightbox.dto.NoteSearchRequest;
+import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.mapper.NoteMapper;
+import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.vo.NoteSearchResponse;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+
+@ExtendWith(MockitoExtension.class)
+class NoteKeywordSearcherTest {
+
+    @Mock private NoteMapper noteMapper;
+    @Mock private LightboxMetrics metrics;
+
+    @BeforeAll
+    static void initTableInfo() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, NoteEntity.class);
+    }
+
+    @Test
+    void snippetShouldCenterOnTheFirstHitAndHighlightEveryMatch() {
+        String plain = "a".repeat(200) + " Needle here, needle again " + "b".repeat(200);
+
+        String snippet = NoteKeywordSearcher.snippet(plain, "needle", 60);
+
+        assertThat(snippet).startsWith("...").endsWith("...");
+        assertThat(snippet).contains("<em>Needle</em>").contains("<em>needle</em>");
+        assertThat(snippet.length()).isLessThanOrEqualTo(60 + 6 + 18);
+    }
+
+    @Test
+    void snippetShouldFallBackToSummaryWhenKeywordIsMissing() {
+        String snippet = NoteKeywordSearcher.snippet("hello world", "absent", 140);
+
+        assertThat(snippet).isEqualTo("hello world").doesNotContain("<em>");
+    }
+
+    @Test
+    void searchShouldReturnPathIconAndKeywordCentredSnippet() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("release");
+        NoteEntity hit = note(12L, "Release notes", 11L);
+        hit.setIcon("🚀");
+        hit.setContentPlain("a".repeat(200) + " release checklist " + "b".repeat(200));
+        hit.setUpdatedAt(LocalDateTime.of(2026, 1, 2, 3, 4));
+        NoteEntity guides = note(10L, "Guides", null);
+        NoteEntity deploy = note(11L, "Deploy", 10L);
+
+        when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
+        when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(1L);
+        when(noteMapper.selectList(any())).thenReturn(List.of(guides, deploy));
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics).search(request);
+        }
+
+        NoteSearchResponse result = response.getRecords().get(0);
+        assertThat(result.getPath()).isEqualTo("Guides / Deploy");
+        assertThat(result.getIcon()).isEqualTo("🚀");
+        assertThat(result.getUpdatedAt()).isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4));
+        assertThat(result.getHighlight()).contains("<em>release</em>");
+    }
+
+    @Test
+    void escapeLikeShouldNeutraliseWildcards() {
+        assertThat(NoteKeywordSearcher.escapeLike("100%_a\\b")).isEqualTo("100\\%\\_a\\\\b");
+    }
+
+    private static NoteEntity note(Long id, String title, Long parentId) {
+        NoteEntity note = new NoteEntity();
+        note.setId(id);
+        note.setTitle(title);
+        note.setParentId(parentId);
+        return note;
+    }
+}
