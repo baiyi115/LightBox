@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.entity.DemoSessionEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.mapper.TagMapper;
@@ -26,7 +25,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class DemoWorkspaceDataCleanerTest {
 
     @Mock private NoteMapper noteMapper;
-    @Mock private FolderMapper folderMapper;
     @Mock private TagMapper tagMapper;
     @Mock private AgentConversationMapper conversationMapper;
     @Mock private OperationLogMapper operationLogMapper;
@@ -39,7 +37,7 @@ class DemoWorkspaceDataCleanerTest {
     @BeforeEach
     void setUp() {
         cleaner = new DemoWorkspaceDataCleaner(
-            noteMapper, folderMapper, tagMapper, conversationMapper,
+            noteMapper, tagMapper, conversationMapper,
             operationLogMapper, demoSessionMapper, userMapper, resources);
     }
 
@@ -54,11 +52,10 @@ class DemoWorkspaceDataCleanerTest {
 
         verify(resources).queueCurrentImages(10L);
         assertThat(target.userId()).isEqualTo(10L);
-        InOrder order = inOrder(conversationMapper, noteMapper, folderMapper, tagMapper,
+        InOrder order = inOrder(conversationMapper, noteMapper, tagMapper,
             operationLogMapper, demoSessionMapper, userMapper, resources);
         order.verify(conversationMapper).delete(any());
         order.verify(noteMapper).delete(any());
-        order.verify(folderMapper).delete(any());
         order.verify(tagMapper).delete(any());
         order.verify(operationLogMapper).delete(any());
         order.verify(demoSessionMapper).deleteById("session-1");

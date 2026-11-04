@@ -14,7 +14,7 @@ public class AgentActionRequestResponse {
     private String status;
     private Long runId;
     private Long noteId;
-    private Long folderId;
+    private Long parentId;
     private String title;
     private String contentPreview;
     private String contentMd;
@@ -30,7 +30,7 @@ public class AgentActionRequestResponse {
             .status("pending")
             .runId(action.getRunId())
             .noteId(action.getNoteId())
-            .folderId(action.getFolderId())
+            .parentId(action.getParentId())
             .title(action.getTitle())
             .contentPreview(preview(action.getContentMd()))
             .contentMd(action.getContentMd()).baseContentMd(action.getBaseContentMd())

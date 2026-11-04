@@ -2,7 +2,6 @@ package com.natsu.lightbox.service.demo;
 
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
-import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.entity.NoteShareEntity;
@@ -10,7 +9,6 @@ import com.natsu.lightbox.entity.NoteTagEntity;
 import com.natsu.lightbox.entity.TagEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentMessageMapper;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
@@ -25,7 +23,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class DemoWorkspaceCloner {
 
-    private final FolderMapper folderMapper;
     private final NoteMapper noteMapper;
     private final TagMapper tagMapper;
     private final NoteTagMapper noteTagMapper;
@@ -36,8 +33,7 @@ public class DemoWorkspaceCloner {
     private final DemoReferenceRewriter referenceRewriter;
     private final DemoResources resources;
 
-    public DemoWorkspaceCloner(FolderMapper folderMapper,
-                               NoteMapper noteMapper,
+    public DemoWorkspaceCloner(NoteMapper noteMapper,
                                TagMapper tagMapper,
                                NoteTagMapper noteTagMapper,
                                NoteRevisionMapper noteRevisionMapper,
@@ -46,7 +42,6 @@ public class DemoWorkspaceCloner {
                                AgentMessageMapper messageMapper,
                                DemoReferenceRewriter referenceRewriter,
                                DemoResources resources) {
-        this.folderMapper = folderMapper;
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
@@ -60,28 +55,38 @@ public class DemoWorkspaceCloner {
 
     public DemoCloneResult clone(DemoWorkspaceSnapshot snapshot, Long userId) {
         snapshot = resources.prepare(snapshot, userId, false);
-        Map<String, Long> folderIds = insertFolders(snapshot, userId);
+        Map<String, Long> folderIds = insertLegacyFolderPages(snapshot, userId);
         Map<String, Long> tagIds = insertTags(snapshot, userId);
-        Map<String, Long> noteIds = insertNotes(snapshot, userId, folderIds);
-        restoreFolderParents(snapshot, folderIds);
-        restoreNotes(snapshot, noteIds, folderIds, userId);
+        Map<String, Long> noteIds = insertNotes(snapshot, userId);
+        restoreHierarchy(snapshot, noteIds, folderIds, userId);
         insertNoteTags(snapshot, noteIds, tagIds);
         insertRevisions(snapshot, userId, noteIds, folderIds);
         insertShares(snapshot, userId, noteIds);
         Map<String, Long> conversationIds = insertConversations(snapshot, userId);
-        insertMessages(snapshot, conversationIds, noteIds, folderIds, userId);
+        insertMessages(snapshot, conversationIds, noteIds, userId);
         return new DemoCloneResult(
             Map.copyOf(folderIds), Map.copyOf(tagIds), Map.copyOf(noteIds), Map.copyOf(conversationIds));
     }
 
-    private Map<String, Long> insertFolders(DemoWorkspaceSnapshot snapshot, Long userId) {
+    /**
+     * Releases published under the old folder model still carry a folder list.
+     * Each folder becomes an empty page so those releases stay navigable; new
+     * releases have no folders and this method is a no-op.
+     */
+    private Map<String, Long> insertLegacyFolderPages(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
+        LocalDateTime now = LocalDateTime.now();
         for (DemoWorkspaceSnapshot.FolderItem item : snapshot.folders()) {
-            FolderEntity entity = new FolderEntity();
+            NoteEntity entity = new NoteEntity();
             entity.setUserId(userId);
-            entity.setName(item.name());
+            entity.setTitle(item.name());
+            entity.setContentMd("");
+            entity.setContentPlain("");
             entity.setSortOrder(item.sortOrder());
-            folderMapper.insert(entity);
+            entity.setPinned(false);
+            entity.setCreatedAt(now);
+            entity.setUpdatedAt(now);
+            noteMapper.insert(entity);
             ids.put(item.key(), entity.getId());
         }
         return ids;
@@ -100,9 +105,7 @@ public class DemoWorkspaceCloner {
         return ids;
     }
 
-    private Map<String, Long> insertNotes(DemoWorkspaceSnapshot snapshot,
-                                          Long userId,
-                                          Map<String, Long> folderIds) {
+    private Map<String, Long> insertNotes(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
         for (DemoWorkspaceSnapshot.NoteItem item : snapshot.notes()) {
             NoteEntity entity = new NoteEntity();
@@ -110,7 +113,6 @@ public class DemoWorkspaceCloner {
             entity.setTitle(item.title());
             entity.setContentMd(item.contentMd());
             entity.setContentPlain(item.contentPlain());
-            entity.setFolderId(folderIds.get(item.folderKey()));
             entity.setSortOrder(item.sortOrder());
             entity.setPinned(item.pinned());
             entity.setSummary(item.summary());
@@ -122,31 +124,36 @@ public class DemoWorkspaceCloner {
         return ids;
     }
 
-    private void restoreFolderParents(DemoWorkspaceSnapshot snapshot, Map<String, Long> folderIds) {
+    private void restoreHierarchy(DemoWorkspaceSnapshot snapshot,
+                                  Map<String, Long> noteIds,
+                                  Map<String, Long> folderIds,
+                                  Long userId) {
         for (DemoWorkspaceSnapshot.FolderItem item : snapshot.folders()) {
             Long parentId = folderIds.get(item.parentKey());
             if (parentId == null) {
                 continue;
             }
-            FolderEntity entity = new FolderEntity();
+            NoteEntity entity = new NoteEntity();
             entity.setId(folderIds.get(item.key()));
             entity.setParentId(parentId);
-            folderMapper.updateById(entity);
+            noteMapper.updateById(entity);
         }
-    }
-
-    private void restoreNotes(DemoWorkspaceSnapshot snapshot,
-                              Map<String, Long> noteIds,
-                              Map<String, Long> folderIds,
-                              Long userId) {
         for (DemoWorkspaceSnapshot.NoteItem item : snapshot.notes()) {
             NoteEntity entity = new NoteEntity();
             entity.setId(noteIds.get(item.key()));
-            entity.setParentId(noteIds.get(item.parentKey()));
-            entity.setFolderId(folderIds.get(item.folderKey()));
+            entity.setParentId(pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds));
             entity.setContentMd(referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId));
             noteMapper.updateById(entity);
         }
+    }
+
+    /** A v1 note hung off a folder; that folder's page is the note's parent now. */
+    private Long pageParent(String parentKey,
+                            String folderKey,
+                            Map<String, Long> noteIds,
+                            Map<String, Long> folderIds) {
+        Long parentId = noteIds.get(parentKey);
+        return parentId != null ? parentId : folderIds.get(folderKey);
     }
 
     private void insertNoteTags(DemoWorkspaceSnapshot snapshot,
@@ -181,8 +188,7 @@ public class DemoWorkspaceCloner {
             entity.setTitle(item.title());
             entity.setContentMd(referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId));
             entity.setContentPlain(item.contentPlain());
-            entity.setFolderId(folderIds.get(item.folderKey()));
-            entity.setParentId(noteIds.get(item.parentKey()));
+            entity.setParentId(pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds));
             entity.setSortOrder(item.sortOrder());
             entity.setPinned(item.pinned());
             entity.setCreatedAt(item.createdAt());
@@ -228,7 +234,6 @@ public class DemoWorkspaceCloner {
     private void insertMessages(DemoWorkspaceSnapshot snapshot,
                                 Map<String, Long> conversationIds,
                                 Map<String, Long> noteIds,
-                                Map<String, Long> folderIds,
                                 Long userId) {
         for (DemoWorkspaceSnapshot.MessageItem item : snapshot.messages()) {
             Long conversationId = conversationIds.get(item.conversationKey());
@@ -241,10 +246,19 @@ public class DemoWorkspaceCloner {
             entity.setContent(referenceRewriter.rewriteMarkdown(item.content(), noteIds, userId));
             entity.setStatus(item.status());
             entity.setToolName(item.toolName());
-            entity.setMetadataJson(referenceRewriter.rewriteMetadata(item.metadataJson(), noteIds, folderIds));
+            entity.setMetadataJson(legacyMetadata(item.metadataJson(), noteIds));
             entity.setCreatedAt(item.createdAt());
             entity.setUpdatedAt(item.updatedAt());
             messageMapper.insert(entity);
         }
+    }
+
+    /**
+     * Old tool metadata may point at a folder that only exists as a page after
+     * cloning. Folder ids are not part of the model anymore, so the stale field
+     * is dropped rather than left pointing at an unrelated note.
+     */
+    private String legacyMetadata(String metadataJson, Map<String, Long> noteIds) {
+        return referenceRewriter.rewriteMetadata(metadataJson, noteIds);
     }
 }

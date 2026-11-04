@@ -24,7 +24,6 @@ export type TokenScope = 'user' | 'demo' | 'template'
 export interface DemoCapabilities {
   NOTE_EDIT?: boolean
   NOTE_DELETE?: boolean
-  FOLDER_MANAGE?: boolean
   TAG_MANAGE?: boolean
   SHARE?: boolean
   IMAGE_UPLOAD?: boolean
@@ -211,18 +210,9 @@ export interface TagResponse {
   color: string | null
 }
 
-export interface FolderTreeNode {
-  id: number
-  name: string
-  parentId: number | null
-  sortOrder: number
-  children: FolderTreeNode[]
-}
-
 export interface NoteSummary {
   id: number
   title: string
-  folderId: number | null
   parentId: number | null
   sortOrder: number
   pinned: boolean
@@ -238,7 +228,6 @@ export interface NoteDetail {
   summary?: string | null
   summaryStale?: boolean
   summaryGeneratedAt?: string | null
-  folderId: number | null
   parentId: number | null
   sortOrder: number
   pinned: boolean
@@ -262,7 +251,6 @@ export interface NoteTreeNode {
   id: number
   title: string
   parentId: number | null
-  folderId: number | null
   sortOrder: number
   children: NoteTreeNode[]
 }
@@ -274,7 +262,6 @@ export interface NoteRevision {
   excerpt: string
   contentMd?: string
   contentPlain?: string
-  folderId?: number | null
   parentId?: number | null
   sortOrder?: number
   pinned?: boolean
@@ -328,7 +315,6 @@ export interface LoginPayload {
 export interface CreateNotePayload {
   title: string
   contentMd: string
-  folderId?: number | null
   parentId?: number | null
   sortOrder?: number | null
   pinned?: boolean
@@ -339,7 +325,6 @@ export interface CreateNotePayload {
 export interface UpdateNotePayload {
   title: string
   contentMd: string
-  folderId?: number | null
   parentId?: number | null
   sortOrder?: number | null
   /** Optimistic-lock guard: the version the client last saw. 409 when outdated. */
@@ -350,22 +335,18 @@ export interface UpdateNoteMetaPayload {
   pinned?: boolean
 }
 
+/** Moving a page is navigation, not a content edit, so it carries no version. */
+export interface MoveNotePayload {
+  parentId: number | null
+  /** Insert before this sibling; null appends to the end of the branch. */
+  beforeId?: number | null
+}
+
 export interface NoteQuery {
   pageNum?: number
   pageSize?: number
-  folderId?: number | null
   tagId?: number | null
   pinned?: boolean | null
-}
-
-export interface CreateFolderPayload {
-  name: string
-  parentId?: number | null
-  sortOrder?: number
-}
-
-export interface UpdateFolderPayload {
-  name: string
 }
 
 export interface CreateTagPayload {
@@ -389,8 +370,7 @@ export type LoginResponse = LoginResult
 export type CreateNoteRequest = CreateNotePayload
 export type UpdateNoteRequest = UpdateNotePayload
 export type UpdateNoteMetaRequest = UpdateNoteMetaPayload
-export type CreateFolderRequest = CreateFolderPayload
-export type UpdateFolderRequest = UpdateFolderPayload
+export type MoveNoteRequest = MoveNotePayload
 export type CreateTagRequest = CreateTagPayload
 export type UpdateTagRequest = UpdateTagPayload
 export type BatchDeleteTagsRequest = BatchDeleteTagsPayload

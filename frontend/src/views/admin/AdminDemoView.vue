@@ -26,7 +26,6 @@ const form = reactive<DemoConfigUpdate>({
   capabilities: {
     NOTE_EDIT: true,
     NOTE_DELETE: true,
-    FOLDER_MANAGE: true,
     TAG_MANAGE: true,
     SHARE: true,
     IMAGE_UPLOAD: true,
@@ -48,7 +47,6 @@ interface CapabilityMeta {
 const capabilityList: CapabilityMeta[] = [
   { key: 'NOTE_EDIT', label: '编辑笔记', desc: '允许沙箱访客编辑已有或新建笔记正文' },
   { key: 'NOTE_DELETE', label: '删除笔记', desc: '允许沙箱访客将笔记移至回收站或恢复' },
-  { key: 'FOLDER_MANAGE', label: '文件夹管理', desc: '允许新建、重命名与组织文件夹目录树' },
   { key: 'TAG_MANAGE', label: '标签管理', desc: '允许为笔记添加、关联或解绑标签' },
   { key: 'SHARE', label: '笔记分享', desc: '允许生成公开外部只读预览链接' },
   { key: 'IMAGE_UPLOAD', label: '图片上传', desc: '允许在编辑器中上传本地图片至沙箱' },

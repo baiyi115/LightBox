@@ -15,7 +15,6 @@ public class NoteSummaryResponse {
 
     private Long id;
     private String title;
-    private Long folderId;
     private Long parentId;
     private Integer sortOrder;
     private Boolean pinned;

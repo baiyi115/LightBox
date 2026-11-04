@@ -5,6 +5,8 @@ import java.util.List;
 
 public record DemoWorkspaceSnapshot(
     int schemaVersion,
+    // Only releases published before folders became pages use this list; their
+    // folders are replayed as empty pages when cloned. New releases leave it empty.
     List<FolderItem> folders,
     List<TagItem> tags,
     List<NoteItem> notes,

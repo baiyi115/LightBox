@@ -18,7 +18,7 @@ public class AgentPendingAction {
     private Long runId;
     private Long assistantMessageId;
     private Long noteId;
-    private Long folderId;
+    private Long parentId;
     private String title;
     private String contentMd;
     private Long expectedVersion;

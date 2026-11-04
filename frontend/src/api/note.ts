@@ -1,6 +1,7 @@
 import { request } from './http'
 import type {
   CreateNoteRequest,
+  MoveNoteRequest,
   NoteDetail,
   NoteQuery,
   NoteRevision,
@@ -46,6 +47,11 @@ export function listTrash(params: NoteQuery) {
 
 export function listNoteTree() {
   return request<NoteTreeNode[]>({ url: '/notes/tree', method: 'get' })
+}
+
+/** Drag-and-drop path: changes the tree position without bumping the content version. */
+export function moveNote(id: number, data: MoveNoteRequest) {
+  return request<void>({ url: `/notes/${id}/move`, method: 'post', data })
 }
 
 /** Display metadata only: does not bump the version, so an open editor keeps saving. */

@@ -20,7 +20,7 @@ const runtime = useRuntimeContextStore()
 const workspace = useWorkspaceStore()
 const route = useRoute()
 const router = useRouter()
-const { activeNote, activeNoteId, folders, loadError, notes } = storeToRefs(workspace)
+const { activeNote, activeNoteId, loadError, notes } = storeToRefs(workspace)
 const { bannerText, quota, mode, expiresAt, defaultNoteId } = storeToRefs(runtime)
 const canUseAgent = computed(() => runtime.can('AGENT'))
 const canShare = computed(() => runtime.can('SHARE'))
@@ -286,12 +286,6 @@ async function openNoteFromAgent(noteId: number) {
     }
     handleRequestFailure(error)
   }
-}
-
-function openFolderFromSearch(folderId: number) {
-  searchVisible.value = false
-  closeActivePanel()
-  void workspace.selectFolder(folderId).catch(handleRequestFailure)
 }
 
 function toggleAgentFullscreen() {
@@ -640,9 +634,7 @@ function handleWindowPointerDown(event: PointerEvent) {
     <SearchDialog
       v-model="searchVisible"
       :recent-notes="notes"
-      :folders="folders"
       @open-note="openNoteFromSearch"
-      @open-folder="openFolderFromSearch"
       @new-note="createNoteFromCommand"
       @open-ai="openAi"
       @ask-ai="askAgent"

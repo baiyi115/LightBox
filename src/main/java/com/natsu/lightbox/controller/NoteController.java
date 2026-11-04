@@ -66,6 +66,14 @@ public class NoteController {
         return ApiResponse.success(noteService.updateNote(id, request));
     }
 
+    @PostMapping("/{id}/move")
+    @RequireDemoCapability(DemoCapability.NOTE_EDIT)
+    public ApiResponse<Void> moveNote(@PathVariable Long id,
+                                      @RequestBody com.natsu.lightbox.dto.MoveNoteRequest request) {
+        noteService.moveNote(id, request);
+        return ApiResponse.success();
+    }
+
     @DeleteMapping("/{id}")
     @RequireDemoCapability(DemoCapability.NOTE_DELETE)
     @OperationLog(module = "NOTE", operationType = "DELETE", description = "Delete note")

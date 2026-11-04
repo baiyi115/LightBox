@@ -19,7 +19,6 @@ public class NoteDetailResponse {
     private String summary;
     private Boolean summaryStale;
     private LocalDateTime summaryGeneratedAt;
-    private Long folderId;
     private Long parentId;
     private Integer sortOrder;
     private Boolean pinned;

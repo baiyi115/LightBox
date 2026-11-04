@@ -7,13 +7,11 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
-import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteShareEntity;
 import com.natsu.lightbox.entity.TagEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentMessageMapper;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
@@ -31,7 +29,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DemoWorkspaceClonerTest {
 
-    @Mock private FolderMapper folderMapper;
     @Mock private NoteMapper noteMapper;
     @Mock private TagMapper tagMapper;
     @Mock private NoteTagMapper noteTagMapper;
@@ -42,8 +39,6 @@ class DemoWorkspaceClonerTest {
     @Mock private DemoResources resources;
 
     private DemoWorkspaceCloner cloner;
-    private final List<FolderEntity> folders = new ArrayList<>();
-    private final List<FolderEntity> folderUpdates = new ArrayList<>();
     private final List<NoteEntity> notes = new ArrayList<>();
     private final List<NoteEntity> noteUpdates = new ArrayList<>();
     private final List<TagEntity> tags = new ArrayList<>();
@@ -55,18 +50,13 @@ class DemoWorkspaceClonerTest {
     void setUp() {
         ObjectMapper objectMapper = new ObjectMapper();
         cloner = new DemoWorkspaceCloner(
-            folderMapper, noteMapper, tagMapper, noteTagMapper, noteRevisionMapper,
+            noteMapper, tagMapper, noteTagMapper, noteRevisionMapper,
             noteShareMapper, conversationMapper, messageMapper,
             new DemoReferenceRewriter(objectMapper), resources);
         when(resources.prepare(any(), any(), org.mockito.ArgumentMatchers.eq(false))).thenAnswer(call -> call.getArgument(0));
-        assignIds(folderMapper, folders, new AtomicLong(100));
-        assignIds(noteMapper, notes, new AtomicLong(200));
-        assignIds(tagMapper, tags, new AtomicLong(300));
-        assignIds(conversationMapper, conversations, new AtomicLong(400));
-        when(folderMapper.updateById(any(FolderEntity.class))).thenAnswer(invocation -> {
-            folderUpdates.add(invocation.getArgument(0));
-            return 1;
-        });
+        assignNoteIds(noteMapper, notes, new AtomicLong(200));
+        assignTagIds(tagMapper, tags, new AtomicLong(300));
+        assignConversationIds(conversationMapper, conversations, new AtomicLong(400));
         when(noteMapper.updateById(any(NoteEntity.class))).thenAnswer(invocation -> {
             noteUpdates.add(invocation.getArgument(0));
             return 1;
@@ -82,27 +72,25 @@ class DemoWorkspaceClonerTest {
     }
 
     @Test
-    void cloneShouldRestoreRelationsAndRewriteRuntimeReferences() throws Exception {
+    void cloneShouldReplayFoldersAsPagesAndRewriteRuntimeReferences() throws Exception {
         DemoWorkspaceSnapshot snapshot = snapshot();
 
         DemoCloneResult result = cloner.clone(snapshot, 99L);
 
-        assertThat(result.folderIds()).containsEntry("folder-1", 100L).containsEntry("folder-2", 101L);
-        assertThat(result.noteIds()).containsEntry("note-10", 200L).containsEntry("note-11", 201L);
-        assertThat(folderUpdates).anySatisfy(entity -> {
-            assertThat(entity.getId()).isEqualTo(101L);
-            assertThat(entity.getParentId()).isEqualTo(100L);
-        });
-        assertThat(noteUpdates).anySatisfy(entity -> {
-            assertThat(entity.getId()).isEqualTo(201L);
-            assertThat(entity.getFolderId()).isEqualTo(101L);
-            assertThat(entity.getParentId()).isEqualTo(200L);
-            assertThat(entity.getContentMd()).contains("/notes/200");
-        });
+        // Two empty pages are created first, then the two real notes.
+        assertThat(result.folderIds()).containsEntry("folder-1", 200L).containsEntry("folder-2", 201L);
+        assertThat(result.noteIds()).containsEntry("note-10", 202L).containsEntry("note-11", 203L);
+        assertThat(noteUpdates).extracting(NoteEntity::getId).containsExactly(201L, 202L, 203L);
+        assertThat(noteUpdates.get(0).getParentId()).isEqualTo(200L);
+        assertThat(noteUpdates.get(1).getParentId()).isEqualTo(200L);
+        assertThat(noteUpdates.get(2).getParentId()).isEqualTo(202L);
+        assertThat(noteUpdates.get(2).getContentMd()).contains("/notes/202");
         assertThat(shares.get(0).getToken()).hasSize(32);
         assertThat(messages.get(0).getConversationId()).isEqualTo(400L);
         assertThat(new ObjectMapper().readTree(messages.get(0).getMetadataJson())
-            .path("noteId").asLong()).isEqualTo(201L);
+            .path("noteId").asLong()).isEqualTo(203L);
+        assertThat(new ObjectMapper().readTree(messages.get(0).getMetadataJson())
+            .has("folderId")).isFalse();
     }
 
     private DemoWorkspaceSnapshot snapshot() {
@@ -132,16 +120,7 @@ class DemoWorkspaceClonerTest {
         );
     }
 
-    private void assignIds(FolderMapper mapper, List<FolderEntity> values, AtomicLong ids) {
-        when(mapper.insert(any(FolderEntity.class))).thenAnswer(invocation -> {
-            FolderEntity entity = invocation.getArgument(0);
-            entity.setId(ids.getAndIncrement());
-            values.add(entity);
-            return 1;
-        });
-    }
-
-    private void assignIds(NoteMapper mapper, List<NoteEntity> values, AtomicLong ids) {
+    private void assignNoteIds(NoteMapper mapper, List<NoteEntity> values, AtomicLong ids) {
         when(mapper.insert(any(NoteEntity.class))).thenAnswer(invocation -> {
             NoteEntity entity = invocation.getArgument(0);
             entity.setId(ids.getAndIncrement());
@@ -150,7 +129,7 @@ class DemoWorkspaceClonerTest {
         });
     }
 
-    private void assignIds(TagMapper mapper, List<TagEntity> values, AtomicLong ids) {
+    private void assignTagIds(TagMapper mapper, List<TagEntity> values, AtomicLong ids) {
         when(mapper.insert(any(TagEntity.class))).thenAnswer(invocation -> {
             TagEntity entity = invocation.getArgument(0);
             entity.setId(ids.getAndIncrement());
@@ -159,9 +138,9 @@ class DemoWorkspaceClonerTest {
         });
     }
 
-    private void assignIds(AgentConversationMapper mapper,
-                           List<AgentConversationEntity> values,
-                           AtomicLong ids) {
+    private void assignConversationIds(AgentConversationMapper mapper,
+                                       List<AgentConversationEntity> values,
+                                       AtomicLong ids) {
         when(mapper.insert(any(AgentConversationEntity.class))).thenAnswer(invocation -> {
             AgentConversationEntity entity = invocation.getArgument(0);
             entity.setId(ids.getAndIncrement());

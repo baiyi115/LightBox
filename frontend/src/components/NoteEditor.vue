@@ -1742,7 +1742,6 @@ function buildFingerprint(noteTitle: string, contentMd: string, tags: TagRespons
   return JSON.stringify({
     title: noteTitle,
     contentMd,
-    folderId: detail.value?.folderId ?? null,
     parentId: detail.value?.parentId ?? null,
     sortOrder: detail.value?.sortOrder ?? 0,
     pinned: detail.value?.pinned ?? false,
@@ -1886,7 +1885,6 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   const payload = {
     title: nextTitle,
     contentMd: pendingContent,
-    folderId: detail.value.folderId ?? null,
     parentId: detail.value.parentId ?? null,
     sortOrder: detail.value.sortOrder ?? 0,
     expectedVersion: detail.value.version,
@@ -1917,7 +1915,6 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
       saveStatus.value = localChangedSinceRequest ? 'dirty' : 'saved'
       workspace.touchNoteSummary(noteId, savedNote.title, updatedAt, {
         contentMd: savedContent,
-        folderId: payload.folderId,
         parentId: payload.parentId,
         sortOrder: payload.sortOrder,
         tags: savedTags,
@@ -2011,7 +2008,6 @@ async function resolveConflict(action: 'overwrite' | 'discard' | 'copy') {
       const newId = await createNote({
         title: local?.title || '未命名笔记',
         contentMd: local?.contentMd ?? '',
-        folderId: detail.value?.folderId ?? null,
         parentId: detail.value?.parentId ?? null,
         tagIds: (detail.value?.tags || []).map((tag) => tag.id),
       })

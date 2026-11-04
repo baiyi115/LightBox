@@ -2,21 +2,26 @@
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { Delete, Document, EditPen, Plus } from '@element-plus/icons-vue'
+import { Delete, Document, EditPen, Plus, Top } from '@element-plus/icons-vue'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { showUndoToast } from '@/composables/useUndoToast'
+import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
 import PageTreeItem from './PageTreeItem.vue'
+import type { PageDropPosition } from '@/utils/noteTree'
 
 const workspace = useWorkspaceStore()
+const runtime = useRuntimeContextStore()
 const { noteTree, activeNoteId, treeLoading } = storeToRefs(workspace)
+const canEdit = runtime.can('NOTE_EDIT')
 
 const EXPANDED_KEY = 'lightbox_page_tree_expanded'
 const expandedIds = ref<Set<number>>(readExpandedIds())
 const renamingId = ref<number | null>(null)
 const renameDraft = ref('')
+const draggingId = ref<number | null>(null)
 
 watch(
   [noteTree, activeNoteId],
@@ -49,6 +54,21 @@ function findAncestors(nodes: NoteTreeNode[], noteId: number, parents: number[] 
     if (found.length) return found
   }
   return []
+}
+
+function findNode(nodes: NoteTreeNode[], noteId: number): NoteTreeNode | null {
+  for (const node of nodes) {
+    if (node.id === noteId) return node
+    const found = findNode(node.children, noteId)
+    if (found) return found
+  }
+  return null
+}
+
+function collectIds(node: NoteTreeNode, ids: Set<number> = new Set()): Set<number> {
+  ids.add(node.id)
+  node.children.forEach((child) => collectIds(child, ids))
+  return ids
 }
 
 function toggle(noteId: number) {
@@ -84,6 +104,55 @@ async function moveToTrash(node: NoteTreeNode) {
   })
 }
 
+function startDrag(noteId: number) {
+  draggingId.value = noteId
+}
+
+function endDrag() {
+  draggingId.value = null
+}
+
+function dropOn(target: NoteTreeNode, position: PageDropPosition) {
+  const dragged = draggingId.value
+  draggingId.value = null
+  if (dragged == null || dragged === target.id) return
+  const draggedNode = findNode(noteTree.value, dragged)
+  if (!draggedNode) return
+  if (collectIds(draggedNode).has(target.id)) {
+    ElMessage.warning('不能把页面移动到自己的子页面里')
+    return
+  }
+
+  let parentId = target.parentId
+  let beforeId: number | null = null
+  if (position === 'inside') {
+    parentId = target.id
+    expandedIds.value = new Set(expandedIds.value).add(target.id)
+  } else if (position === 'after') {
+    const siblings = target.parentId == null
+      ? noteTree.value
+      : findNode(noteTree.value, target.parentId)?.children ?? []
+    const index = siblings.findIndex((node) => node.id === target.id)
+    beforeId = siblings[index + 1]?.id ?? null
+  } else {
+    beforeId = target.id
+  }
+
+  runAsyncAction(() => workspace.moveNote(dragged, parentId, beforeId), '移动页面失败')
+}
+
+function dropOnRoot() {
+  if (draggingId.value == null) return
+  const dragged = draggingId.value
+  draggingId.value = null
+  runAsyncAction(() => workspace.moveNote(dragged, null, null), '移动页面失败')
+}
+
+function moveToRoot(node: NoteTreeNode) {
+  if (node.parentId == null) return
+  runAsyncAction(() => workspace.moveNote(node.id, null, null), '移动页面失败')
+}
+
 function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
   showContextMenu(event, [
     {
@@ -105,6 +174,14 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
       icon: Plus,
       action: () => createChildPage(node.id),
     },
+    ...(node.parentId != null
+      ? [{
+          id: 'root',
+          label: '移到顶层',
+          icon: Top,
+          action: () => moveToRoot(node),
+        }]
+      : []),
     { id: 'sep-delete', separator: true },
     {
       id: 'trash',
@@ -130,7 +207,6 @@ function cancelRename() {
   renameDraft.value = ''
 }
 
-
 function confirmRename(noteId: number) {
   const draft = renameDraft.value.trim()
   if (!draft) {
@@ -154,7 +230,7 @@ function selectPage(noteId: number) {
   <section class="page-tree" aria-label="页面树">
     <div class="section-head">
       <span>页面</span>
-      <button type="button" class="section-action" aria-label="新建页面" @click="createRootPage">
+      <button v-if="canEdit" type="button" class="section-action" aria-label="新建页面" @click="createRootPage">
         <el-icon><Plus /></el-icon>
       </button>
     </div>
@@ -173,6 +249,7 @@ function selectPage(noteId: number) {
         :expanded-ids="expandedIds"
         :renaming-id="renamingId"
         :rename-draft="renameDraft"
+        :dragging-id="draggingId"
         @select="selectPage"
         @create="createChildPage"
         @toggle="toggle"
@@ -180,7 +257,18 @@ function selectPage(noteId: number) {
         @rename-input="updateRenameDraft"
         @rename-confirm="confirmRename"
         @rename-cancel="cancelRename"
+        @drag-start="startDrag"
+        @drag-end="endDrag"
+        @drop="dropOn"
       />
+      <div
+        v-if="draggingId != null"
+        class="page-tree__root-drop"
+        @dragover.prevent
+        @drop.prevent.stop="dropOnRoot"
+      >
+        移到顶层
+      </div>
     </div>
   </section>
 </template>
@@ -227,5 +315,19 @@ function selectPage(noteId: number) {
   min-height: 72px;
   padding: 12px 8px;
 }
-</style>
 
+.page-tree__root-drop {
+  margin: 4px 6px 2px;
+  padding: 7px 8px;
+  border: 1px dashed var(--lb-border);
+  border-radius: var(--lb-radius-sm);
+  color: var(--lb-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.page-tree__root-drop:hover {
+  border-color: var(--lb-accent);
+  color: var(--lb-text-strong);
+}
+</style>

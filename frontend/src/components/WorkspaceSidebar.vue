@@ -4,28 +4,21 @@ import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import {
   ArrowDown,
-  Check,
-  Close,
   CollectionTag,
   Delete,
-  EditPen,
   Fold,
-  Folder,
   MagicStick,
   Moon,
-  Plus,
   Search,
   Sunny,
   SwitchButton,
 } from '@element-plus/icons-vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { useTheme } from '@/composables/useTheme'
-import { createFolder, deleteFolder, updateFolder } from '@/api/folder'
 import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { runAsyncAction, withAsyncAction } from '@/utils/asyncAction'
-import type { FolderTreeNode } from '@/types/api'
+import { runAsyncAction } from '@/utils/asyncAction'
 import PageTree from './PageTree.vue'
 import { importWorkspaceArchive, downloadWorkspaceArchive } from '@/api/archive'
 import { ElMessage } from 'element-plus/es/components/message/index'
@@ -44,10 +37,11 @@ const auth = useAuthStore()
 const runtime = useRuntimeContextStore()
 const workspace = useWorkspaceStore()
 const { isDark, toggleTheme } = useTheme()
-const { folders, tags, activeFolderId, activeTagId, activeSurface } = storeToRefs(workspace)
+const { tags, activeTagId, activeSurface } = storeToRefs(workspace)
 const { mode } = storeToRefs(runtime)
 const canUseAgent = computed(() => runtime.can('AGENT'))
-const canManageFolders = computed(() => runtime.can('FOLDER_MANAGE'))
+const canImportArchive = computed(() =>
+  runtime.can('NOTE_EDIT') && runtime.can('TAG_MANAGE') && runtime.can('IMAGE_UPLOAD'))
 const canManageTags = computed(() => runtime.can('TAG_MANAGE'))
 const sidebarEl = ref<HTMLElement>()
 const accountMenuOpen = ref(false)
@@ -67,98 +61,8 @@ function exportArchive() {
     try { await downloadWorkspaceArchive() } finally { archiveBusy.value = false }
   }, '导出失败')
 }
-const creatingFolder = ref(false)
-const newFolderName = ref('')
-const editingFolderId = ref<number | null>(null)
-const editingFolderName = ref('')
-const folderBusy = ref(false)
-
-interface FolderRow {
-  id: number
-  name: string
-  depth: number
-}
-
-const folderRows = computed(() => flattenFolders(folders.value))
 const userInitial = computed(() => (auth.user?.username?.slice(0, 1) || 'L').toUpperCase())
 const userEmail = computed(() => auth.user?.email || '未设置邮箱')
-
-function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderRow[] {
-  return nodes.flatMap((node) => [
-    { id: node.id, name: node.name, depth },
-    ...flattenFolders(node.children ?? [], depth + 1),
-  ])
-}
-
-function selectFolder(folderId: number) {
-  runAsyncAction(async () => {
-    await workspace.selectFolder(folderId)
-    emit('notes')
-  }, '文件夹加载失败')
-}
-
-function beginCreateFolder() {
-  creatingFolder.value = true
-  newFolderName.value = ''
-}
-
-function cancelCreateFolder() {
-  creatingFolder.value = false
-  newFolderName.value = ''
-}
-
-async function submitCreateFolder() {
-  const name = newFolderName.value.trim()
-  if (!name || folderBusy.value) return
-  folderBusy.value = true
-  try {
-    await withAsyncAction(async () => {
-      await createFolder({ name, parentId: null })
-      await workspace.loadFolders()
-      cancelCreateFolder()
-    }, '文件夹创建失败')
-  } finally {
-    folderBusy.value = false
-  }
-}
-
-function beginRenameFolder(folder: FolderRow) {
-  editingFolderId.value = folder.id
-  editingFolderName.value = folder.name
-}
-
-function cancelRenameFolder() {
-  editingFolderId.value = null
-  editingFolderName.value = ''
-}
-
-async function submitRenameFolder(folderId: number) {
-  const name = editingFolderName.value.trim()
-  if (!name || folderBusy.value) return
-  folderBusy.value = true
-  try {
-    await withAsyncAction(async () => {
-      await updateFolder(folderId, { name })
-      await workspace.loadFolders()
-      cancelRenameFolder()
-    }, '文件夹重命名失败')
-  } finally {
-    folderBusy.value = false
-  }
-}
-
-async function removeFolder(folder: FolderRow) {
-  const confirmed = await confirmAction({
-    title: '删除文件夹',
-    message: `仅空文件夹可以删除。确定删除“${folder.name}”吗？`,
-    confirmText: '删除',
-    tone: 'danger',
-  })
-  if (!confirmed) return
-  await deleteFolder(folder.id)
-  if (activeFolderId.value === folder.id) await workspace.selectFolder(null)
-  await workspace.loadFolders()
-}
 
 function selectTag(tagId: number) {
   runAsyncAction(async () => {
@@ -258,8 +162,8 @@ onBeforeUnmount(() => {
           管理控制台
         </router-link>
         <input ref="archiveInput" type="file" accept=".md,.zip" hidden @change="runAsyncAction(() => importArchive($event), '导入失败')" />
-        <button v-if="canManageFolders && canManageTags" type="button" class="account-menu__item" :disabled="archiveBusy" @click="archiveInput?.click()">{{ archiveBusy ? '正在处理归档…' : '导入 Markdown / ZIP' }}</button>
-        <button type="button" class="account-menu__item" :disabled="archiveBusy" title="导出服务端已保存的笔记、目录、标签与图片" @click="exportArchive">导出工作区 ZIP</button>
+        <button v-if="canImportArchive" type="button" class="account-menu__item" :disabled="archiveBusy" @click="archiveInput?.click()">{{ archiveBusy ? '正在处理归档…' : '导入 Markdown / ZIP' }}</button>
+        <button type="button" class="account-menu__item" :disabled="archiveBusy" title="导出服务端已保存的页面、标签与图片" @click="exportArchive">导出工作区 ZIP</button>
         <button type="button" class="account-menu__item danger" @click="logout">
           <el-icon><SwitchButton /></el-icon>
           {{ mode === 'DEMO' ? '结束演示' : mode === 'TEMPLATE' ? '退出模板' : '退出登录' }}
@@ -287,74 +191,6 @@ onBeforeUnmount(() => {
 
     <div class="sidebar-scroll lb-scroll">
       <PageTree />
-
-      <section class="sidebar-section">
-        <div class="sidebar-section__title sidebar-section__title--action">
-          <span>文件夹</span>
-          <button
-            v-if="canManageFolders"
-            type="button"
-            aria-label="新建文件夹"
-            title="新建文件夹"
-            @click="beginCreateFolder"
-          >
-            <el-icon><Plus /></el-icon>
-          </button>
-        </div>
-        <div v-if="creatingFolder" class="folder-editor">
-          <el-icon><Folder /></el-icon>
-          <input
-            v-model="newFolderName"
-            autofocus
-            aria-label="新文件夹名称"
-            placeholder="文件夹名称"
-            @keydown.enter="submitCreateFolder"
-            @keydown.esc="cancelCreateFolder"
-          />
-          <button type="button" aria-label="确认创建" @click="submitCreateFolder"><el-icon><Check /></el-icon></button>
-          <button type="button" aria-label="取消创建" @click="cancelCreateFolder"><el-icon><Close /></el-icon></button>
-        </div>
-        <div
-          v-for="folder in folderRows"
-          :key="folder.id"
-          class="folder-row"
-          :class="{ 'nav-row--active': activeFolderId === folder.id }"
-          :style="{ paddingLeft: `${10 + folder.depth * 14}px` }"
-        >
-          <el-icon><Folder /></el-icon>
-          <input
-            v-if="editingFolderId === folder.id"
-            v-model="editingFolderName"
-            autofocus
-            aria-label="文件夹名称"
-            @click.stop
-            @keydown.enter="submitRenameFolder(folder.id)"
-            @keydown.esc="cancelRenameFolder"
-          />
-          <button v-else type="button" class="folder-row__main" :aria-label="`打开文件夹 ${folder.name}`" @click="selectFolder(folder.id)">
-            {{ folder.name }}
-          </button>
-          <div v-if="canManageFolders" class="folder-row__actions">
-            <button
-              v-if="editingFolderId === folder.id"
-              type="button"
-              aria-label="确认重命名"
-              @click="submitRenameFolder(folder.id)"
-            ><el-icon><Check /></el-icon></button>
-            <button
-              v-if="editingFolderId === folder.id"
-              type="button"
-              aria-label="取消重命名"
-              @click="cancelRenameFolder"
-            ><el-icon><Close /></el-icon></button>
-            <template v-else>
-              <button type="button" aria-label="重命名文件夹" @click="beginRenameFolder(folder)"><el-icon><EditPen /></el-icon></button>
-              <button type="button" aria-label="删除文件夹" @click="removeFolder(folder)"><el-icon><Delete /></el-icon></button>
-            </template>
-          </div>
-        </div>
-        <p v-if="folderRows.length === 0" class="sidebar-empty">还没有文件夹</p>
-      </section>
 
       <section class="sidebar-section">
         <div class="sidebar-section__title sidebar-section__title--action">
@@ -735,94 +571,6 @@ onBeforeUnmount(() => {
   color: var(--lb-text-faint);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.folder-row,
-.folder-editor {
-  min-height: 32px;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  border-radius: var(--lb-radius-sm);
-  padding-right: 4px;
-  color: var(--lb-text);
-  font-size: 13px;
-}
-
-.folder-row:hover {
-  background: var(--lb-surface-hover);
-}
-
-.folder-row__main {
-  min-width: 0;
-  height: 30px;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.folder-row input,
-.folder-editor input {
-  min-width: 0;
-  height: 25px;
-  border: 1px solid var(--lb-accent);
-  border-radius: var(--lb-radius-sm);
-  outline: 0;
-  background: var(--lb-surface);
-  padding: 0 5px;
-  color: var(--lb-text-strong);
-  font: inherit;
-  font-size: 11px;
-}
-
-.folder-editor {
-  grid-template-columns: 18px minmax(0, 1fr) 26px 26px;
-  padding: 2px 4px 2px 10px;
-}
-
-.folder-row__actions {
-  display: flex;
-  opacity: 0;
-}
-
-.folder-row:hover .folder-row__actions,
-.folder-row__actions:focus-within,
-.folder-row:has(input) .folder-row__actions {
-  opacity: 1;
-}
-
-/* Touch devices have no hover: keep the row actions reachable. */
-@media (hover: none) {
-  .folder-row__actions {
-    opacity: 1;
-  }
-}
-
-.folder-row__actions button,
-.folder-editor button {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--lb-radius-sm);
-  background: transparent;
-  color: var(--lb-text-muted);
-  cursor: pointer;
-}
-
-.folder-row__actions button:hover,
-.folder-editor button:hover {
-  background: var(--lb-surface-pressed);
-  color: var(--lb-text-strong);
 }
 
 .sidebar-bottom {

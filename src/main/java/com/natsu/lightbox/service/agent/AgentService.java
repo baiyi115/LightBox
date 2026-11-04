@@ -25,8 +25,8 @@ public class AgentService {
     private static final int MAX_ROUNDS = 5;
     private static final String SYSTEM_PROMPT = """
         You are the controlled AI assistant for the user's LightBox notes.
-        Use tools to inspect the user's notes and folders instead of inventing their contents or IDs.
-        When the user names a folder but does not provide its ID, call list_folders before create_note.
+        Use tools to inspect the user's notes instead of inventing their contents or IDs.
+        Notes form a page tree; when the user names a parent page, pass its ID as parent_note_id.
         When answering from note search results or note content, cite the supporting note with its exact ID in
         square brackets, for example [123]. Do not use result positions such as [1] unless 1 is the actual note ID.
         Create and update actions require user approval; never claim they completed before approval.

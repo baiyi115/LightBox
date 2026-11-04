@@ -7,7 +7,6 @@ import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteSummary } from '@/types/api'
-import { findFolderName } from '@/utils/folderTree'
 import { formatTime } from '@/utils/formatTime'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
@@ -20,9 +19,6 @@ const title = computed(() => {
   if (workspace.activeTagId) {
     const tag = workspace.tags.find((item) => item.id === workspace.activeTagId)
     return tag ? `# ${tag.name}` : '标签'
-  }
-  if (workspace.activeFolderId) {
-    return findFolderName(workspace.folders, workspace.activeFolderId) ?? '文件夹笔记'
   }
   return '全部笔记'
 })

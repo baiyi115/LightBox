@@ -14,7 +14,6 @@ public class NoteRevisionResponse {
     private String excerpt;
     private String contentMd;
     private String contentPlain;
-    private Long folderId;
     private Long parentId;
     private Integer sortOrder;
     private Boolean pinned;

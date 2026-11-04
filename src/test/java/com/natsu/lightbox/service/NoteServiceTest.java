@@ -13,13 +13,12 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.dto.CreateNoteRequest;
+import com.natsu.lightbox.dto.MoveNoteRequest;
 import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.dto.UpdateNoteMetaRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
-import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.UserEntity;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.service.async.AsyncTaskEnqueuer;
@@ -57,8 +56,6 @@ class NoteServiceTest {
     @Mock
     private NoteMapper noteMapper;
     @Mock
-    private FolderMapper folderMapper;
-    @Mock
     private NoteTagMapper noteTagMapper;
     @Mock
     private TagService tagService;
@@ -88,7 +85,7 @@ class NoteServiceTest {
             asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy,
             resourceManifests, vectorSearchService);
         noteService = new NoteService(
-            noteMapper, folderMapper, noteTagMapper, tagService,
+            noteMapper, noteTagMapper, tagService,
             noteRevisionService, noteShareService, cacheService, mutationSideEffects,
             conflictSnapshotReader, imageService);
         lenient().when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
@@ -113,10 +110,6 @@ class NoteServiceTest {
 
     @Test
     void createNoteShouldPersistAndEnqueueAiPipeline() {
-        FolderEntity folder = new FolderEntity();
-        folder.setId(2L);
-        folder.setUserId(1L);
-        when(folderMapper.selectOne(any())).thenReturn(folder);
         when(noteMapper.insert(any(NoteEntity.class))).thenAnswer(invocation -> {
             NoteEntity note = invocation.getArgument(0);
             note.setId(100L);
@@ -126,7 +119,6 @@ class NoteServiceTest {
         CreateNoteRequest request = new CreateNoteRequest();
         request.setTitle("Spring Boot Search");
         request.setContentMd("# ES\ncontent");
-        request.setFolderId(2L);
         request.setPinned(true);
         request.setTagIds(List.of(11L, 12L));
 
@@ -168,28 +160,22 @@ class NoteServiceTest {
         noteEntity.setTitle("Spring Boot Search");
         noteEntity.setContentMd("# ES\ncontent");
         noteEntity.setContentPlain("ES content");
-        noteEntity.setFolderId(2L);
         noteEntity.setSortOrder(0);
         noteEntity.setPinned(true);
         noteEntity.setVersion(1L);
         noteEntity.setUpdatedAt(LocalDateTime.of(2026, 7, 6, 11, 0));
         when(noteMapper.selectOne(any())).thenReturn(noteEntity);
 
-        FolderEntity folder = new FolderEntity();
-        folder.setId(2L);
-        folder.setUserId(1L);
-        when(folderMapper.selectOne(any())).thenReturn(folder);
 
         UpdateNoteRequest request = new UpdateNoteRequest();
         request.setTitle("Spring Boot Search");
         request.setContentMd("# ES\ncontent");
-        request.setFolderId(2L);
         request.setExpectedVersion(1L);
 
         noteService.updateNote(100L, request);
 
         verify(noteRevisionService, never()).saveSnapshot(any(NoteEntity.class));
-        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
         verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
     }
@@ -213,7 +199,7 @@ class NoteServiceTest {
         );
         assertThat(conflict.getData()).isInstanceOf(NoteConflictResponse.class);
         assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(5L);
-        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -237,7 +223,7 @@ class NoteServiceTest {
         assertThat(((NoteConflictResponse) conflict.getData()).getVersion()).isEqualTo(4L);
         // Snapshot must only be written after the CAS succeeds, otherwise racing
         // transactions collide on the revision unique key before the 409 surfaces.
-        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -255,7 +241,7 @@ class NoteServiceTest {
 
         ArgumentCaptor<NoteEntity> snapshotCaptor = ArgumentCaptor.forClass(NoteEntity.class);
         verify(noteRevisionService).saveSnapshotIfChanged(
-            snapshotCaptor.capture(), eq("Updated title"), eq("# new content"), any(), any(), any(), any(), any());
+            snapshotCaptor.capture(), eq("Updated title"), eq("# new content"), any(), any(), any(), any());
         assertThat(snapshotCaptor.getValue().getTitle()).isEqualTo("Spring Boot Search");
         assertThat(snapshotCaptor.getValue().getContentMd()).isEqualTo("# ES\ncontent");
     }
@@ -288,7 +274,7 @@ class NoteServiceTest {
 
         verify(noteMapper).update(isNull(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
-        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any());
         verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
     }
 
@@ -417,6 +403,31 @@ class NoteServiceTest {
     }
 
     @Test
+    void moveNoteShouldRenumberSiblingsWithGapsAndLeaveTheVersionAlone() {
+        NoteEntity moved = buildExistingNote();
+        moved.setId(11L);
+        moved.setParentId(null);
+        moved.setSortOrder(50);
+        NoteEntity sibling = buildExistingNote();
+        sibling.setId(12L);
+        sibling.setParentId(null);
+        sibling.setSortOrder(0);
+        when(noteMapper.selectOne(any())).thenReturn(moved);
+        when(noteMapper.selectList(any())).thenReturn(List.of(sibling));
+        MoveNoteRequest request = new MoveNoteRequest();
+        request.setBeforeId(12L);
+
+        noteService.moveNote(11L, request);
+
+        // Gap sorting rewrites both rows: the moved page lands on 0 and the
+        // sibling moves to 100, leaving room for more drags.
+        verify(noteMapper, org.mockito.Mockito.times(2)).update(isNull(),
+            any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
+        verify(cacheService).evictNoteLists(1L);
+        verify(noteMapper, never()).updateById(any(NoteEntity.class));
+    }
+
+    @Test
     void getNoteTreeShouldBuildNestedNodes() {
         NoteEntity parent = buildExistingNote();
         parent.setId(100L);
@@ -445,7 +456,6 @@ class NoteServiceTest {
         noteEntity.setTitle("Spring Boot Search");
         noteEntity.setContentMd("# ES\ncontent");
         noteEntity.setContentPlain("ES content");
-        noteEntity.setFolderId(2L);
         noteEntity.setSortOrder(0);
         noteEntity.setPinned(true);
         noteEntity.setCreatedAt(LocalDateTime.of(2026, 7, 6, 10, 0));

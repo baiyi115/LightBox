@@ -139,7 +139,6 @@ public class NoteCacheService {
         return NOTE_LIST_KEY + userId + ":v" + version + ":" + surface
             + ":page=" + request.getPageNum()
             + ":size=" + request.getPageSize()
-            + ":folder=" + normalizePart(request.getFolderId())
             + ":tag=" + normalizePart(request.getTagId())
             + ":pinned=" + normalizePart(request.getPinned());
     }

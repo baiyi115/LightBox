@@ -5,7 +5,6 @@ import {
   Close,
   Delete,
   Document,
-  FolderOpened,
   MagicStick,
   Plus,
   Search,
@@ -13,22 +12,19 @@ import {
 } from '@element-plus/icons-vue'
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
-import type { FolderTreeNode, NoteSearchItem, NoteSummary } from '@/types/api'
+import type { NoteSearchItem, NoteSummary } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
 import { formatShortTime } from '@/utils/formatTime'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
   recentNotes?: NoteSummary[]
-  folders?: FolderTreeNode[]
 }>(), {
   recentNotes: () => [],
-  folders: () => [],
 })
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'open-note', noteId: number): void
-  (e: 'open-folder', folderId: number): void
   (e: 'new-note'): void
   (e: 'open-ai'): void
   (e: 'ask-ai', question: string): void
@@ -50,13 +46,6 @@ let searchController: AbortController | null = null
 let searchSequence = 0
 
 const recentNotes = computed(() => props.recentNotes.slice(0, 6))
-const folderResults = computed(() => {
-  const query = keyword.value.trim().toLocaleLowerCase()
-  if (!query) return []
-  return flattenFolders(props.folders)
-    .filter((folder) => folder.path.toLocaleLowerCase().includes(query))
-    .slice(0, 8)
-})
 
 useFocusTrap(dialogRef, () => props.modelValue)
 
@@ -110,11 +99,6 @@ function openNote(noteId: number) {
   close()
 }
 
-function openFolder(folderId: number) {
-  emit('open-folder', folderId)
-  close()
-}
-
 async function runSearch(rawQuery?: string) {
   const query = (rawQuery ?? keyword.value).trim()
   if (!query) return
@@ -140,13 +124,6 @@ async function runSearch(rawQuery?: string) {
   }
 }
 
-function flattenFolders(nodes: FolderTreeNode[], parentPath = ''): Array<{ id: number; name: string; path: string }> {
-  return nodes.flatMap((folder) => {
-    const path = parentPath ? `${parentPath} / ${folder.name}` : folder.name
-    return [{ id: folder.id, name: folder.name, path }, ...flattenFolders(folder.children || [], path)]
-  })
-}
-
 function runCommand(name: 'new-note' | 'open-ai' | 'open-trash') {
   if (name === 'new-note') emit('new-note')
   else if (name === 'open-ai') emit('open-ai')
@@ -170,8 +147,7 @@ function titleHighlightHtml(title: string) {
 
 const navigableItems = computed(() => {
   const notes = searchResults.value.map((item) => ({ kind: 'note' as const, id: item.noteId }))
-  const folders = folderResults.value.map((folder) => ({ kind: 'folder' as const, id: folder.id }))
-  if (notes.length || folders.length) return [...notes, ...folders]
+  if (notes.length) return notes
   if (!searched.value && !keyword.value.trim()) {
     const cmds: Array<{ kind: 'command'; id: 'new-note' | 'open-ai' | 'open-trash' }> = [
       { kind: 'command', id: 'new-note' },
@@ -211,7 +187,6 @@ function onSearchKeydown(event: KeyboardEvent) {
     const item = items[idx]
     if (!item) return
     if (item.kind === 'note') openNote(item.id)
-    else if (item.kind === 'folder') openFolder(item.id)
     else runCommand(item.id)
   }
 }
@@ -281,7 +256,7 @@ function escapeHtml(value: string) {
             <p>{{ searchError }}</p>
             <button type="button" class="lb-error-state__action lb-error-state__action--ghost" @click="runSearch()">重试</button>
           </div>
-          <div v-else-if="searchResults.length || folderResults.length" class="search-groups">
+          <div v-else-if="searchResults.length" class="search-groups">
             <section v-if="searchResults.length">
               <div class="command-section__label">页面</div>
               <ul class="search-results">
@@ -301,20 +276,6 @@ function escapeHtml(value: string) {
                   </button>
                 </li>
               </ul>
-            </section>
-            <section v-if="folderResults.length" class="folder-results">
-              <div class="command-section__label">文件夹</div>
-              <button
-                v-for="(folder, folderIndex) in folderResults"
-                :key="folder.id"
-                type="button"
-                :class="{ 'is-active': highlightedIndex === searchResults.length + folderIndex }"
-                @mouseenter="highlightedIndex = searchResults.length + folderIndex"
-                @click="openFolder(folder.id)"
-              >
-                <el-icon><FolderOpened /></el-icon>
-                <span><strong>{{ folder.name }}</strong><small>{{ folder.path }}</small></span>
-              </button>
             </section>
           </div>
           <div v-else-if="searched" class="search-status lb-empty-state lb-empty-state--compact">
@@ -480,7 +441,6 @@ kbd {
 }
 
 .search-results button.is-active,
-.folder-results > button.is-active,
 .command-section > button.is-active {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
@@ -521,47 +481,6 @@ kbd {
 
 .search-status.lb-empty-state--compact {
   min-height: 160px;
-}
-
-.folder-results > button {
-  width: 100%;
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: var(--lb-radius-lg);
-  background: transparent;
-  padding: 6px 12px;
-  color: var(--lb-text-muted);
-  text-align: left;
-  cursor: pointer;
-}
-
-.folder-results > button:hover,
-.folder-results > button:focus-visible {
-  outline: 0;
-  background: var(--lb-surface-hover);
-}
-
-.folder-results > button span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.folder-results strong {
-  color: var(--lb-text-strong);
-  font-size: 13px;
-}
-
-.folder-results small {
-  overflow: hidden;
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .command-home {

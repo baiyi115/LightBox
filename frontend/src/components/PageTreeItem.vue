@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
 import type { NoteTreeNode } from '@/types/api'
+import type { PageDropPosition } from '@/utils/noteTree'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 defineOptions({ name: 'PageTreeItem' })
@@ -13,6 +14,7 @@ const props = defineProps<{
   expandedIds: Set<number>
   renamingId: number | null
   renameDraft: string
+  draggingId: number | null
 }>()
 
 const emit = defineEmits<{
@@ -23,12 +25,16 @@ const emit = defineEmits<{
   renameInput: [value: string]
   renameConfirm: [noteId: number]
   renameCancel: []
+  dragStart: [noteId: number]
+  dragEnd: []
+  drop: [node: NoteTreeNode, position: PageDropPosition]
 }>()
 
 const hasChildren = computed(() => props.node.children.length > 0)
 const expanded = computed(() => props.expandedIds.has(props.node.id))
 const editing = computed(() => props.renamingId === props.node.id)
 const displayTitle = computed(() => displayNoteTitle(props.node.title))
+const dropPosition = ref<PageDropPosition | null>(null)
 const vFocus = {
   mounted(element: HTMLInputElement) {
     element.focus()
@@ -48,19 +54,66 @@ function onRowKeydown(event: KeyboardEvent) {
     emit('toggle', props.node.id)
   }
 }
+
+function onDragStart(event: DragEvent) {
+  if (editing.value) {
+    event.preventDefault()
+    return
+  }
+  event.dataTransfer?.setData('text/plain', String(props.node.id))
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+  emit('dragStart', props.node.id)
+}
+
+function onDragOver(event: DragEvent) {
+  if (props.draggingId == null || props.draggingId === props.node.id) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const ratio = (event.clientY - rect.top) / rect.height
+  dropPosition.value = ratio < 0.28 ? 'before' : ratio > 0.72 ? 'after' : 'inside'
+}
+
+function onDragLeave() {
+  dropPosition.value = null
+}
+
+function onDrop(event: DragEvent) {
+  event.preventDefault()
+  const position = dropPosition.value
+  dropPosition.value = null
+  if (position) emit('drop', props.node, position)
+}
+
+function onDragEnd() {
+  dropPosition.value = null
+  emit('dragEnd')
+}
 </script>
 
 <template>
   <div class="page-tree-item">
     <div
       class="page-row"
-      :class="{ 'page-row--active': activeNoteId === node.id }"
+      :class="{
+        'page-row--active': activeNoteId === node.id,
+        'page-row--dragging': draggingId === node.id,
+        'page-row--drop-before': dropPosition === 'before',
+        'page-row--drop-inside': dropPosition === 'inside',
+        'page-row--drop-after': dropPosition === 'after',
+      }"
       :style="{ paddingLeft: `${8 + depth * 14}px` }"
+      :draggable="editing ? 'false' : 'true'"
       role="treeitem"
       :aria-expanded="hasChildren ? expanded : undefined"
       tabindex="0"
       @click="emit('select', node.id)"
       @keydown="onRowKeydown"
+      @dragstart.stop="onDragStart"
+      @dragover.stop="onDragOver"
+      @dragleave.stop="onDragLeave"
+      @drop.stop="onDrop"
+      @dragend.stop="onDragEnd"
     >
       <button
         v-if="hasChildren"
@@ -123,6 +176,7 @@ function onRowKeydown(event: KeyboardEvent) {
         :expanded-ids="expandedIds"
         :renaming-id="renamingId"
         :rename-draft="renameDraft"
+        :dragging-id="draggingId"
         @select="(id) => emit('select', id)"
         @create="(id) => emit('create', id)"
         @toggle="(id) => emit('toggle', id)"
@@ -130,6 +184,9 @@ function onRowKeydown(event: KeyboardEvent) {
         @rename-input="(value) => emit('renameInput', value)"
         @rename-confirm="(id) => emit('renameConfirm', id)"
         @rename-cancel="emit('renameCancel')"
+        @drag-start="(id) => emit('dragStart', id)"
+        @drag-end="emit('dragEnd')"
+        @drop="(target, position) => emit('drop', target, position)"
       />
     </div>
   </div>
@@ -162,6 +219,34 @@ function onRowKeydown(event: KeyboardEvent) {
   background: var(--lb-surface-active);
   color: var(--lb-text-strong);
   font-weight: 550;
+}
+
+.page-row--dragging {
+  opacity: 0.45;
+}
+
+.page-row--drop-before::before,
+.page-row--drop-after::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--lb-accent);
+}
+
+.page-row--drop-before::before {
+  top: -1px;
+}
+
+.page-row--drop-after::after {
+  bottom: -1px;
+}
+
+.page-row--drop-inside {
+  background: color-mix(in srgb, var(--lb-accent) 10%, var(--lb-surface-active));
+  box-shadow: inset 0 0 0 1px var(--lb-accent);
 }
 
 .page-row__toggle,
@@ -231,7 +316,6 @@ function onRowKeydown(event: KeyboardEvent) {
   opacity: 0.9;
   font-size: 14px;
 }
-
 
 .page-row__title {
   overflow: hidden;

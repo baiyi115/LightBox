@@ -30,7 +30,7 @@ export interface AgentActionRequest {
   type: 'create_note' | 'update_note'
   status?: 'pending' | 'approved' | 'rejected' | 'expired'
   noteId?: number | null
-  folderId?: number | null
+  parentId?: number | null
   title?: string | null
   contentPreview?: string | null
   contentMd?: string | null

@@ -12,7 +12,6 @@ public class NoteTreeNodeResponse {
     private Long id;
     private String title;
     private Long parentId;
-    private Long folderId;
     private Integer sortOrder;
 
     @Builder.Default

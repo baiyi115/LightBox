@@ -31,20 +31,19 @@ class DemoReferenceRewriterTest {
     }
 
     @Test
-    void rewriteMetadataShouldReplaceKnownNoteAndFolderIdsRecursively() throws Exception {
+    void rewriteMetadataShouldReplaceNoteIdsAndDropLegacyFolderIds() throws Exception {
         String metadata = "{\"references\":[{\"noteId\":10}],\"actions\":[{\"folderId\":2}],\"otherId\":10}";
 
-        String rewritten = rewriter.rewriteMetadata(
-            metadata, Map.of("note-10", 101L), Map.of("folder-2", 202L));
+        String rewritten = rewriter.rewriteMetadata(metadata, Map.of("note-10", 101L));
         JsonNode json = objectMapper.readTree(rewritten);
 
         assertThat(json.at("/references/0/noteId").asLong()).isEqualTo(101L);
-        assertThat(json.at("/actions/0/folderId").asLong()).isEqualTo(202L);
+        assertThat(json.at("/actions/0").has("folderId")).isFalse();
         assertThat(json.get("otherId").asLong()).isEqualTo(10L);
     }
 
     @Test
     void rewriteMetadataShouldKeepMalformedJsonUnchanged() {
-        assertThat(rewriter.rewriteMetadata("not-json", Map.of(), Map.of())).isEqualTo("not-json");
+        assertThat(rewriter.rewriteMetadata("not-json", Map.of())).isEqualTo("not-json");
     }
 }

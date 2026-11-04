@@ -16,14 +16,12 @@ import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentRunEntity;
-import com.natsu.lightbox.service.FolderService;
 import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
-import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.util.ArrayList;
@@ -40,7 +38,6 @@ class AgentServiceTest {
     private AiClient aiClient;
     private NoteSearchService noteSearchService;
     private NoteService noteService;
-    private FolderService folderService;
     private AgentConversationService conversationService;
     private AiProperties aiProperties;
     private AgentPendingActionService pendingActions;
@@ -55,7 +52,6 @@ class AgentServiceTest {
         aiClient = mock(AiClient.class);
         noteSearchService = mock(NoteSearchService.class);
         noteService = mock(NoteService.class);
-        folderService = mock(FolderService.class);
         conversationService = mock(AgentConversationService.class);
         aiProperties = new AiProperties();
         pendingActions = mock(AgentPendingActionService.class);
@@ -68,7 +64,7 @@ class AgentServiceTest {
             .thenReturn(new AgentConversationService.AgentTurn(88L, 101L, 102L));
         contextBudget = new AgentContextBudget(aiProperties);
         toolExecutor = new AgentToolExecutor(
-            noteSearchService, noteService, folderService, pendingActions, contextBudget, objectMapper);
+            noteSearchService, noteService, pendingActions, contextBudget, objectMapper);
         agentRunService = mock(AgentRunService.class);
         AgentRunEntity run = new AgentRunEntity();
         run.setId(500L);
@@ -195,32 +191,20 @@ class AgentServiceTest {
     }
 
     @Test
-    void listFoldersShouldReturnUserFolderIdsAndPaths() throws Exception {
+    void createNoteShouldKeepParentPageOnThePendingAction() throws Exception {
         when(aiClient.chatStream(any(), any(), any()))
-            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), toolCall("list_folders", "{}")))
+            .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2),
+                toolCall("create_note", "{\"title\":\"Spring\",\"content\":\"body\",\"parent_note_id\":42}")))
             .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "done"));
-        FolderTreeNodeResponse child = FolderTreeNodeResponse.builder()
-            .id(11L)
-            .name("Spring")
-            .parentId(10L)
-            .build();
-        FolderTreeNodeResponse root = FolderTreeNodeResponse.builder()
-            .id(10L)
-            .name("Java 学习")
-            .children(List.of(child))
-            .build();
-        when(folderService.getFolderTree()).thenReturn(List.of(root));
         List<AgentEvent> events = new ArrayList<>();
 
-        agentService.execute(1L, "保存到 Spring 文件夹", null, events::add);
+        agentService.execute(1L, "在 Java 学习下新建页面", null, events::add);
 
-        assertThat(events).anyMatch(event -> "tool_result".equals(event.type())
-            && event.data().contains("[10] Java 学习")
-            && event.data().contains("[11] Java 学习 / Spring"));
-        verify(folderService).getFolderTree();
-        verify(aiClient, org.mockito.Mockito.times(2)).chatStream(any(),
-            org.mockito.ArgumentMatchers.argThat(tools -> tools != null && tools.toString().contains("list_folders")),
-            any());
+        ArgumentCaptor<AgentPendingAction> actionCaptor = ArgumentCaptor.forClass(AgentPendingAction.class);
+        verify(pendingActions).save(actionCaptor.capture());
+        assertThat(actionCaptor.getValue().getParentId()).isEqualTo(42L);
+        assertThat(events).anyMatch(event -> "action_request".equals(event.type())
+            && event.data().contains("\"parentId\":42"));
     }
 
     @Test
@@ -402,7 +386,6 @@ class AgentServiceTest {
             .id(100L)
             .title("Original title")
             .contentMd("old body")
-            .folderId(2L)
             .parentId(3L)
             .sortOrder(4)
             .pinned(true)
@@ -419,7 +402,6 @@ class AgentServiceTest {
         UpdateNoteRequest request = requestCaptor.getValue();
         assertThat(request.getTitle()).isEqualTo("Original title");
         assertThat(request.getContentMd()).isEqualTo("new body");
-        assertThat(request.getFolderId()).isEqualTo(2L);
         assertThat(request.getParentId()).isEqualTo(3L);
         assertThat(request.getSortOrder()).isEqualTo(4);
         assertThat(request.getExpectedVersion()).isEqualTo(7L);

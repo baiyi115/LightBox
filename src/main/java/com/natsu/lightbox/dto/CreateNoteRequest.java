@@ -16,7 +16,6 @@ public class CreateNoteRequest {
     @NotNull(message = "Note content cannot be null")
     private String contentMd;
 
-    private Long folderId;
 
     private Long parentId;
 

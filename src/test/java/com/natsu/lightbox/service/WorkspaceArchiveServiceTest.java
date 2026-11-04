@@ -28,11 +28,9 @@ class WorkspaceArchiveServiceTest {
     @TempDir Path directory;
     private final ObjectMapper json = new ObjectMapper();
     private final NoteMapper notes = mock(NoteMapper.class);
-    private final FolderMapper folders = mock(FolderMapper.class);
     private final TagMapper tags = mock(TagMapper.class);
     private final NoteTagMapper links = mock(NoteTagMapper.class);
     private final NoteService noteService = mock(NoteService.class);
-    private final FolderService folderService = mock(FolderService.class);
     private final TagService tagService = mock(TagService.class);
     private final ResourceManifestStore manifests = mock(ResourceManifestStore.class);
     private final DemoAccessPolicy policy = mock(DemoAccessPolicy.class);
@@ -52,11 +50,9 @@ class WorkspaceArchiveServiceTest {
         archives =
                 new WorkspaceArchiveService(
                         notes,
-                        folders,
                         tags,
                         links,
                         noteService,
-                        folderService,
                         tagService,
                         images,
                         manifests,
@@ -78,7 +74,7 @@ class WorkspaceArchiveServiceTest {
     }
 
     @Test
-    void exportedWorkspaceImportsWithNewOwnershipAndFolderTagImageMappings() throws Exception {
+    void exportedWorkspaceImportsWithNewOwnershipAndTagImageMappings() throws Exception {
         String image = "note-images/1/aa/picture.png";
         var png = new ByteArrayOutputStream();
         javax.imageio.ImageIO.write(
@@ -92,12 +88,8 @@ class WorkspaceArchiveServiceTest {
         source.setId(10L);
         source.setUserId(1L);
         source.setTitle("My note");
-        source.setFolderId(20L);
         source.setParentId(999L); // A trashed parent is outside the portable archive.
         source.setContentMd("![image](/api/public/files/" + image + ") [self](/notes/10)");
-        var folder = new FolderEntity();
-        folder.setId(20L);
-        folder.setName("Projects");
         var tag = new TagEntity();
         tag.setId(30L);
         tag.setName("Java");
@@ -105,10 +97,8 @@ class WorkspaceArchiveServiceTest {
         link.setNoteId(10L);
         link.setTagId(30L);
         when(notes.selectList(any())).thenReturn(List.of(source));
-        when(folders.selectList(any())).thenReturn(List.of(folder));
         when(tags.selectList(any())).thenReturn(List.of(tag));
         when(links.selectList(any())).thenReturn(List.of(link));
-        when(folderService.createFolder(any())).thenReturn(77L);
         when(tagService.createTag(any())).thenReturn(88L);
         when(tagService.listTags()).thenReturn(List.of());
         when(noteService.createNote(any())).thenReturn(99L);
@@ -129,7 +119,6 @@ class WorkspaceArchiveServiceTest {
         var request = ArgumentCaptor.forClass(CreateNoteRequest.class);
         verify(noteService).createNote(request.capture());
         assertThat(request.getValue().getParentId()).isNull();
-        assertThat(request.getValue().getFolderId()).isEqualTo(77L);
         assertThat(request.getValue().getTagIds()).containsExactly(88L);
         assertThat(request.getValue().getContentMd())
                 .contains("note-images/2/imports/")
@@ -157,7 +146,7 @@ class WorkspaceArchiveServiceTest {
             assertThatThrownBy(() -> archives.importWorkspace(file))
                     .isInstanceOf(BusinessException.class);
         }
-        verifyNoInteractions(noteService, folderService, tagService, manifests);
+        verifyNoInteractions(noteService, tagService, manifests);
     }
 
     @Test
@@ -175,7 +164,7 @@ class WorkspaceArchiveServiceTest {
         assertThatThrownBy(() -> archives.importWorkspace(file))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("循环");
-        verifyNoInteractions(manifests, noteService, folderService);
+        verifyNoInteractions(manifests, noteService);
     }
 
     @Test

@@ -49,7 +49,6 @@ public class NoteRevisionService {
         copy.setTitle(source.getTitle());
         copy.setContentMd(source.getContentMd());
         copy.setContentPlain(source.getContentPlain());
-        copy.setFolderId(source.getFolderId());
         copy.setParentId(source.getParentId());
         copy.setSortOrder(source.getSortOrder());
         copy.setPinned(source.getPinned());
@@ -69,12 +68,11 @@ public class NoteRevisionService {
                                       String newTitle,
                                       String newContentMd,
                                       String newContentPlain,
-                                      Long newFolderId,
                                       Long newParentId,
                                       Integer newSortOrder,
                                       Boolean newPinned) {
         if (!hasMeaningfulChange(currentNote, newTitle, newContentMd, newContentPlain,
-            newFolderId, newParentId, newSortOrder, newPinned)) {
+            newParentId, newSortOrder, newPinned)) {
             return;
         }
         saveSnapshotInternal(currentNote, false);
@@ -101,7 +99,6 @@ public class NoteRevisionService {
         revisionEntity.setTitle(noteEntity.getTitle());
         revisionEntity.setContentMd(noteEntity.getContentMd());
         revisionEntity.setContentPlain(noteEntity.getContentPlain());
-        revisionEntity.setFolderId(noteEntity.getFolderId());
         revisionEntity.setParentId(noteEntity.getParentId());
         revisionEntity.setSortOrder(noteEntity.getSortOrder());
         revisionEntity.setPinned(Boolean.TRUE.equals(noteEntity.getPinned()));
@@ -153,7 +150,6 @@ public class NoteRevisionService {
         noteEntity.setTitle(revisionEntity.getTitle());
         noteEntity.setContentMd(revisionEntity.getContentMd());
         noteEntity.setContentPlain(revisionEntity.getContentPlain());
-        noteEntity.setFolderId(revisionEntity.getFolderId());
         noteEntity.setParentId(resolveRestoredParentId(revisionEntity.getParentId(), noteId, userId));
         noteEntity.setSortOrder(revisionEntity.getSortOrder());
         noteEntity.setPinned(revisionEntity.getPinned());
@@ -220,7 +216,6 @@ public class NoteRevisionService {
                                         String newTitle,
                                         String newContentMd,
                                         String newContentPlain,
-                                        Long newFolderId,
                                         Long newParentId,
                                         Integer newSortOrder,
                                         Boolean newPinned) {
@@ -230,7 +225,6 @@ public class NoteRevisionService {
         return !Objects.equals(currentNote.getTitle(), newTitle)
             || !Objects.equals(currentNote.getContentMd(), newContentMd)
             || !Objects.equals(currentNote.getContentPlain(), newContentPlain)
-            || !Objects.equals(currentNote.getFolderId(), newFolderId)
             || !Objects.equals(currentNote.getParentId(), newParentId)
             || !Objects.equals(currentNote.getSortOrder(), newSortOrder)
             || !Objects.equals(Boolean.TRUE.equals(currentNote.getPinned()), Boolean.TRUE.equals(newPinned));
@@ -257,7 +251,6 @@ public class NoteRevisionService {
         return Objects.equals(latestRevision.getTitle(), noteEntity.getTitle())
             && Objects.equals(latestRevision.getContentMd(), noteEntity.getContentMd())
             && Objects.equals(latestRevision.getContentPlain(), noteEntity.getContentPlain())
-            && Objects.equals(latestRevision.getFolderId(), noteEntity.getFolderId())
             && Objects.equals(latestRevision.getParentId(), noteEntity.getParentId())
             && Objects.equals(latestRevision.getSortOrder(), noteEntity.getSortOrder())
             && Objects.equals(Boolean.TRUE.equals(latestRevision.getPinned()), Boolean.TRUE.equals(noteEntity.getPinned()));
@@ -325,7 +318,6 @@ public class NoteRevisionService {
             .excerpt(TextUtils.summarize(entity.getContentPlain(), 120))
             .contentMd(entity.getContentMd())
             .contentPlain(entity.getContentPlain())
-            .folderId(entity.getFolderId())
             .parentId(entity.getParentId())
             .sortOrder(entity.getSortOrder())
             .pinned(entity.getPinned())

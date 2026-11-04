@@ -115,11 +115,6 @@ export function summarizeToolResult(name: string | null | undefined, value: stri
     const count = value.match(/^\d+\. \[\d+\]/gm)?.length ?? 0
     if (count > 0) return `找到 ${count} 篇相关笔记`
   }
-  if (name === 'list_folders') {
-    if (value.startsWith('No folders found.')) return '没有找到文件夹'
-    const count = value.match(/^- \[\d+\]/gm)?.length ?? 0
-    if (count > 0) return `找到 ${count} 个文件夹`
-  }
   return summarize(value)
 }
 
@@ -128,7 +123,6 @@ export function toolLabel(name: string) {
     thinking: '正在理解你的问题',
     search_notes: '搜索知识库',
     get_note_content: '读取笔记内容',
-    list_folders: '查询文件夹',
     create_note: '准备创建页面',
     update_note: '准备更新页面',
   }

@@ -3,12 +3,10 @@ package com.natsu.lightbox.service.agent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.UpdateNoteRequest;
-import com.natsu.lightbox.service.FolderService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.NoteSearchService;
 import com.natsu.lightbox.vo.AgentActionRequestResponse;
-import com.natsu.lightbox.vo.FolderTreeNodeResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import java.util.List;
 import java.util.Map;
@@ -28,20 +26,17 @@ public class AgentToolExecutor {
 
     private final NoteSearchService noteSearchService;
     private final NoteService noteService;
-    private final FolderService folderService;
     private final AgentPendingActionService pendingActions;
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
 
     public AgentToolExecutor(NoteSearchService noteSearchService,
                              NoteService noteService,
-                             FolderService folderService,
                              AgentPendingActionService pendingActions,
                              AgentContextBudget contextBudget,
                              ObjectMapper objectMapper) {
         this.noteSearchService = noteSearchService;
         this.noteService = noteService;
-        this.folderService = folderService;
         this.pendingActions = pendingActions;
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
@@ -97,16 +92,6 @@ public class AgentToolExecutor {
                     }
                     return sb.toString();
                 }
-                case "list_folders": {
-                    List<FolderTreeNodeResponse> folders = folderService.getFolderTree();
-                    if (folders.isEmpty()) {
-                        return "No folders found. Create the note without folder_id unless the user chooses another location.";
-                    }
-                    StringBuilder sb = new StringBuilder("User folders (use the ID as folder_id):");
-                    sb.append(System.lineSeparator());
-                    appendFolders(sb, folders, "");
-                    return sb.toString();
-                }
                 case "get_note_content": {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> args = objectMapper.readValue(
@@ -122,9 +107,9 @@ public class AgentToolExecutor {
                             toolCall.arguments(), Map.class);
                     String title = (String) args.get("title");
                     String content = (String) args.get("content");
-                    Long folderId = readLong(args, "folder_id");
+                    Long parentId = readLong(args, "parent_note_id");
                     AgentPendingAction action = pendingAction(
-                        userId, turn, toolCall.id(), "create_note", null, folderId, title, content, runId);
+                        userId, turn, toolCall.id(), "create_note", null, parentId, title, content, runId);
                     pendingActions.save(action);
                     AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
                     runMetadata.addAction(actionResponse);
@@ -169,7 +154,7 @@ public class AgentToolExecutor {
         CreateNoteRequest req = new CreateNoteRequest();
         req.setTitle(action.getTitle());
         req.setContentMd(action.getContentMd());
-        req.setFolderId(action.getFolderId());
+        req.setParentId(action.getParentId());
         return noteService.createNote(req);
     }
 
@@ -180,7 +165,6 @@ public class AgentToolExecutor {
         UpdateNoteRequest req = new UpdateNoteRequest();
         req.setTitle(StringUtils.hasText(action.getTitle()) ? action.getTitle() : current.getTitle());
         req.setContentMd(action.getContentMd() != null ? action.getContentMd() : current.getContentMd());
-        req.setFolderId(current.getFolderId());
         req.setParentId(current.getParentId());
         req.setSortOrder(current.getSortOrder());
         if (action.getExpectedVersion() == null || !action.getExpectedVersion().equals(current.getVersion())) {
@@ -213,7 +197,7 @@ public class AgentToolExecutor {
                                              String toolCallId,
                                              String type,
                                              Long noteId,
-                                             Long folderId,
+                                             Long parentId,
                                              String title,
                                              String content,
                                              Long runId) {
@@ -226,7 +210,7 @@ public class AgentToolExecutor {
             .runId(runId)
             .assistantMessageId(turn != null ? turn.assistantMessageId() : null)
             .noteId(noteId)
-            .folderId(folderId)
+            .parentId(parentId)
             .title("create_note".equals(type) && !StringUtils.hasText(title) ? "Untitled" : title)
             .contentMd("create_note".equals(type) && content == null ? "" : content)
             .expiresAt(System.currentTimeMillis() + AgentPendingActionService.ACTION_TTL.toMillis())
@@ -242,18 +226,6 @@ public class AgentToolExecutor {
             sb.append(System.lineSeparator());
         } catch (Exception ex) {
             log.warn("Failed to load searched note content noteId={}", noteId, ex);
-        }
-    }
-
-    private void appendFolders(StringBuilder sb, List<FolderTreeNodeResponse> folders, String parentPath) {
-        for (FolderTreeNodeResponse folder : folders) {
-            String path = parentPath.isEmpty() ? folder.getName() : parentPath + " / " + folder.getName();
-            sb.append("- [");
-            sb.append(folder.getId());
-            sb.append("] ");
-            sb.append(path);
-            sb.append(System.lineSeparator());
-            appendFolders(sb, folder.getChildren(), path);
         }
     }
 

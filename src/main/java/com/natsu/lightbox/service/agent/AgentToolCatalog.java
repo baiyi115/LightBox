@@ -46,18 +46,6 @@ public final class AgentToolCatalog {
         tools.add(Map.of(
             "type", "function",
             "function", Map.of(
-                "name", "list_folders",
-                "description", "List the user's folders with IDs and full paths. Use this before creating a note in a named folder.",
-                "parameters", Map.of(
-                    "type", "object",
-                    "properties", Map.of()
-                )
-            )
-        ));
-
-        tools.add(Map.of(
-            "type", "function",
-            "function", Map.of(
                 "name", "create_note",
                 "description", "Prepare a pending create-note action and show a confirmation card. This tool does not modify data until the user approves the card. Call it instead of asking for confirmation in prose.",
                 "parameters", Map.of(
@@ -65,7 +53,7 @@ public final class AgentToolCatalog {
                     "properties", Map.of(
                         "title", Map.of("type", "string", "description", "Note title"),
                         "content", Map.of("type", "string", "description", "Note content in Markdown format"),
-                        "folder_id", Map.of("type", "integer", "description", "Optional parent folder ID")
+                        "parent_note_id", Map.of("type", "integer", "description", "Optional parent page ID; omit for a top-level page")
                     ),
                     "required", List.of("title", "content")
                 )

@@ -3,13 +3,11 @@ package com.natsu.lightbox.service.demo;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.DemoSessionEntity;
-import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.OperationLogEntity;
 import com.natsu.lightbox.entity.TagEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.OperationLogMapper;
 import com.natsu.lightbox.mapper.TagMapper;
@@ -21,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DemoWorkspaceDataCleaner {
 
     private final NoteMapper noteMapper;
-    private final FolderMapper folderMapper;
     private final TagMapper tagMapper;
     private final AgentConversationMapper conversationMapper;
     private final OperationLogMapper operationLogMapper;
@@ -30,7 +27,6 @@ public class DemoWorkspaceDataCleaner {
     private final DemoResources resources;
 
     public DemoWorkspaceDataCleaner(NoteMapper noteMapper,
-                                    FolderMapper folderMapper,
                                     TagMapper tagMapper,
                                     AgentConversationMapper conversationMapper,
                                     OperationLogMapper operationLogMapper,
@@ -38,7 +34,6 @@ public class DemoWorkspaceDataCleaner {
                                     UserMapper userMapper, DemoResources resources) {
         this.resources = resources;
         this.noteMapper = noteMapper;
-        this.folderMapper = folderMapper;
         this.tagMapper = tagMapper;
         this.conversationMapper = conversationMapper;
         this.operationLogMapper = operationLogMapper;
@@ -71,10 +66,6 @@ public class DemoWorkspaceDataCleaner {
             .eq(AgentConversationEntity::getUserId, userId));
         noteMapper.delete(new LambdaQueryWrapper<NoteEntity>()
             .eq(NoteEntity::getUserId, userId));
-        folderMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<FolderEntity>()
-            .eq("user_id", userId).set("parent_id", null));
-        folderMapper.delete(new LambdaQueryWrapper<FolderEntity>()
-            .eq(FolderEntity::getUserId, userId));
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
             .eq(TagEntity::getUserId, userId));
     }

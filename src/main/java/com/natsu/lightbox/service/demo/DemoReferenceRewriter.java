@@ -5,9 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -18,6 +21,8 @@ public class DemoReferenceRewriter {
     private static final Pattern NOTE_LINK = Pattern.compile("(?<![A-Za-z0-9:/])(/notes/)(\\d+)");
     private static final Pattern IMAGE_OBJECT =
         Pattern.compile("((?:/api/public/files/)?note-images/)(\\d+)(/)");
+    private static final Set<String> NOTE_ID_FIELDS = Set.of("noteId", "note_id");
+    private static final Set<String> LEGACY_FOLDER_FIELDS = Set.of("folderId", "folder_id");
 
     private final ObjectMapper objectMapper;
 
@@ -62,50 +67,43 @@ public class DemoReferenceRewriter {
         return rewritten;
     }
 
-    public String rewriteMetadata(String metadataJson,
-                                  Map<String, Long> noteIds,
-                                  Map<String, Long> folderIds) {
+    public String rewriteMetadata(String metadataJson, Map<String, Long> noteIds) {
         if (metadataJson == null || metadataJson.isBlank()) {
             return metadataJson;
         }
         try {
             JsonNode root = objectMapper.readTree(metadataJson);
-            rewriteNode(root, numericIds(noteIds, "note-"), numericIds(folderIds, "folder-"));
+            rewriteNode(root, numericIds(noteIds, "note-"));
             return objectMapper.writeValueAsString(root);
         } catch (JsonProcessingException ex) {
             return metadataJson;
         }
     }
 
-    private void rewriteNode(JsonNode node, Map<Long, Long> noteIds, Map<Long, Long> folderIds) {
+    private void rewriteNode(JsonNode node, Map<Long, Long> noteIds) {
         if (node instanceof ObjectNode objectNode) {
+            List<String> legacyFolders = new ArrayList<>();
             Iterator<Map.Entry<String, JsonNode>> fields = objectNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 JsonNode value = field.getValue();
-                if (value.isIntegralNumber()) {
-                    Long replacement = replacement(field.getKey(), value.longValue(), noteIds, folderIds);
+                if (value.isIntegralNumber() && NOTE_ID_FIELDS.contains(field.getKey())) {
+                    Long replacement = noteIds.get(value.longValue());
                     if (replacement != null) {
                         objectNode.put(field.getKey(), replacement);
                     }
                 } else {
-                    rewriteNode(value, noteIds, folderIds);
+                    if (LEGACY_FOLDER_FIELDS.contains(field.getKey())) {
+                        legacyFolders.add(field.getKey());
+                    }
+                    rewriteNode(value, noteIds);
                 }
             }
+            // Folders no longer exist, so an old folder reference is meaningless.
+            legacyFolders.forEach(objectNode::remove);
         } else if (node instanceof ArrayNode arrayNode) {
-            arrayNode.forEach(child -> rewriteNode(child, noteIds, folderIds));
+            arrayNode.forEach(child -> rewriteNode(child, noteIds));
         }
-    }
-
-    private Long replacement(String fieldName,
-                             long value,
-                             Map<Long, Long> noteIds,
-                             Map<Long, Long> folderIds) {
-        return switch (fieldName) {
-            case "noteId", "note_id" -> noteIds.get(value);
-            case "folderId", "folder_id" -> folderIds.get(value);
-            default -> null;
-        };
     }
 
     private Map<Long, Long> numericIds(Map<String, Long> logicalIds, String prefix) {

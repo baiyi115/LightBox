@@ -27,12 +27,11 @@ import java.util.zip.*;
 @RequiredArgsConstructor
 public class WorkspaceArchiveService {
     private static final int MAX_BYTES = 32 * 1024 * 1024;
+    private static final int ARCHIVE_VERSION = 2;
     private final NoteMapper notes;
-    private final FolderMapper folders;
     private final TagMapper tags;
     private final NoteTagMapper noteTags;
     private final NoteService noteService;
-    private final FolderService folderService;
     private final TagService tagService;
     private final ImageService images;
     private final ResourceManifestStore manifests;
@@ -81,18 +80,13 @@ public class WorkspaceArchiveService {
                                 .isNull(NoteEntity::getDeletedAt)
                                 .orderByAsc(NoteEntity::getId)
                                 .last("LIMIT 501"));
-        var sourceFolders =
-                folders.selectList(
-                        new LambdaQueryWrapper<FolderEntity>()
-                                .eq(FolderEntity::getUserId, user)
-                                .last("LIMIT 501"));
         var sourceTags =
                 tags.selectList(
                         new LambdaQueryWrapper<TagEntity>()
                                 .eq(TagEntity::getUserId, user)
                                 .last("LIMIT 501"));
-        if (sourceNotes.size() > 500 || sourceFolders.size() > 500 || sourceTags.size() > 500)
-            throw invalid("单次导出最多 500 篇笔记、目录和标签");
+        if (sourceNotes.size() > 500 || sourceTags.size() > 500)
+            throw invalid("单次导出最多 500 篇笔记和标签");
         Map<Long, List<String>> tagMap = new HashMap<>();
         if (!sourceNotes.isEmpty()) {
             var links =
@@ -114,7 +108,7 @@ public class WorkspaceArchiveService {
                                                 key(n.getId()),
                                                 n.getTitle(),
                                                 n.getContentMd(),
-                                                key(n.getFolderId()),
+                                                null,
                                                 exportedIds.contains(n.getParentId()) ? key(n.getParentId()) : null,
                                                 n.getSortOrder() == null ? 0 : n.getSortOrder(),
                                                 Boolean.TRUE.equals(n.getPinned()),
@@ -151,18 +145,10 @@ public class WorkspaceArchiveService {
             }
             Archive archive =
                     new Archive(
-                            1,
-                            sourceFolders.stream()
-                                    .map(
-                                            f ->
-                                                    new Folder(
-                                                            key(f.getId()),
-                                                            f.getName(),
-                                                            key(f.getParentId()),
-                                                            f.getSortOrder() == null
-                                                                    ? 0
-                                                                    : f.getSortOrder()))
-                                    .toList(),
+                            ARCHIVE_VERSION,
+                            // Pages live in the note tree; the folder list only exists
+                            // so archives written before the merge keep importing.
+                            List.of(),
                             sourceTags.stream()
                                     .map(t -> new Tag(key(t.getId()), t.getName(), t.getColor()))
                                     .toList(),
@@ -188,7 +174,6 @@ public class WorkspaceArchiveService {
     @Transactional(rollbackFor = Exception.class)
     public ImportResult importWorkspace(MultipartFile file) {
         policy.require(DemoCapability.NOTE_EDIT);
-        policy.require(DemoCapability.FOLDER_MANAGE);
         policy.require(DemoCapability.TAG_MANAGE);
         policy.require(DemoCapability.IMAGE_UPLOAD);
         if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES)
@@ -244,6 +229,8 @@ public class WorkspaceArchiveService {
                                     SecurityUtils.getCurrentUserId(), replacement.values());
             for (var asset : assetFiles.entrySet())
                 images.uploadNoteImage(asset.getValue(), generation);
+            // Archived folders (only present in v1 archives and Markdown ZIPs)
+            // become empty pages in the note tree.
             Map<String, Long> folderIds = new LinkedHashMap<>();
             List<Folder> remaining = new ArrayList<>(archive.folders());
             while (!remaining.isEmpty()) {
@@ -252,11 +239,12 @@ public class WorkspaceArchiveService {
                     Folder folder = iterator.next();
                     if (folder.parentKey() != null && !folderIds.containsKey(folder.parentKey()))
                         continue;
-                    var request = new CreateFolderRequest();
-                    request.setName(folder.name());
+                    var request = new CreateNoteRequest();
+                    request.setTitle(folder.name());
+                    request.setContentMd("");
                     request.setParentId(folderIds.get(folder.parentKey()));
                     request.setSortOrder(folder.sortOrder());
-                    folderIds.put(folder.key(), folderService.createFolder(request));
+                    folderIds.put(folder.key(), noteService.createNote(request));
                     iterator.remove();
                 }
                 if (remaining.size() == before) throw invalid("目录引用缺失或存在循环");
@@ -289,8 +277,7 @@ public class WorkspaceArchiveService {
                     var request = new CreateNoteRequest();
                     request.setTitle(note.title());
                     request.setContentMd(content);
-                    request.setFolderId(folderIds.get(note.folderKey()));
-                    request.setParentId(noteIds.get(note.parentKey()));
+                    request.setParentId(pageParent(note, noteIds, folderIds));
                     request.setPinned(note.pinned());
                     request.setSortOrder(note.sortOrder());
                     request.setTagIds(note.tagKeys().stream().map(tagIds::get).toList());
@@ -310,8 +297,7 @@ public class WorkspaceArchiveService {
                 update.setTitle(note.title());
                 update.setContentMd(remapped);
                 update.setExpectedVersion(current.getVersion());
-                update.setFolderId(folderIds.get(note.folderKey()));
-                update.setParentId(noteIds.get(note.parentKey()));
+                update.setParentId(pageParent(note, noteIds, folderIds));
                 update.setSortOrder(note.sortOrder());
                 noteService.updateNote(noteIds.get(note.key()), update);
             }
@@ -331,6 +317,12 @@ public class WorkspaceArchiveService {
         } catch (IOException ex) {
             throw invalid("无法读取导入文件或格式不正确");
         }
+    }
+
+    /** A v1 archive note lived in a folder; that folder's page is its parent now. */
+    private static Long pageParent(Note note, Map<String, Long> noteIds, Map<String, Long> folderIds) {
+        Long parentId = noteIds.get(note.parentKey());
+        return parentId != null ? parentId : folderIds.get(note.folderKey());
     }
 
     static String remapNoteLinks(String content, Map<String, Long> ids) {
@@ -370,12 +362,13 @@ public class WorkspaceArchiveService {
                             List.of()));
         }
         if (imported.isEmpty()) throw invalid("ZIP 中没有 Markdown 笔记");
-        return new Archive(1, new ArrayList<>(directories.values()), List.of(), imported, Map.of());
+        return new Archive(
+                ARCHIVE_VERSION, new ArrayList<>(directories.values()), List.of(), imported, Map.of());
     }
 
     private void validate(Archive archive) {
         if (archive == null
-                || archive.archiveVersion() != 1
+                || (archive.archiveVersion() != 1 && archive.archiveVersion() != ARCHIVE_VERSION)
                 || archive.notes() == null
                 || archive.folders() == null
                 || archive.tags() == null

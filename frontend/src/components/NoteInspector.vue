@@ -7,14 +7,13 @@ import {
   Clock,
   CollectionTag,
   CopyDocument,
-  Folder,
+  Document,
   Close,
   ArrowRight,
   Share,
   Star,
   StarFilled,
 } from '@element-plus/icons-vue'
-import { updateNote } from '@/api/note'
 import NoteAiStatus from './NoteAiStatus.vue'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
@@ -22,9 +21,9 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
 import { copyText } from '@/utils/clipboard'
 import { formatTime } from '@/utils/formatTime'
-import { findFolderName } from '@/utils/folderTree'
+import { collectNoteSubtreeIds, findNoteNode, findNotePath } from '@/utils/noteTree'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
-import type { FolderTreeNode } from '@/types/api'
+import type { NoteTreeNode } from '@/types/api'
 
 const emit = defineEmits<{
   close: []
@@ -40,30 +39,45 @@ const props = defineProps<{
 
 const workspace = useWorkspaceStore()
 const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
-const folderPickerOpen = ref(false)
-const folderSaving = ref(false)
+const locationPickerOpen = ref(false)
+const locationSaving = ref(false)
 const tagPickerOpen = ref(false)
 const tagSaving = ref(false)
 const shareSectionEl = ref<HTMLElement>()
 const shareSectionFocused = ref(false)
 let shareFocusTimer: ReturnType<typeof setTimeout> | null = null
 
-interface FolderOption {
+interface LocationOption {
   id: number | null
-  name: string
+  title: string
   depth: number
 }
 
-const folderName = computed(() => {
-  const folderId = activeNote.value?.folderId
-  if (!folderId) return '未归档'
-  return findFolderName(workspace.folders, folderId) ?? '未知文件夹'
+const locationPath = computed(() => {
+  if (!activeNote.value) return '顶层页面'
+  const path = findNotePath(workspace.noteTree, activeNote.value.id)
+  const parents = path.slice(0, -1)
+  return parents.length ? parents.map((page) => page.title || '未命名页面').join(' / ') : '顶层页面'
 })
 
-const folderOptions = computed<FolderOption[]>(() => [
-  { id: null, name: '未归档', depth: 0 },
-  ...flattenFolders(workspace.folders),
-])
+/** A page cannot be moved under itself or any of its descendants. */
+const locationOptions = computed<LocationOption[]>(() => {
+  if (!activeNote.value) return []
+  const node = findNoteNode(workspace.noteTree, activeNote.value.id)
+  const blocked = node ? collectNoteSubtreeIds(node) : new Set<number>()
+  return [{ id: null, title: '顶层页面', depth: 0 }, ...flattenLocations(workspace.noteTree, blocked)]
+})
+
+function flattenLocations(nodes: NoteTreeNode[], blocked: Set<number>, depth = 0): LocationOption[] {
+  return nodes.flatMap((node) =>
+    blocked.has(node.id)
+      ? []
+      : [
+          { id: node.id, title: node.title || '未命名页面', depth },
+          ...flattenLocations(node.children ?? [], blocked, depth + 1),
+        ],
+  )
+}
 
 const displayShareUrl = computed(() => {
   if (!activeShare.value?.enabled) return ''
@@ -117,51 +131,36 @@ async function focusShareSection() {
   }, 1200)
 }
 
-function toggleFolderPicker() {
-  if (!activeNote.value || folderSaving.value) return
-  folderPickerOpen.value = !folderPickerOpen.value
+function toggleLocationPicker() {
+  if (!activeNote.value || locationSaving.value) return
+  locationPickerOpen.value = !locationPickerOpen.value
   tagPickerOpen.value = false
 }
 
-async function selectFolder(folderId: number | null) {
-  if (!activeNote.value || folderSaving.value) return
-  if ((activeNote.value.folderId ?? null) === folderId) {
-    folderPickerOpen.value = false
+async function selectLocation(parentId: number | null) {
+  if (!activeNote.value || locationSaving.value) return
+  if ((activeNote.value.parentId ?? null) === parentId) {
+    locationPickerOpen.value = false
     return
   }
 
-  const flushed = await props.flushPendingSave?.()
-  if (flushed === false || !activeNote.value) return
-
   const note = activeNote.value
-  folderSaving.value = true
+  locationSaving.value = true
   try {
-    await updateNote(note.id, {
-      title: note.title.trim() || '未命名笔记',
-      contentMd: note.contentMd ?? '',
-      folderId,
-      parentId: note.parentId ?? null,
-      sortOrder: note.sortOrder ?? 0,
-      expectedVersion: note.version,
-    })
-    folderPickerOpen.value = false
-    await Promise.all([
-      workspace.reloadActiveNote(),
-      workspace.loadNotes(false, { activate: false }),
-      workspace.loadNoteTree(),
-    ])
-    ElMessage.success(folderId == null ? '已移至未归档' : '已更新文件夹')
+    await workspace.moveNote(note.id, parentId)
+    locationPickerOpen.value = false
+    ElMessage.success(parentId == null ? '已移到顶层页面' : '已移动页面')
   } catch (error) {
-    reportAsyncActionError(error, '文件夹更新失败')
+    reportAsyncActionError(error, '移动页面失败')
   } finally {
-    folderSaving.value = false
+    locationSaving.value = false
   }
 }
 
 function toggleTagPicker() {
   if (!activeNote.value || tagSaving.value) return
   tagPickerOpen.value = !tagPickerOpen.value
-  folderPickerOpen.value = false
+  locationPickerOpen.value = false
 }
 
 function toggleTagSelection(tagId: number) {
@@ -237,13 +236,6 @@ function copyShareLink() {
 }
 
 
-function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
-  return nodes.flatMap((node) => [
-    { id: node.id, name: node.name, depth },
-    ...flattenFolders(node.children ?? [], depth + 1),
-  ])
-}
-
 </script>
 
 <template>
@@ -276,30 +268,30 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
           <button
             type="button"
             class="property-row property-row--editable"
-            :disabled="folderSaving"
-            @click="toggleFolderPicker"
+            :disabled="locationSaving"
+            @click="toggleLocationPicker"
           >
             <span class="property-label">
-              <el-icon><Folder /></el-icon>
-              文件夹
+              <el-icon><Document /></el-icon>
+              位置
             </span>
             <span class="property-value">
-              {{ folderName }}
+              {{ locationPath }}
               <el-icon><ArrowRight /></el-icon>
             </span>
           </button>
-          <div v-if="folderPickerOpen" class="folder-picker">
+          <div v-if="locationPickerOpen" class="location-picker">
             <button
-              v-for="folder in folderOptions"
-              :key="folder.id ?? 'none'"
+              v-for="option in locationOptions"
+              :key="option.id ?? 'root'"
               type="button"
-              class="folder-option"
-              :class="{ 'folder-option--active': (activeNote.folderId ?? null) === folder.id }"
-              :style="{ paddingLeft: `${10 + folder.depth * 14}px` }"
-              @click="selectFolder(folder.id)"
+              class="location-option"
+              :class="{ 'location-option--active': (activeNote.parentId ?? null) === option.id }"
+              :style="{ paddingLeft: `${10 + option.depth * 14}px` }"
+              @click="selectLocation(option.id)"
             >
-              <el-icon><Folder /></el-icon>
-              <span>{{ folder.name }}</span>
+              <el-icon><Document /></el-icon>
+              <span>{{ option.title }}</span>
             </button>
           </div>
           <button
@@ -587,7 +579,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   color: var(--lb-text-muted);
 }
 
-.folder-picker,
+.location-picker,
 .tag-picker {
   display: grid;
   gap: 2px;
@@ -598,7 +590,7 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   background: var(--lb-panel-bg);
 }
 
-.folder-option,
+.location-option,
 .tag-option {
   min-height: 32px;
   display: flex;
@@ -612,20 +604,20 @@ function flattenFolders(nodes: FolderTreeNode[], depth = 0): FolderOption[] {
   cursor: pointer;
 }
 
-.folder-option:hover,
-.folder-option--active,
+.location-option:hover,
+.location-option--active,
 .tag-option:hover,
 .tag-option--active {
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
 
-.folder-option--active,
+.location-option--active,
 .tag-option--active {
   font-weight: 600;
 }
 
-.folder-option span,
+.location-option span,
 .tag-option span {
   min-width: 0;
   overflow: hidden;

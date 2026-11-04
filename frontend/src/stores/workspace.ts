@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type {
-  FolderTreeNode,
   NoteDetail,
   NoteShareResponse,
   NoteSummary,
@@ -16,12 +15,12 @@ import {
   listNoteTree,
   listNotes,
   listTrash,
+  moveNote as moveNoteApi,
   patchNoteMeta,
   purgeNote as purgeNoteApi,
   restoreNote as restoreNoteApi,
   updateNote as updateNoteApi,
 } from '@/api/note'
-import { getFolderTree } from '@/api/folder'
 import {
   disableNoteShare as disableNoteShareApi,
   enableNoteShare as enableNoteShareApi,
@@ -39,7 +38,6 @@ interface LoadOptions {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
-  const folders = ref<FolderTreeNode[]>([])
   const tags = ref<TagResponse[]>([])
   const noteTree = ref<NoteTreeNode[]>([])
 
@@ -59,7 +57,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const trashHasMore = computed(() => trashNotes.value.length < trashTotal.value)
 
   const activeSurface = ref<WorkspaceSurface>('notes')
-  const activeFolderId = ref<number | null>(null)
   const activeTagId = ref<number | null>(null)
 
   const activeNoteId = ref<number | null>(null)
@@ -73,16 +70,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let shareRequestSeq = 0
   let notesListSeq = 0
   let trashListSeq = 0
-
-  async function loadFolders() {
-    try {
-      folders.value = await getFolderTree()
-      clearLoadError()
-    } catch (error) {
-      rememberLoadError(error, '文件夹加载失败')
-      folders.value = []
-    }
-  }
 
   async function loadTags() {
     try {
@@ -123,7 +110,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const page: PageResponse<NoteSummary> = await listNotes({
         pageNum: 1,
         pageSize: pageSize.value * pageNum.value,
-        folderId: activeFolderId.value ?? undefined,
         tagId: activeTagId.value ?? undefined,
       })
       if (seq === notesListSeq) {
@@ -191,11 +177,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function init() {
-    await Promise.allSettled([loadFolders(), loadTags(), loadNoteTree(), loadNotes(true)])
+    await Promise.allSettled([loadTags(), loadNoteTree(), loadNotes(true)])
   }
 
   async function refreshAll() {
-    await Promise.allSettled([loadFolders(), loadTags(), loadNoteTree(), loadNotes(false, { activate: false })])
+    await Promise.allSettled([loadTags(), loadNoteTree(), loadNotes(false, { activate: false })])
   }
 
   async function openNote(noteId: number) {
@@ -316,11 +302,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  async function createNote(options: { parentId?: number | null; folderId?: number | null } = {}) {
+  async function createNote(options: { parentId?: number | null } = {}) {
     const id = await createNoteApi({
       title: DEFAULT_NOTE_TITLE,
       contentMd: DEFAULT_NOTE_CONTENT,
-      folderId: options.folderId ?? activeFolderId.value ?? undefined,
       parentId: options.parentId ?? undefined,
     })
     await Promise.all([loadNotes(true), loadNoteTree()])
@@ -343,14 +328,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const payload = {
       title,
       contentMd: (editingLocally ? activeNote.value?.contentMd : null) ?? fresh.contentMd ?? '',
-      folderId: (editingLocally ? activeNote.value?.folderId : fresh.folderId) ?? null,
       parentId: (editingLocally ? activeNote.value?.parentId : fresh.parentId) ?? null,
       sortOrder: (editingLocally ? activeNote.value?.sortOrder : fresh.sortOrder) ?? 0,
       expectedVersion: fresh.version,
     }
     const saved = await updateNoteApi(noteId, payload)
     touchNoteSummary(noteId, saved.title, saved.updatedAt, {
-      folderId: payload.folderId,
       parentId: payload.parentId,
       sortOrder: payload.sortOrder,
     })
@@ -397,9 +380,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (target) {
       target.title = title
       target.updatedAt = nextUpdatedAt
-      if (detailPatch.folderId !== undefined) {
-        target.folderId = detailPatch.folderId
-      }
       if (detailPatch.parentId !== undefined) {
         target.parentId = detailPatch.parentId
       }
@@ -442,20 +422,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     await loadNotes(false, { activate: false })
   }
 
-  function selectFolder(folderId: number | null) {
-    activeFolderId.value = folderId
-    activeTagId.value = null
-    return loadNotes(true)
+  /**
+   * Drag-and-drop reorder. The backend owns sibling ordering, so the tree and
+   * the flat list are reloaded from it instead of patching two local copies.
+   */
+  async function moveNote(noteId: number, parentId: number | null, beforeId: number | null = null) {
+    await moveNoteApi(noteId, { parentId, beforeId })
+    await Promise.all([loadNotes(false, { activate: false }), loadNoteTree()])
+    if (activeNote.value?.id === noteId) {
+      activeNote.value = { ...activeNote.value, parentId }
+    }
   }
 
   function selectTag(tagId: number | null) {
     activeTagId.value = tagId
-    activeFolderId.value = null
     return loadNotes(true)
   }
 
   function showAllNotes() {
-    activeFolderId.value = null
     activeTagId.value = null
     return loadNotes(true)
   }
@@ -482,7 +466,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   return {
-    folders,
     tags,
     noteTree,
     notes,
@@ -498,7 +481,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     trashLoading,
     trashHasMore,
     activeSurface,
-    activeFolderId,
     activeTagId,
     activeNoteId,
     activeNote,
@@ -507,7 +489,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     shareLoading,
     treeLoading,
     loadError,
-    loadFolders,
     loadTags,
     loadNoteTree,
     loadNotes,
@@ -526,12 +507,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     createNote,
     createChildNote,
     renameNote,
+    moveNote,
     toggleNotePinned,
     moveNoteToTrash,
     restoreFromTrash,
     purgeFromTrash,
     touchNoteSummary,
-    selectFolder,
     selectTag,
     showAllNotes,
     setSurface,

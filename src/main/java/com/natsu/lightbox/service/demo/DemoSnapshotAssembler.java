@@ -3,7 +3,6 @@ package com.natsu.lightbox.service.demo;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
-import com.natsu.lightbox.entity.FolderEntity;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.entity.NoteShareEntity;
@@ -11,7 +10,6 @@ import com.natsu.lightbox.entity.NoteTagEntity;
 import com.natsu.lightbox.entity.TagEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentMessageMapper;
-import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
@@ -23,9 +21,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class DemoSnapshotAssembler {
 
-    private static final int SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
 
-    private final FolderMapper folderMapper;
     private final NoteMapper noteMapper;
     private final TagMapper tagMapper;
     private final NoteTagMapper noteTagMapper;
@@ -34,15 +31,13 @@ public class DemoSnapshotAssembler {
     private final AgentConversationMapper conversationMapper;
     private final AgentMessageMapper messageMapper;
 
-    public DemoSnapshotAssembler(FolderMapper folderMapper,
-                                 NoteMapper noteMapper,
+    public DemoSnapshotAssembler(NoteMapper noteMapper,
                                  TagMapper tagMapper,
                                  NoteTagMapper noteTagMapper,
                                  NoteRevisionMapper noteRevisionMapper,
                                  NoteShareMapper noteShareMapper,
                                  AgentConversationMapper conversationMapper,
                                  AgentMessageMapper messageMapper) {
-        this.folderMapper = folderMapper;
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
@@ -53,9 +48,6 @@ public class DemoSnapshotAssembler {
     }
 
     public DemoWorkspaceSnapshot capture(Long userId) {
-        List<FolderEntity> folders = folderMapper.selectList(new LambdaQueryWrapper<FolderEntity>()
-            .eq(FolderEntity::getUserId, userId)
-            .orderByAsc(FolderEntity::getId));
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
             .eq(NoteEntity::getUserId, userId)
             .isNull(NoteEntity::getDeletedAt)
@@ -86,7 +78,8 @@ public class DemoSnapshotAssembler {
 
         return new DemoWorkspaceSnapshot(
             SCHEMA_VERSION,
-            folders.stream().map(this::folderItem).toList(),
+            // Pages live in the note tree now, so a release has no folders of its own.
+            List.of(),
             tags.stream().map(this::tagItem).toList(),
             notes.stream().map(this::noteItem).toList(),
             noteTags.stream().map(this::noteTagItem).toList(),
@@ -97,11 +90,6 @@ public class DemoSnapshotAssembler {
         );
     }
 
-    private DemoWorkspaceSnapshot.FolderItem folderItem(FolderEntity entity) {
-        return new DemoWorkspaceSnapshot.FolderItem(
-            folderKey(entity.getId()), entity.getName(), folderKey(entity.getParentId()), value(entity.getSortOrder()));
-    }
-
     private DemoWorkspaceSnapshot.TagItem tagItem(TagEntity entity) {
         return new DemoWorkspaceSnapshot.TagItem(tagKey(entity.getId()), entity.getName(), entity.getColor());
     }
@@ -109,7 +97,7 @@ public class DemoSnapshotAssembler {
     private DemoWorkspaceSnapshot.NoteItem noteItem(NoteEntity entity) {
         return new DemoWorkspaceSnapshot.NoteItem(
             noteKey(entity.getId()), entity.getTitle(), entity.getContentMd(), entity.getContentPlain(),
-            folderKey(entity.getFolderId()), noteKey(entity.getParentId()), value(entity.getSortOrder()),
+            null, noteKey(entity.getParentId()), value(entity.getSortOrder()),
             Boolean.TRUE.equals(entity.getPinned()), entity.getSummary(), entity.getCreatedAt(), entity.getUpdatedAt());
     }
 
@@ -120,7 +108,7 @@ public class DemoSnapshotAssembler {
     private DemoWorkspaceSnapshot.RevisionItem revisionItem(NoteRevisionEntity entity) {
         return new DemoWorkspaceSnapshot.RevisionItem(
             noteKey(entity.getNoteId()), value(entity.getVersionNo()), entity.getTitle(), entity.getContentMd(),
-            entity.getContentPlain(), folderKey(entity.getFolderId()), noteKey(entity.getParentId()),
+            entity.getContentPlain(), null, noteKey(entity.getParentId()),
             value(entity.getSortOrder()), Boolean.TRUE.equals(entity.getPinned()), entity.getCreatedAt());
     }
 
@@ -139,10 +127,6 @@ public class DemoSnapshotAssembler {
         return new DemoWorkspaceSnapshot.MessageItem(
             conversationKey(entity.getConversationId()), entity.getRole(), entity.getContent(), entity.getStatus(),
             entity.getToolName(), entity.getMetadataJson(), entity.getCreatedAt(), entity.getUpdatedAt());
-    }
-
-    private String folderKey(Long id) {
-        return id == null ? null : "folder-" + id;
     }
 
     private String noteKey(Long id) {

@@ -122,7 +122,6 @@ class NoteRevisionServiceTest {
         revisionEntity.setTitle("Older title");
         revisionEntity.setContentMd("# Older");
         revisionEntity.setContentPlain("Older");
-        revisionEntity.setFolderId(9L);
         revisionEntity.setPinned(false);
         revisionEntity.setCreatedAt(LocalDateTime.of(2026, 7, 5, 22, 30));
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
@@ -131,7 +130,6 @@ class NoteRevisionServiceTest {
 
         assertThat(response.getVersionNo()).isEqualTo(2);
         assertThat(response.getContentMd()).isEqualTo("# Older");
-        assertThat(response.getFolderId()).isEqualTo(9L);
     }
 
     @Test
@@ -147,7 +145,6 @@ class NoteRevisionServiceTest {
         revisionEntity.setTitle("Restored title");
         revisionEntity.setContentMd("# Restored");
         revisionEntity.setContentPlain("Restored plain text");
-        revisionEntity.setFolderId(8L);
         revisionEntity.setPinned(false);
         revisionEntity.setCreatedAt(LocalDateTime.now().minusMinutes(5));
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
@@ -191,7 +188,6 @@ class NoteRevisionServiceTest {
         revisionEntity.setTitle("Restored title");
         revisionEntity.setContentMd("# Restored");
         revisionEntity.setContentPlain("Restored plain text");
-        revisionEntity.setFolderId(8L);
         revisionEntity.setParentId(200L);
         revisionEntity.setSortOrder(3);
         revisionEntity.setPinned(false);
@@ -223,7 +219,6 @@ class NoteRevisionServiceTest {
         revisionEntity.setTitle("Restored title");
         revisionEntity.setContentMd("# Restored");
         revisionEntity.setContentPlain("Restored plain text");
-        revisionEntity.setFolderId(8L);
         revisionEntity.setPinned(false);
         revisionEntity.setCreatedAt(LocalDateTime.now().minusMinutes(5));
         when(noteRevisionMapper.selectOne(any())).thenReturn(revisionEntity);
@@ -246,7 +241,6 @@ class NoteRevisionServiceTest {
             "Current title",
             "# Current",
             "Current plain text",
-            9L,
             null,
             0,
             true);
@@ -287,7 +281,6 @@ class NoteRevisionServiceTest {
             "Changed title",
             "# Current",
             "Current plain text",
-            9L,
             null,
             0,
             true);
@@ -305,7 +298,6 @@ class NoteRevisionServiceTest {
             "Changed title",
             "# Current",
             "Current plain text",
-            9L,
             null,
             0,
             true);
@@ -320,7 +312,6 @@ class NoteRevisionServiceTest {
         noteEntity.setTitle("Current title");
         noteEntity.setContentMd("# Current");
         noteEntity.setContentPlain("Current plain text");
-        noteEntity.setFolderId(9L);
         noteEntity.setSortOrder(0);
         noteEntity.setPinned(true);
         noteEntity.setUpdatedAt(LocalDateTime.of(2026, 7, 5, 22, 40));
