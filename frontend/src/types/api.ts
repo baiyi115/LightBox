@@ -268,6 +268,12 @@ export interface NoteRevision {
   createdAt: string
 }
 
+export interface NoteBacklink {
+  id: number
+  title: string
+  updatedAt: string
+}
+
 export interface NoteShare {
   noteId: number
   token: string | null

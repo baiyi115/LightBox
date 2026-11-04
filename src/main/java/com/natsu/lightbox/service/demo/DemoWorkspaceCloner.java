@@ -14,6 +14,7 @@ import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.mapper.TagMapper;
+import com.natsu.lightbox.service.NoteLinkService;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class DemoWorkspaceCloner {
     private final AgentMessageMapper messageMapper;
     private final DemoReferenceRewriter referenceRewriter;
     private final DemoResources resources;
+    private final NoteLinkService noteLinkService;
 
     public DemoWorkspaceCloner(NoteMapper noteMapper,
                                TagMapper tagMapper,
@@ -41,7 +43,8 @@ public class DemoWorkspaceCloner {
                                AgentConversationMapper conversationMapper,
                                AgentMessageMapper messageMapper,
                                DemoReferenceRewriter referenceRewriter,
-                               DemoResources resources) {
+                               DemoResources resources,
+                               NoteLinkService noteLinkService) {
         this.noteMapper = noteMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
@@ -51,6 +54,7 @@ public class DemoWorkspaceCloner {
         this.messageMapper = messageMapper;
         this.referenceRewriter = referenceRewriter;
         this.resources = resources;
+        this.noteLinkService = noteLinkService;
     }
 
     public DemoCloneResult clone(DemoWorkspaceSnapshot snapshot, Long userId) {
@@ -64,6 +68,8 @@ public class DemoWorkspaceCloner {
         insertShares(snapshot, userId, noteIds);
         Map<String, Long> conversationIds = insertConversations(snapshot, userId);
         insertMessages(snapshot, conversationIds, noteIds, userId);
+        // Notes are inserted directly, so resolve their wiki links once here.
+        noteLinkService.rebuildForUser(userId);
         return new DemoCloneResult(
             Map.copyOf(folderIds), Map.copyOf(tagIds), Map.copyOf(noteIds), Map.copyOf(conversationIds));
     }

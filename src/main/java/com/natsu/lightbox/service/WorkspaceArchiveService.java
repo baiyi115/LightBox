@@ -32,6 +32,7 @@ public class WorkspaceArchiveService {
     private final TagMapper tags;
     private final NoteTagMapper noteTags;
     private final NoteService noteService;
+    private final NoteLinkService noteLinks;
     private final TagService tagService;
     private final ImageService images;
     private final ResourceManifestStore manifests;
@@ -301,6 +302,7 @@ public class WorkspaceArchiveService {
                 update.setSortOrder(note.sortOrder());
                 noteService.updateNote(noteIds.get(note.key()), update);
             }
+            noteLinks.rebuildForUser(SecurityUtils.getCurrentUserId());
             if (manifest != null) manifests.activate(manifest);
             return new ImportResult(
                     noteIds,

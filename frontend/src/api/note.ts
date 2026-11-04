@@ -3,6 +3,7 @@ import type {
   CreateNoteRequest,
   MoveNoteRequest,
   NoteDetail,
+  NoteBacklink,
   NoteQuery,
   NoteRevision,
   NoteSaveResult,
@@ -57,6 +58,11 @@ export function moveNote(id: number, data: MoveNoteRequest) {
 /** Display metadata only: does not bump the version, so an open editor keeps saving. */
 export function patchNoteMeta(id: number, data: UpdateNoteMetaRequest) {
   return request<void>({ url: `/notes/${id}`, method: 'patch', data })
+}
+
+/** Pages whose body links to this page, derived from content on save. */
+export function listNoteBacklinks(id: number) {
+  return request<NoteBacklink[]>({ url: `/notes/${id}/backlinks`, method: 'get' })
 }
 
 export function listNoteHistories(id: number, pageNum = 1, pageSize = 20) {

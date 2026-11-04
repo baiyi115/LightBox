@@ -15,6 +15,7 @@ import {
   StarFilled,
 } from '@element-plus/icons-vue'
 import NoteAiStatus from './NoteAiStatus.vue'
+import { listNoteBacklinks } from '@/api/note'
 import { bindNoteTags } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -23,7 +24,7 @@ import { copyText } from '@/utils/clipboard'
 import { formatTime } from '@/utils/formatTime'
 import { collectNoteSubtreeIds, findNoteNode, findNotePath } from '@/utils/noteTree'
 import { buildPublicShareUrl, compactShareUrl as compactPublicShareUrl } from '@/utils/shareUrl'
-import type { NoteTreeNode } from '@/types/api'
+import type { NoteBacklink, NoteTreeNode } from '@/types/api'
 
 const emit = defineEmits<{
   close: []
@@ -41,6 +42,9 @@ const workspace = useWorkspaceStore()
 const { activeNote, activeShare, shareLoading } = storeToRefs(workspace)
 const locationPickerOpen = ref(false)
 const locationSaving = ref(false)
+const backlinks = ref<NoteBacklink[]>([])
+const backlinksLoading = ref(false)
+let backlinkSeq = 0
 const tagPickerOpen = ref(false)
 const tagSaving = ref(false)
 const shareSectionEl = ref<HTMLElement>()
@@ -96,6 +100,14 @@ watch(() => [activeNote.value?.id, activeShare.value?.expiresAt] as const, () =>
 const selectedTagIds = computed(() => new Set(activeNote.value?.tags?.map((tag) => tag.id) ?? []))
 
 watch(
+  () => activeNote.value?.id,
+  (noteId) => {
+    void loadBacklinks(noteId)
+  },
+  { immediate: true },
+)
+
+watch(
   () => [props.focusSection, props.focusRequest] as const,
   ([section]) => {
     if (section === 'share') {
@@ -110,6 +122,23 @@ onBeforeUnmount(() => {
     clearTimeout(shareFocusTimer)
   }
 })
+
+async function loadBacklinks(noteId?: number | null) {
+  const seq = ++backlinkSeq
+  if (noteId == null) {
+    backlinks.value = []
+    return
+  }
+  backlinksLoading.value = true
+  try {
+    const result = await listNoteBacklinks(noteId)
+    if (seq === backlinkSeq) backlinks.value = result
+  } catch {
+    if (seq === backlinkSeq) backlinks.value = []
+  } finally {
+    if (seq === backlinkSeq) backlinksLoading.value = false
+  }
+}
 
 function togglePin() {
   runAsyncAction(async () => {
@@ -329,6 +358,26 @@ function copyShareLink() {
                 清空
               </button>
             </div>
+          </div>
+        </section>
+
+        <section class="property-section">
+          <h3>链接到此页</h3>
+          <div v-loading="backlinksLoading" class="backlink-list">
+            <button
+              v-for="backlink in backlinks"
+              :key="backlink.id"
+              type="button"
+              class="backlink-row"
+              @click="workspace.selectNote(backlink.id)"
+            >
+              <el-icon><Document /></el-icon>
+              <span>{{ backlink.title || '未命名页面' }}</span>
+              <small>{{ formatTime(backlink.updatedAt) }}</small>
+            </button>
+            <p v-if="!backlinksLoading && backlinks.length === 0" class="backlink-empty">
+              还没有页面链接到这里
+            </p>
           </div>
         </section>
 
@@ -670,6 +719,49 @@ function copyShareLink() {
 
 .picker-empty {
   margin: 6px 8px;
+  color: var(--lb-text-faint);
+  font-size: 12px;
+}
+
+.backlink-list {
+  min-height: 34px;
+}
+
+.backlink-row {
+  width: 100%;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--lb-radius-lg);
+  background: transparent;
+  padding: 4px 8px;
+  color: var(--lb-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.backlink-row:hover {
+  background: var(--lb-app-bg);
+  color: var(--lb-text-strong);
+}
+
+.backlink-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.backlink-row small {
+  color: var(--lb-text-faint);
+  font-size: 11px;
+}
+
+.backlink-empty {
+  margin: 2px 8px;
   color: var(--lb-text-faint);
   font-size: 12px;
 }

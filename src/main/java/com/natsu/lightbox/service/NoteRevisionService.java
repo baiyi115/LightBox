@@ -28,13 +28,16 @@ public class NoteRevisionService {
     private final NoteRevisionMapper noteRevisionMapper;
     private final NoteMapper noteMapper;
     private final NoteMutationSideEffects mutationSideEffects;
+    private final NoteLinkService noteLinkService;
 
     public NoteRevisionService(NoteRevisionMapper noteRevisionMapper,
                                NoteMapper noteMapper,
-                               NoteMutationSideEffects mutationSideEffects) {
+                               NoteMutationSideEffects mutationSideEffects,
+                               NoteLinkService noteLinkService) {
         this.noteRevisionMapper = noteRevisionMapper;
         this.noteMapper = noteMapper;
         this.mutationSideEffects = mutationSideEffects;
+        this.noteLinkService = noteLinkService;
     }
 
     /**
@@ -157,6 +160,7 @@ public class NoteRevisionService {
         if (noteMapper.updateById(noteEntity) == 0) {
             throw new BusinessException(ResultCode.CONFLICT, "Note has been modified concurrently, please reload and retry");
         }
+        noteLinkService.replaceLinks(noteId, userId, revisionEntity.getContentMd());
         saveSnapshot(preRestoreState);
 
         mutationSideEffects.afterContentChange(noteEntity);

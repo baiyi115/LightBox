@@ -22,6 +22,7 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.ai.AiSummaryService;
+import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
@@ -49,6 +50,7 @@ public class NoteService {
     private final NoteTagMapper noteTagMapper;
     private final TagService tagService;
     private final NoteRevisionService noteRevisionService;
+    private final NoteLinkService noteLinkService;
     private final NoteShareService noteShareService;
     private final NoteCacheService cacheService;
     private final NoteMutationSideEffects mutationSideEffects;
@@ -59,6 +61,7 @@ public class NoteService {
                        NoteTagMapper noteTagMapper,
                        TagService tagService,
                        NoteRevisionService noteRevisionService,
+                       NoteLinkService noteLinkService,
                        NoteShareService noteShareService,
                        NoteCacheService cacheService,
                        NoteMutationSideEffects mutationSideEffects,
@@ -68,6 +71,7 @@ public class NoteService {
         this.noteTagMapper = noteTagMapper;
         this.tagService = tagService;
         this.noteRevisionService = noteRevisionService;
+        this.noteLinkService = noteLinkService;
         this.noteShareService = noteShareService;
         this.cacheService = cacheService;
         this.mutationSideEffects = mutationSideEffects;
@@ -94,6 +98,7 @@ public class NoteService {
         noteMapper.insert(noteEntity);
 
         tagService.replaceNoteTags(noteEntity.getId(), userId, request.getTagIds());
+        noteLinkService.replaceLinks(noteEntity.getId(), userId, contentMd);
         mutationSideEffects.afterCreate(noteEntity);
         return noteEntity.getId();
     }
@@ -132,6 +137,7 @@ public class NoteService {
         if (updatedRows == 0) {
             throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
         }
+        noteLinkService.replaceLinks(noteId, userId, contentMd);
         noteRevisionService.saveSnapshotIfChanged(
             preUpdateState, title, contentMd, contentPlain, parentId, sortOrder, pinned);
         mutationSideEffects.afterContentChange(noteEntity);
@@ -384,6 +390,12 @@ public class NoteService {
             .isNull(NoteEntity::getDeletedAt)
             .set(NoteEntity::getPinned, request.getPinned()));
         mutationSideEffects.afterIndexMetadataChange(noteEntity);
+    }
+
+    public List<NoteBacklinkResponse> listBacklinks(Long noteId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        getActiveNoteByUser(noteId, userId);
+        return noteLinkService.listBacklinks(noteId, userId);
     }
 
     /**

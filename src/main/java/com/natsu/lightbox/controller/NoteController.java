@@ -139,6 +139,11 @@ public class NoteController {
         return ApiResponse.success(noteService.getNoteTree());
     }
 
+    @GetMapping("/{id}/backlinks")
+    public ApiResponse<List<com.natsu.lightbox.vo.NoteBacklinkResponse>> listBacklinks(@PathVariable Long id) {
+        return ApiResponse.success(noteService.listBacklinks(id));
+    }
+
     @GetMapping("/{id}/histories")
     public ApiResponse<PageResponse<NoteRevisionResponse>> listNoteHistories(@PathVariable Long id,
                                                                              @RequestParam(defaultValue = "1")

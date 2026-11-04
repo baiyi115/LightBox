@@ -17,6 +17,7 @@ import com.natsu.lightbox.mapper.NoteRevisionMapper;
 import com.natsu.lightbox.mapper.NoteShareMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.mapper.TagMapper;
+import com.natsu.lightbox.service.NoteLinkService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -37,6 +38,7 @@ class DemoWorkspaceClonerTest {
     @Mock private AgentConversationMapper conversationMapper;
     @Mock private AgentMessageMapper messageMapper;
     @Mock private DemoResources resources;
+    @Mock private NoteLinkService noteLinkService;
 
     private DemoWorkspaceCloner cloner;
     private final List<NoteEntity> notes = new ArrayList<>();
@@ -52,7 +54,7 @@ class DemoWorkspaceClonerTest {
         cloner = new DemoWorkspaceCloner(
             noteMapper, tagMapper, noteTagMapper, noteRevisionMapper,
             noteShareMapper, conversationMapper, messageMapper,
-            new DemoReferenceRewriter(objectMapper), resources);
+            new DemoReferenceRewriter(objectMapper), resources, noteLinkService);
         when(resources.prepare(any(), any(), org.mockito.ArgumentMatchers.eq(false))).thenAnswer(call -> call.getArgument(0));
         assignNoteIds(noteMapper, notes, new AtomicLong(200));
         assignTagIds(tagMapper, tags, new AtomicLong(300));

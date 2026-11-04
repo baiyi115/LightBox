@@ -31,6 +31,7 @@ class WorkspaceArchiveServiceTest {
     private final TagMapper tags = mock(TagMapper.class);
     private final NoteTagMapper links = mock(NoteTagMapper.class);
     private final NoteService noteService = mock(NoteService.class);
+    private final NoteLinkService noteLinks = mock(NoteLinkService.class);
     private final TagService tagService = mock(TagService.class);
     private final ResourceManifestStore manifests = mock(ResourceManifestStore.class);
     private final DemoAccessPolicy policy = mock(DemoAccessPolicy.class);
@@ -53,6 +54,7 @@ class WorkspaceArchiveServiceTest {
                         tags,
                         links,
                         noteService,
+                        noteLinks,
                         tagService,
                         images,
                         manifests,
@@ -193,9 +195,12 @@ class WorkspaceArchiveServiceTest {
     void markdownImportPreservesFilenameAsTitle() {
         when(tagService.listTags()).thenReturn(List.of());
         when(noteService.createNote(any())).thenReturn(42L);
-        archives.importWorkspace(
-                new MockMultipartFile(
-                        "file", "Architecture.md", "text/markdown", "# Text".getBytes()));
+        try (var identity = mockStatic(SecurityUtils.class)) {
+            identity.when(SecurityUtils::getCurrentUserId).thenReturn(1L);
+            archives.importWorkspace(
+                    new MockMultipartFile(
+                            "file", "Architecture.md", "text/markdown", "# Text".getBytes()));
+        }
         var request = ArgumentCaptor.forClass(CreateNoteRequest.class);
         verify(noteService).createNote(request.capture());
         assertThat(request.getValue().getTitle()).isEqualTo("Architecture");

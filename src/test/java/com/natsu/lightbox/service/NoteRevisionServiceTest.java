@@ -57,6 +57,8 @@ class NoteRevisionServiceTest {
     private ResourceManifestStore resourceManifests;
     @Mock
     private VectorSearchService vectorSearchService;
+    @Mock
+    private NoteLinkService noteLinkService;
 
     private NoteRevisionService noteRevisionService;
 
@@ -66,7 +68,7 @@ class NoteRevisionServiceTest {
             asyncTaskEnqueuer, new AfterCommitExecutor(), cacheService, demoAccessPolicy,
             resourceManifests, vectorSearchService);
         noteRevisionService = new NoteRevisionService(
-            noteRevisionMapper, noteMapper, mutationSideEffects);
+            noteRevisionMapper, noteMapper, mutationSideEffects, noteLinkService);
 
         UserEntity user = new UserEntity();
         user.setId(1L);

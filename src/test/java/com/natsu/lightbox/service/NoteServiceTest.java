@@ -62,6 +62,8 @@ class NoteServiceTest {
     @Mock
     private NoteRevisionService noteRevisionService;
     @Mock
+    private NoteLinkService noteLinkService;
+    @Mock
     private NoteShareService noteShareService;
     @Mock
     private NoteCacheService cacheService;
@@ -86,7 +88,7 @@ class NoteServiceTest {
             resourceManifests, vectorSearchService);
         noteService = new NoteService(
             noteMapper, noteTagMapper, tagService,
-            noteRevisionService, noteShareService, cacheService, mutationSideEffects,
+            noteRevisionService, noteLinkService, noteShareService, cacheService, mutationSideEffects,
             conflictSnapshotReader, imageService);
         lenient().when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             Supplier<?> loader = invocation.getArgument(4);

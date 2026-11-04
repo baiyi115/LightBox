@@ -31,6 +31,7 @@ import { operateAiText } from '@/api/agent'
 import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
 import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
+import { flattenNoteTree, type NoteTreeOption } from '@/utils/noteTree'
 import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
 import NoteConflictDialog, { type NoteConflictSide } from '@/components/editor/NoteConflictDialog.vue'
 import type { NoteDetail, TagResponse } from '@/types/api'
@@ -38,6 +39,7 @@ import type { NoteDetail, TagResponse } from '@/types/api'
 const AUTO_SAVE_DELAY_MS = 1200
 const SLASH_MENU_WIDTH = 320
 const SLASH_MENU_MAX_HEIGHT = 420
+const WIKI_RESULT_LIMIT = 20
 const SELECTION_TOOLBAR_WIDTH = 520
 const SELECTION_TOOLBAR_DELAY_MS = 220
 
@@ -87,6 +89,14 @@ const selectedSlashIndex = ref(0)
 const slashMenuPosition = ref({ left: 0, top: 12 })
 const slashMenuMaxHeight = ref(SLASH_MENU_MAX_HEIGHT)
 const slashMenuEl = ref<HTMLElement>()
+const wikiVisible = ref(false)
+const wikiQuery = ref('')
+const wikiSelectedIndex = ref(0)
+const wikiMenuPosition = ref({ left: 0, top: 12 })
+const wikiMenuMaxHeight = ref(SLASH_MENU_MAX_HEIGHT)
+const wikiMenuEl = ref<HTMLElement>()
+let wikiRange: Range | null = null
+let wikiRangeText = ''
 const selectionToolbarVisible = ref(false)
 const selectionToolbarEl = ref<HTMLElement>()
 const selectionToolbarPosition = ref({ left: 0, top: 0 })
@@ -144,6 +154,7 @@ let activeNoteSyncSeq = 0
 let slashRange: Range | null = null
 let slashSelectionFrame: number | null = null
 let slashClampFrame: number | null = null
+let wikiClampFrame: number | null = null
 let textActionRange: Range | null = null
 let selectionToolbarTimer: number | null = null
 
@@ -151,6 +162,37 @@ watch(saveStatus, (status) => emit('save-status', status), { immediate: true })
 watch(selectedSlashIndex, () => {
   if (!slashVisible.value) return
   void nextTick(() => scrollSelectedSlashIntoView())
+})
+
+const wikiPageResults = computed<NoteTreeOption[]>(() => {
+  const currentId = detail.value?.id
+  const query = wikiQuery.value.trim().toLowerCase()
+  const pages = flattenNoteTree(workspace.noteTree).filter((page) => page.id !== currentId)
+  if (!query) return pages.slice(0, WIKI_RESULT_LIMIT)
+  return pages
+    .map((page) => {
+      const title = page.title.toLowerCase()
+      const rank = title.startsWith(query) ? 2 : title.includes(query) ? 1 : 0
+      return { page, rank, index: title.indexOf(query) }
+    })
+    .filter((entry) => entry.rank > 0)
+    .sort((a, b) => b.rank - a.rank || a.index - b.index || a.page.title.localeCompare(b.page.title))
+    .slice(0, WIKI_RESULT_LIMIT)
+    .map((entry) => entry.page)
+})
+
+watch(wikiQuery, () => {
+  wikiSelectedIndex.value = 0
+})
+
+watch(wikiSelectedIndex, () => {
+  if (!wikiVisible.value) return
+  void nextTick(() => scrollSelectedWikiIntoView())
+})
+
+watch(wikiVisible, (visible) => {
+  if (!visible) return
+  void nextTick(() => scrollSelectedWikiIntoView())
 })
 
 const slashCommands = computed(() => buildSlashCommands({
@@ -170,6 +212,12 @@ const slashMenuStyle = computed(() => ({
   left: `${slashMenuPosition.value.left}px`,
   top: `${slashMenuPosition.value.top}px`,
   maxHeight: `${slashMenuMaxHeight.value}px`,
+}))
+
+const wikiMenuStyle = computed(() => ({
+  left: `${wikiMenuPosition.value.left}px`,
+  top: `${wikiMenuPosition.value.top}px`,
+  maxHeight: `${wikiMenuMaxHeight.value}px`,
 }))
 
 const selectionToolbarStyle = computed(() => ({
@@ -347,6 +395,7 @@ function destroyEditor() {
   slashRange = null
   slashVisible.value = false
   cancelSlashMenuClamp()
+  closeWikiMenu()
 }
 
 const CODE_BLOCK_SELECTOR = '.vditor-ir__node[data-type="code-block"], [data-type="code-block"]'
@@ -1532,6 +1581,35 @@ function scrollSelectedSlashIntoView() {
 }
 
 function onEditorKeydown(event: KeyboardEvent) {
+  if (wikiVisible.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeWikiMenu()
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const size = wikiPageResults.value.length
+      if (!size) return
+      wikiSelectedIndex.value =
+        event.key === 'ArrowDown'
+          ? (wikiSelectedIndex.value + 1) % size
+          : (wikiSelectedIndex.value - 1 + size) % size
+      return
+    }
+    if (event.key === 'Enter') {
+      const page = wikiPageResults.value[wikiSelectedIndex.value]
+      if (page) {
+        event.preventDefault()
+        applyWikiPage(page)
+        return
+      }
+      closeWikiMenu()
+      return
+    }
+    return
+  }
   if (!slashVisible.value) return
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -1559,7 +1637,15 @@ function onEditorKeydown(event: KeyboardEvent) {
 }
 
 function onEditorKeyup(event: KeyboardEvent) {
-  if (slashVisible.value || event.key === '/' || event.key === 'Backspace' || event.key === 'Delete') {
+  if (
+    slashVisible.value ||
+    wikiVisible.value ||
+    event.key === '/' ||
+    event.key === '[' ||
+    event.key === ']' ||
+    event.key === 'Backspace' ||
+    event.key === 'Delete'
+  ) {
     scheduleSlashSelectionUpdate()
   }
 }
@@ -1599,13 +1685,34 @@ function closeSlashMenu() {
   slashRange = null
 }
 
-function clampSlashMenuToViewport() {
-  const menu = slashMenuEl.value
-  if (!menu) return
+function closeWikiMenu() {
+  cancelWikiMenuClamp()
+  wikiVisible.value = false
+  wikiQuery.value = ''
+  wikiRange = null
+  wikiRangeText = ''
+}
+
+function scheduleWikiMenuClamp() {
+  if (wikiClampFrame != null) return
+  wikiClampFrame = window.requestAnimationFrame(() => {
+    wikiClampFrame = null
+    clampWikiMenuToViewport()
+  })
+}
+
+function cancelWikiMenuClamp() {
+  if (wikiClampFrame == null) return
+  window.cancelAnimationFrame(wikiClampFrame)
+  wikiClampFrame = null
+}
+
+function clampMenuPosition(menu: HTMLElement | undefined, position: { left: number; top: number }) {
+  if (!menu) return position
   const rect = menu.getBoundingClientRect()
   const margin = 12
-  let nextLeft = slashMenuPosition.value.left
-  let nextTop = slashMenuPosition.value.top
+  let nextLeft = position.left
+  let nextTop = position.top
 
   if (rect.right > window.innerWidth - margin) {
     nextLeft -= rect.right - window.innerWidth + margin
@@ -1617,10 +1724,23 @@ function clampSlashMenuToViewport() {
     nextTop += margin - rect.top
   }
 
-  nextLeft = Math.max(margin, nextLeft)
-  nextTop = Math.max(margin, nextTop)
-  if (nextLeft !== slashMenuPosition.value.left || nextTop !== slashMenuPosition.value.top) {
-    slashMenuPosition.value = { left: nextLeft, top: nextTop }
+  return {
+    left: Math.max(margin, nextLeft),
+    top: Math.max(margin, nextTop),
+  }
+}
+
+function clampSlashMenuToViewport() {
+  const next = clampMenuPosition(slashMenuEl.value, slashMenuPosition.value)
+  if (next.left !== slashMenuPosition.value.left || next.top !== slashMenuPosition.value.top) {
+    slashMenuPosition.value = next
+  }
+}
+
+function clampWikiMenuToViewport() {
+  const next = clampMenuPosition(wikiMenuEl.value, wikiMenuPosition.value)
+  if (next.left !== wikiMenuPosition.value.left || next.top !== wikiMenuPosition.value.top) {
+    wikiMenuPosition.value = next
   }
 }
 
@@ -1658,29 +1778,23 @@ function createTextSuffixRange(block: Element, caretRange: Range, suffix: string
   return null
 }
 
-function updateSlashFromSelection(): boolean {
-  if (!editorEl.value || !detail.value) return false
+/** Shared prelude for the inline menus: caret line inside a plain paragraph. */
+function resolveCaretLine(): { block: Element; caretRange: Range; beforeCaret: string } | null {
+  if (!editorEl.value || !detail.value) return null
   const selection = window.getSelection()
   const caretRange = selection?.rangeCount ? selection.getRangeAt(0) : null
   if (!selection || !caretRange || !selection.isCollapsed || !editorEl.value.contains(caretRange.startContainer)) {
-    closeSlashMenu()
-    return false
+    return null
   }
 
   const contextElement = getRangeBoundaryElement(caretRange, 'start')
   // The IR editor root is itself a <pre>, so a generic `pre` check would
   // incorrectly classify every paragraph as code. Only exclude real Vditor
   // code blocks/inline code and table cells.
-  if (contextElement?.closest('code, td, th, [data-type="code-block"]')) {
-    closeSlashMenu()
-    return false
-  }
+  if (contextElement?.closest('code, td, th, [data-type="code-block"]')) return null
 
   const block = closestInEditor(contextElement, '[data-block="0"]')
-  if (!block) {
-    closeSlashMenu()
-    return false
-  }
+  if (!block) return null
   const prefixRange = document.createRange()
   prefixRange.selectNodeContents(block)
   prefixRange.setEnd(caretRange.startContainer, caretRange.startOffset)
@@ -1689,15 +1803,29 @@ function updateSlashFromSelection(): boolean {
   // Vditor keeps zero-width placeholders in otherwise empty paragraphs.
   // They are editor internals and must not make a visually empty line non-empty.
   const beforeCaret = blockPrefix.slice(lineStart).replace(/[\u200B\uFEFF]/g, '')
-  const match = beforeCaret.match(/^(\s*)\/([^\s/]*)$/)
-  if (!match) {
+  return { block, caretRange, beforeCaret }
+}
+
+function updateSlashFromSelection(): boolean {
+  // `[[` wins over `/`: the two triggers share the same trigger pass and
+  // cannot both be open at once.
+  if (updateWikiFromSelection()) {
+    closeSlashMenu()
+    return true
+  }
+  return updateSlashMenuFromSelection()
+}
+
+function updateSlashMenuFromSelection(): boolean {
+  const context = resolveCaretLine()
+  const match = context?.beforeCaret.match(/^(\s*)\/([^\s/]*)$/)
+  if (!context || !match) {
     closeSlashMenu()
     return false
   }
 
-
   const commandText = `/${match[2]}`
-  const range = createTextSuffixRange(block, caretRange, commandText)
+  const range = createTextSuffixRange(context.block, context.caretRange, commandText)
   if (!range) {
     closeSlashMenu()
     return false
@@ -1713,30 +1841,89 @@ function updateSlashFromSelection(): boolean {
   return true
 }
 
-function positionSlashMenu(range: Range | null) {
-  if (!editorEl.value) return
-  const hostRect = editorEl.value.getBoundingClientRect()
+function updateWikiFromSelection(): boolean {
+  const context = resolveCaretLine()
+  const match = context?.beforeCaret.match(/\[\[([^[\]\n]*)$/)
+  if (!context || !match || match[1].length > 80) {
+    closeWikiMenu()
+    return false
+  }
+
+  const range = createTextSuffixRange(context.block, context.caretRange, `[[${match[1]}`)
+  if (!range) {
+    closeWikiMenu()
+    return false
+  }
+
+  hideSelectionToolbar()
+  hideTableToolbar()
+  clearBlockSelection()
+  wikiRange = range
+  wikiRangeText = range.toString()
+  wikiQuery.value = match[1]
+  wikiVisible.value = true
+  positionWikiMenu(range)
+  return true
+}
+
+function applyWikiPage(page: NoteTreeOption) {
+  const range = wikiRange
+  const expected = wikiRangeText
+  const title = page.title || '\u672A\u547D\u540D\u9875\u9762'
+  const escaped = title.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
+  closeWikiMenu()
+  if (!replaceRangeText(range, expected, `[${escaped}](/notes/${page.id})`)) {
+    ElMessage.warning('\u9875\u9762\u94FE\u63A5\u672A\u80FD\u63D2\u5165\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165')
+  }
+}
+
+function scrollSelectedWikiIntoView() {
+  const menu = wikiMenuEl.value
+  if (!menu) return
+  const selected = menu.querySelector<HTMLElement>('.wiki-page.selected')
+  selected?.scrollIntoView({ block: 'nearest' })
+}
+
+function computeMenuPlacement(range: Range | null, menuWidth: number) {
+  const host = editorEl.value
+  if (!host) {
+    return { position: { left: 12, top: 12 }, maxHeight: SLASH_MENU_MAX_HEIGHT }
+  }
+  const hostRect = host.getBoundingClientRect()
   const rect = range?.getBoundingClientRect()
-  const menuWidth = Math.min(SLASH_MENU_WIDTH, Math.max(window.innerWidth - 24, 220))
+  const width = Math.min(menuWidth, Math.max(window.innerWidth - 24, 220))
   const anchorLeft = rect && rect.left > 0 ? rect.left : hostRect.left
   const anchorTop = rect && rect.top > 0 ? rect.top : hostRect.top + 12
   const anchorBottom = rect && rect.bottom > 0 ? rect.bottom : hostRect.top + 12
-  const maxLeft = Math.max(window.innerWidth - menuWidth - 12, 12)
+  const maxLeft = Math.max(window.innerWidth - width - 12, 12)
   const gap = 8
   const spaceBelow = Math.max(0, window.innerHeight - anchorBottom - gap - 12)
   const spaceAbove = Math.max(0, anchorTop - gap - 12)
   const shouldOpenUp = spaceBelow < 220 && spaceAbove > spaceBelow
   const availableHeight = shouldOpenUp ? spaceAbove : spaceBelow
-  const menuHeight = Math.max(96, Math.min(SLASH_MENU_MAX_HEIGHT, availableHeight))
-  slashMenuMaxHeight.value = menuHeight
-  slashMenuPosition.value = {
-    left: Math.min(Math.max(anchorLeft, 12), maxLeft),
-    top: shouldOpenUp
-      ? Math.max(12, anchorTop - menuHeight - gap)
-      : anchorBottom + gap,
+  return {
+    position: {
+      left: Math.min(Math.max(anchorLeft, 12), maxLeft),
+      top: shouldOpenUp ? Math.max(12, anchorTop - Math.max(96, Math.min(SLASH_MENU_MAX_HEIGHT, availableHeight)) - gap) : anchorBottom + gap,
+    },
+    maxHeight: Math.max(96, Math.min(SLASH_MENU_MAX_HEIGHT, availableHeight)),
   }
+}
+
+function positionSlashMenu(range: Range | null) {
+  const placement = computeMenuPlacement(range, SLASH_MENU_WIDTH)
+  slashMenuMaxHeight.value = placement.maxHeight
+  slashMenuPosition.value = placement.position
   scheduleSlashMenuClamp()
 }
+
+function positionWikiMenu(range: Range | null) {
+  const placement = computeMenuPlacement(range, SLASH_MENU_WIDTH)
+  wikiMenuMaxHeight.value = placement.maxHeight
+  wikiMenuPosition.value = placement.position
+  scheduleWikiMenuClamp()
+}
+
 
 function buildFingerprint(noteTitle: string, contentMd: string, tags: TagResponse[]) {
   return JSON.stringify({
@@ -2284,10 +2471,14 @@ function onDocumentPointerDown(event: PointerEvent) {
   ) {
     hideTableToolbar()
   }
-  if (!slashVisible.value) return
-  if (target?.closest('.slash-menu')) return
-  if (target && editorEl.value?.contains(target)) return
-  closeSlashMenu()
+  const inlineMenuTarget = Boolean(target?.closest('.slash-menu, .wiki-page-menu'))
+  const insideEditor = Boolean(target && editorEl.value?.contains(target))
+  if (slashVisible.value && !inlineMenuTarget && !insideEditor) {
+    closeSlashMenu()
+  }
+  if (wikiVisible.value && !inlineMenuTarget && !insideEditor) {
+    closeWikiMenu()
+  }
 }
 
 watch(title, () => {
@@ -2520,6 +2711,39 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
                   <kbd v-if="command.shortcut">{{ command.shortcut }}</kbd>
                 </button>
               </div>
+            </div>
+
+            <div
+              v-if="wikiVisible"
+              ref="wikiMenuEl"
+              class="slash-menu wiki-page-menu lb-scroll"
+              :style="wikiMenuStyle"
+            >
+              <div class="slash-menu__search">
+                <el-icon><Link /></el-icon>
+                <span>{{ wikiQuery ? `搜索页面 ${wikiQuery}` : '输入 [[ 链接到页面' }}</span>
+              </div>
+              <button
+                v-for="(page, index) in wikiPageResults"
+                :key="page.id"
+                type="button"
+                class="slash-command wiki-page"
+                :class="{ selected: index === wikiSelectedIndex }"
+                @mousedown.prevent
+                @mouseenter="wikiSelectedIndex = index"
+                @click="applyWikiPage(page)"
+              >
+                <span class="slash-command__mark" aria-hidden="true">
+                  <el-icon><Document /></el-icon>
+                </span>
+                <span class="slash-command__body">
+                  <strong>{{ page.title || '未命名页面' }}</strong>
+                  <small>{{ page.depth > 0 ? '子页面' : '页面' }}</small>
+                </span>
+              </button>
+              <p v-if="wikiPageResults.length === 0" class="wiki-page-empty">
+                {{ wikiQuery ? '没有匹配的页面' : '还没有可以链接的页面' }}
+              </p>
             </div>
 
             <div
@@ -3049,6 +3273,12 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true) })
   color: var(--lb-text-faint);
   font-size: 11px;
   font-family: inherit;
+}
+
+.wiki-page-empty {
+  margin: 4px 8px 8px;
+  color: var(--lb-text-faint);
+  font-size: 12px;
 }
 
 .selection-toolbar,
