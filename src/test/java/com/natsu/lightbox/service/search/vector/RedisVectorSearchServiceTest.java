@@ -7,7 +7,6 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
-import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +40,7 @@ class RedisVectorSearchServiceTest {
         when(embeddings.indexSignature()).thenReturn("model-a");
         source = note(100L, 1L);
         when(notes.selectById(100L)).thenReturn(source);
-        service = new RedisVectorSearchService(redis, embeddings, new AiProperties(), json, notes);
+        service = new RedisVectorSearchService(redis, embeddings, json, notes);
     }
 
     private NoteEntity note(Long id, Long user) {
@@ -117,6 +116,7 @@ class RedisVectorSearchServiceTest {
         when(embeddings.embed("query")).thenReturn(List.of(1f, 0f));
         when(sets.members("lightbox:vec:user_notes:1")).thenReturn(Set.of("100"));
         when(values.multiGet(anyList())).thenReturn(List.of(payload));
+        when(notes.selectBatchIds(Set.of(100L))).thenReturn(List.of(source));
     }
 
     @Test
@@ -150,6 +150,35 @@ class RedisVectorSearchServiceTest {
         assertThat(service.isIndexed(source)).isTrue();
         source.setTitle("changed");
         assertThat(service.isIndexed(source)).isFalse();
+    }
+
+    @Test
+    void snapshotsArePublishedWithoutATtl() {
+        generate();
+        ArgumentCaptor<RedisScript<Long>> script = ArgumentCaptor.forClass(RedisScript.class);
+        verify(redis).execute(script.capture(), anyList(), any(), any(), any());
+        assertThat(script.getValue().getScriptAsString()).doesNotContain("EX").doesNotContain("604800");
+    }
+
+    @Test
+    void missingSnapshotDropsTheDanglingSetMemberAndSkipsTheBatchQuery() {
+        when(embeddings.embed("query")).thenReturn(List.of(1f, 0f));
+        when(sets.members("lightbox:vec:user_notes:1")).thenReturn(Set.of("100"));
+        when(values.multiGet(anyList())).thenReturn(java.util.Collections.singletonList(null));
+
+        assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
+
+        verify(sets).remove("lightbox:vec:user_notes:1", "100");
+        verify(notes, never()).selectBatchIds(anyCollection());
+    }
+
+    @Test
+    void recallRechecksEverySnapshotWithOneBatchedSelect() {
+        generate();
+        recall(published());
+
+        assertThat(service.search(1L, "query", 5, 0.5)).hasSize(1);
+        verify(notes, times(1)).selectBatchIds(Set.of(100L));
     }
 
     @Test
