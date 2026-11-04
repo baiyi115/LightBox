@@ -1,12 +1,11 @@
-﻿-- V1 baseline snapshot: Flyway is configured with baseline-on-migrate and
+-- V1 baseline snapshot: Flyway is configured with baseline-on-migrate and
 -- baseline-version 1, so this file must stay at the PRE-V2 schema exactly.
 -- Never add post-V1 schema changes here (they would collide with migrations
--- V2..V7 on a fresh install) - create a new Flyway migration instead.
-CREATE DATABASE IF NOT EXISTS `lightbox`
-  DEFAULT CHARACTER SET utf8mb4
-  DEFAULT COLLATE utf8mb4_unicode_ci;
-
-USE `lightbox`;
+-- V2..V17 on a fresh install) - create a new Flyway migration instead.
+--
+-- The database itself must exist before the application connects; a fresh
+-- install creates it once (docker-compose sets MYSQL_DATABASE), and Flyway
+-- then builds the PRE-V2 schema below in that schema.
 
 CREATE TABLE IF NOT EXISTS `user` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,
