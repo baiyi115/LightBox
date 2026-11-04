@@ -2004,6 +2004,10 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
       clearDraft(noteId)
       saveStatus.value = localChangedSinceRequest ? 'dirty' : 'saved'
       workspace.touchNoteSummary(noteId, savedNote.title, updatedAt, {
+        // The committed version has to reach the store as well: an icon/cover
+        // patch replaces activeNote and the watcher below re-syncs detail, so a
+        // stale store version would turn the next save into a false 409.
+        version: savedNote.version,
         contentMd: savedContent,
         parentId: payload.parentId,
         sortOrder: payload.sortOrder,

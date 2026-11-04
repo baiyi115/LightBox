@@ -361,6 +361,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     const saved = await updateNoteApi(noteId, payload)
     touchNoteSummary(noteId, saved.title, saved.updatedAt, {
+      version: saved.version,
       parentId: payload.parentId,
       sortOrder: payload.sortOrder,
     })
