@@ -1399,6 +1399,8 @@ function confirmLinkEditor() {
 }
 
 function onLinkEditorKeydown(event: KeyboardEvent) {
+  // A composing input owns Enter; submitting here would drop the candidate.
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -1506,6 +1508,9 @@ function scrollSelectedSlashIntoView() {
 }
 
 function onEditorKeydown(event: KeyboardEvent) {
+  // IMEs commit candidates with Enter/Escape, and those keydowns still fire on
+  // Chrome/Windows. Let the composition own them instead of driving the menus.
+  if (event.isComposing || event.keyCode === 229) return
   if (wikiVisible.value) {
     if (event.key === 'Escape') {
       event.preventDefault()
