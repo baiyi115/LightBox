@@ -61,7 +61,6 @@ public class NoteController {
 
     @PutMapping("/{id}")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    @OperationLog(module = "NOTE", operationType = "UPDATE", description = "Update note")
     public ApiResponse<NoteDetailResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
         return ApiResponse.success(noteService.updateNote(id, request));
     }

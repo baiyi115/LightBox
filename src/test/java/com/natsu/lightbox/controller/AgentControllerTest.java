@@ -186,10 +186,14 @@ class AgentControllerTest {
             "AGENT", "APPROVE_ACTION", "Approve agent action");
         assertOperationLog("rejectAction", new Class<?>[] {String.class},
             "AGENT", "REJECT_ACTION", "Reject agent action");
-        assertOperationLog("getRun", new Class<?>[] {Long.class},
-            "AGENT", "GET_RUN", "Get agent run status");
-        assertOperationLog("getRunEvents", new Class<?>[] {Long.class, Long.class},
-            "AGENT", "GET_RUN_EVENTS", "Get agent run events");
+        // Polled reads would flood operation_log without answering an audit question.
+        assertNotAudited("getRun", Long.class);
+        assertNotAudited("getRunEvents", Long.class, Long.class);
+    }
+
+    private void assertNotAudited(String methodName, Class<?>... parameterTypes) throws NoSuchMethodException {
+        Assertions.assertThat(AgentController.class.getMethod(methodName, parameterTypes)
+            .getAnnotation(OperationLog.class)).isNull();
     }
 
     private void assertOperationLog(String methodName,

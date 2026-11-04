@@ -196,7 +196,6 @@ public class AgentController {
         return ApiResponse.success();
     }
 
-    @OperationLog(module = "AGENT", operationType = "GET_RUN", description = "Get agent run status")
     @RequireDemoCapability(DemoCapability.AGENT)
     @GetMapping("/runs/{runId}")
     public ApiResponse<AgentRunResponse> getRun(@PathVariable Long runId) {
@@ -204,7 +203,6 @@ public class AgentController {
         return ApiResponse.success(agentRunService.getRun(userId, runId));
     }
 
-    @OperationLog(module = "AGENT", operationType = "GET_RUN_EVENTS", description = "Get agent run events")
     @RequireDemoCapability(DemoCapability.AGENT)
     @GetMapping("/runs/{runId}/events")
     public ApiResponse<List<AgentRunEventResponse>> getRunEvents(@PathVariable Long runId,
