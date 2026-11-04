@@ -24,7 +24,11 @@ export function useNoteDrafts(options: {
 }) {
   let draftTimer: ReturnType<typeof setTimeout> | null = null
   let draftIdleHandle: number | null = null
-  const checkedDraftIds = new Set<number>()
+  // A draft is a version, not a note: one failed save can leave note A with a
+  // draft after it was already checked, so tracking note ids alone skipped the
+  // prompt and a later successful save silently cleared those edits. Key the
+  // "already asked" marker by note + draft timestamp instead.
+  const checkedDraftKeys = new Set<string>()
 
   function draftKey(noteId: number) {
     return `${DRAFT_KEY_PREFIX}${noteId}`
@@ -109,10 +113,11 @@ export function useNoteDrafts(options: {
   }
 
   async function offerDraftRestore(note: NoteDetail) {
-    if (checkedDraftIds.has(note.id)) return
-    checkedDraftIds.add(note.id)
     const draft = loadDraft(note.id)
     if (!draft) return
+    const promptKey = `${note.id}:${draft.updatedAt}`
+    if (checkedDraftKeys.has(promptKey)) return
+    checkedDraftKeys.add(promptKey)
     if (draft.title === note.title && draft.contentMd === (note.contentMd || '')) {
       clearDraft(note.id)
       return
@@ -123,7 +128,11 @@ export function useNoteDrafts(options: {
       confirmText: '恢复草稿',
       cancelText: '放弃草稿',
     })
-    if (options.getNoteId() !== note.id) return
+    if (options.getNoteId() !== note.id) {
+      // The answer no longer applies to the open note; ask again on return.
+      checkedDraftKeys.delete(promptKey)
+      return
+    }
     if (!restore) {
       clearDraft(note.id)
       return
