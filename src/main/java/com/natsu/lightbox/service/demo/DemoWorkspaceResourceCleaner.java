@@ -32,12 +32,6 @@ public class DemoWorkspaceResourceCleaner {
             "lightbox:ai-search:version:" + userId);
         cacheService.evictByPrefix("lightbox:ai-search:answer:" + userId + ":");
         cacheService.evictByPrefix("agent:action:" + userId + ":");
-        if (!noteIds.isEmpty()) {
-            String[] keywordKeys = noteIds.stream()
-                .map(noteId -> "lightbox:note:keywords:" + noteId)
-                .toArray(String[]::new);
-            cacheService.evict(keywordKeys);
-        }
         // Images are reclaimed by RESOURCE_CLEANUP tasks, never a whole live prefix.
     }
 }

@@ -27,8 +27,6 @@ public class AiProperties {
 
     private RateLimit rateLimit = new RateLimit();
 
-    private Pipeline pipeline = new Pipeline();
-
     private Retention retention = new Retention();
 
     @Data
@@ -45,14 +43,6 @@ public class AiProperties {
         private int capacity = 5;
         private double refillPerSecond = 2.0;
         private Duration acquireTimeout = Duration.ofSeconds(10);
-    }
-
-    @Data
-    public static class Pipeline {
-        private int maxAttempts = 3;
-        private Duration retryBackoff = Duration.ofMillis(500);
-        private Duration lockTtl = Duration.ofMinutes(5);
-        private Duration idempotencyTtl = Duration.ofHours(1);
     }
 
     @Data

@@ -20,6 +20,7 @@ import com.natsu.lightbox.mapper.FolderMapper;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.ai.AiSummaryService;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
@@ -358,8 +359,7 @@ public class NoteService {
             .contentMd(noteEntity.getContentMd())
             .contentPlain(noteEntity.getContentPlain())
             .summary(noteEntity.getSummary()).summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
-            .summaryStale(!java.util.Objects.equals(noteEntity.getSummaryFingerprint(),
-                com.natsu.lightbox.service.ai.AiSummaryService.contentFingerprint(noteEntity.getTitle(), noteEntity.getContentPlain())))
+            .summaryStale(noteEntity.getSummary() != null && !AiSummaryService.isCurrent(noteEntity))
             .folderId(noteEntity.getFolderId())
             .parentId(noteEntity.getParentId())
             .sortOrder(normalizeSortOrder(noteEntity.getSortOrder()))

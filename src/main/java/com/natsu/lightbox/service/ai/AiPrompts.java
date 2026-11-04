@@ -84,21 +84,6 @@ public final class AiPrompts {
             """.formatted(title, contentPlain);
     }
 
-    public static String extractKeywords(String title, String contentPlain) {
-        return """
-            Extract 3 to 5 representative keywords or key phrases from the note below.
-            These should be useful for search and categorization.
-            Return only a JSON array of strings, for example:
-            ["REST API","authentication","middleware"]
-
-            Title:
-            %s
-
-            Content:
-            %s
-            """.formatted(title, contentPlain);
-    }
-
     public static String operateSystemPrompt(String operation) {
         return switch (operation) {
             case "rewrite" ->

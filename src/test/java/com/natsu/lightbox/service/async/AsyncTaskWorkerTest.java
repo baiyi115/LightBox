@@ -33,7 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class AsyncTaskWorkerTest {
 
     @Mock private AsyncTaskMapper asyncTaskMapper;
-    @Mock private AsyncTaskHandler aiPipelineHandler;
+    @Mock private AsyncTaskHandler summaryHandler;
     @Mock private LightboxMetrics metrics;
 
     private AsyncTaskProperties properties;
@@ -46,15 +46,15 @@ class AsyncTaskWorkerTest {
         properties.setRetryBackoff(Duration.ofMillis(100));
         properties.setLeaseDuration(Duration.ofSeconds(10));
 
-        when(aiPipelineHandler.type()).thenReturn(AsyncTaskType.AI_PIPELINE);
-        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(aiPipelineHandler), metrics, null);
+        when(summaryHandler.type()).thenReturn(AsyncTaskType.AI_SUMMARY);
+        worker = new AsyncTaskWorker(asyncTaskMapper, properties, List.of(summaryHandler), metrics, null);
     }
 
     @Test
     void shouldProcessClaimedTaskSuccessfully() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(1L)
-            .taskType(AsyncTaskType.AI_PIPELINE.name())
+            .taskType(AsyncTaskType.AI_SUMMARY.name())
             .aggregateType("NOTE")
             .aggregateId(10L)
             .userId(1L)
@@ -70,16 +70,16 @@ class AsyncTaskWorkerTest {
         int processed = worker.processBatch();
 
         assertThat(processed).isEqualTo(1);
-        verify(aiPipelineHandler).handle(task);
+        verify(summaryHandler).handle(task);
         verify(asyncTaskMapper).markSucceeded(eq(1L), anyString(), any());
-        verify(metrics).recordAsyncTaskSucceeded(AsyncTaskType.AI_PIPELINE.name());
+        verify(metrics).recordAsyncTaskSucceeded(AsyncTaskType.AI_SUMMARY.name());
     }
 
     @Test
     void shouldSkipTaskWhenLeaseAcquisitionFailsDueToConcurrentWorker() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(1L)
-            .taskType(AsyncTaskType.AI_PIPELINE.name())
+            .taskType(AsyncTaskType.AI_SUMMARY.name())
             .build();
 
         when(asyncTaskMapper.findClaimableTasks(any(), anyInt())).thenReturn(List.of(task));
@@ -89,7 +89,7 @@ class AsyncTaskWorkerTest {
         int processed = worker.processBatch();
 
         assertThat(processed).isZero();
-        verify(aiPipelineHandler, never()).handle(any());
+        verify(summaryHandler, never()).handle(any());
         verify(asyncTaskMapper, never()).markSucceeded(any(), any(), any());
     }
 
@@ -97,13 +97,13 @@ class AsyncTaskWorkerTest {
     void shouldMarkRetryWaitWhenHandlerFailsBelowMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(2L)
-            .taskType(AsyncTaskType.AI_PIPELINE.name())
+            .taskType(AsyncTaskType.AI_SUMMARY.name())
             .attempts(1)
             .maxAttempts(3)
             .build();
 
         claim(task);
-        doThrow(new RuntimeException("Temporary AI failure")).when(aiPipelineHandler).handle(task);
+        doThrow(new RuntimeException("Temporary AI failure")).when(summaryHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -120,13 +120,13 @@ class AsyncTaskWorkerTest {
     void shouldMarkDeadWhenAttemptsExceedMaxAttempts() throws Exception {
         AsyncTaskEntity task = AsyncTaskEntity.builder()
             .id(3L)
-            .taskType(AsyncTaskType.AI_PIPELINE.name())
+            .taskType(AsyncTaskType.AI_SUMMARY.name())
             .attempts(2)
             .maxAttempts(3)
             .build();
 
         claim(task);
-        doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
+        doThrow(new RuntimeException("Permanent failure")).when(summaryHandler).handle(task);
 
         worker.processTask(task, LocalDateTime.now());
 
@@ -162,7 +162,7 @@ class AsyncTaskWorkerTest {
         doAnswer(invocation -> {
             clock.set(afterSlowTask);
             return null;
-        }).when(aiPipelineHandler).handle(first);
+        }).when(summaryHandler).handle(first);
 
         try (MockedStatic<LocalDateTime> time = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
             time.when(LocalDateTime::now).thenAnswer(invocation -> clock.get());
@@ -185,7 +185,7 @@ class AsyncTaskWorkerTest {
 
         worker.processTask(task, LocalDateTime.now());
 
-        verify(aiPipelineHandler).handle(task);
+        verify(summaryHandler).handle(task);
         verify(metrics, never()).recordAsyncTaskSucceeded(anyString());
     }
 
@@ -193,12 +193,12 @@ class AsyncTaskWorkerTest {
     void lostLeaseMustNotIncrementDeadCounterAfterHandlerFailure() throws Exception {
         AsyncTaskEntity task = task(13L, 2);
         claim(task);
-        doThrow(new RuntimeException("Failed after lease was replaced")).when(aiPipelineHandler).handle(task);
+        doThrow(new RuntimeException("Failed after lease was replaced")).when(summaryHandler).handle(task);
         when(asyncTaskMapper.markDead(eq(13L), anyString(), eq(3), anyString(), any())).thenReturn(0);
 
         worker.processTask(task, LocalDateTime.now());
 
-        verify(metrics).recordAsyncTaskFailed(AsyncTaskType.AI_PIPELINE.name());
+        verify(metrics).recordAsyncTaskFailed(AsyncTaskType.AI_SUMMARY.name());
         verify(metrics, never()).recordAsyncTaskDead(anyString());
     }
 
@@ -206,12 +206,12 @@ class AsyncTaskWorkerTest {
     void successfulDeadTransitionMustIncrementDeadCounter() throws Exception {
         AsyncTaskEntity task = task(14L, 2);
         claim(task);
-        doThrow(new RuntimeException("Permanent failure")).when(aiPipelineHandler).handle(task);
+        doThrow(new RuntimeException("Permanent failure")).when(summaryHandler).handle(task);
         when(asyncTaskMapper.markDead(eq(14L), anyString(), eq(3), anyString(), any())).thenReturn(1);
 
         worker.processTask(task, LocalDateTime.now());
 
-        verify(metrics).recordAsyncTaskDead(AsyncTaskType.AI_PIPELINE.name());
+        verify(metrics).recordAsyncTaskDead(AsyncTaskType.AI_SUMMARY.name());
     }
 
     @Test
@@ -238,7 +238,7 @@ class AsyncTaskWorkerTest {
     void skipsMustRemainDistinctFromSuccess() throws Exception {
         var task = task(20L, 0);
         claim(task);
-        doThrow(new TaskSkippedException("Superseded")).when(aiPipelineHandler).handle(task);
+        doThrow(new TaskSkippedException("Superseded")).when(summaryHandler).handle(task);
         worker.processTask(task, LocalDateTime.now());
         verify(asyncTaskMapper).markSkipped(eq(20L), anyString(), eq("Superseded"), any());
         verify(asyncTaskMapper, never()).markSucceeded(any(), any(), any());
@@ -253,12 +253,12 @@ class AsyncTaskWorkerTest {
         merged.setPayloadJson("new");
         claim(merged);
         worker.processTask(candidate, LocalDateTime.now());
-        verify(aiPipelineHandler).handle(merged);
-        verify(aiPipelineHandler, never()).handle(candidate);
+        verify(summaryHandler).handle(merged);
+        verify(summaryHandler, never()).handle(candidate);
     }
 
     private AsyncTaskEntity task(Long id, int attempts) {
-        return AsyncTaskEntity.builder().id(id).taskType(AsyncTaskType.AI_PIPELINE.name())
+        return AsyncTaskEntity.builder().id(id).taskType(AsyncTaskType.AI_SUMMARY.name())
             .status(AsyncTaskStatus.PENDING.name()).attempts(attempts).maxAttempts(3).build();
     }
 

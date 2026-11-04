@@ -37,6 +37,12 @@ spring:
     multipart:
       max-file-size: 32MB
       max-request-size: 34MB
+  task:
+    scheduling:
+      # The default single scheduler thread would let the outbox Worker's model
+      # calls delay every other @Scheduled job (cleanup, recovery, metrics).
+      pool:
+        size: 4
   jackson:
     default-property-inclusion: non_null
     time-zone: Asia/Shanghai
@@ -92,6 +98,8 @@ logging:
 
 lightbox:
   async-task:
+    # Note AI tasks wait for this long after the last save; each save pushes it back.
+    note-ai-debounce: ${LIGHTBOX_NOTE_AI_DEBOUNCE:60s}
     mq:
       # MQ bridge is opt-in; the polling Worker stays the default path.
       enabled: ${LIGHTBOX_MQ_ENABLED:false}

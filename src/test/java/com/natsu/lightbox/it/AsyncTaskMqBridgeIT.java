@@ -103,14 +103,14 @@ class AsyncTaskMqBridgeIT {
     @Autowired
     private AsyncTaskMapper asyncTaskMapper;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    private com.natsu.lightbox.service.async.AiPipelineHandler aiPipelineHandler;
+    private com.natsu.lightbox.service.async.NoteSummaryHandler summaryHandler;
     @Autowired
     private com.natsu.lightbox.service.async.AsyncTaskMqProducer mqProducer;
 
     private Long insertTask(String payloadJson) {
         LocalDateTime now = LocalDateTime.now();
         AsyncTaskEntity task = AsyncTaskEntity.builder()
-            .taskType("AI_PIPELINE")
+            .taskType("AI_SUMMARY")
             .aggregateType("NOTE")
             .aggregateId(System.nanoTime() % 1_000_000)
             .userId(1L)
@@ -143,7 +143,7 @@ class AsyncTaskMqBridgeIT {
         // No note exists for the aggregate; consuming it is an explicit skipped outcome.
         AsyncTaskEntity done = awaitStatus(taskId, "SKIPPED");
         assertThat(done.getAttempts()).isZero();
-        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
+        verify(summaryHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 
     @Test
@@ -161,7 +161,7 @@ class AsyncTaskMqBridgeIT {
         // duplicate message is dropped without side effects.
         assertThat(after.getStatus()).isEqualTo("SKIPPED");
         assertThat(after.getAttempts()).isEqualTo(first.getAttempts());
-        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
+        verify(summaryHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 
     @Test
@@ -175,6 +175,6 @@ class AsyncTaskMqBridgeIT {
         // invoking an external AI backend.
         AsyncTaskEntity done = awaitStatus(taskId, "SKIPPED");
         assertThat(done.getStatus()).isEqualTo("SKIPPED");
-        verify(aiPipelineHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
+        verify(summaryHandler, times(1)).handle(argThat(task -> taskId.equals(task.getId())));
     }
 }

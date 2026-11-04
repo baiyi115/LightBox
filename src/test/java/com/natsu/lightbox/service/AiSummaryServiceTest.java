@@ -11,7 +11,8 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.common.ContentFingerprint;
+import com.natsu.lightbox.service.ai.AiRateLimiter;
 import com.natsu.lightbox.service.ai.AiSummaryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,16 +27,15 @@ class AiSummaryServiceTest {
     @Mock
     private AiClient aiClient;
     @Mock
+    private AiRateLimiter aiRateLimiter;
+    @Mock
     private NoteMapper noteMapper;
 
-    private AiProperties aiProperties;
     private AiSummaryService aiSummaryService;
 
     @BeforeEach
     void setUp() {
-        aiProperties = new AiProperties();
-        aiProperties.setEnabled(true);
-        aiSummaryService = new AiSummaryService(aiClient, aiProperties, noteMapper);
+        aiSummaryService = new AiSummaryService(aiClient, aiRateLimiter, noteMapper);
     }
 
     @Test
@@ -58,14 +58,23 @@ class AiSummaryServiceTest {
     }
 
     @Test
-    void generateSummaryShouldSkipWhenAiDisabled() {
-        aiProperties.setEnabled(false);
+    void rateLimitIsTakenBeforeTheModelCall() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("AI rate limit token unavailable"))
+            .when(aiRateLimiter).acquireForTask();
 
-        aiSummaryService.generateSummary(buildNote());
-
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> aiSummaryService.generateSummary(buildNote()))
+            .isInstanceOf(IllegalStateException.class);
         verify(aiClient, never()).summarize(any(), any());
-        verify(noteMapper, never()).update(any(), any());
-        verify(noteMapper, never()).updateById(any(NoteEntity.class));
+    }
+
+    @Test
+    void summaryIsCurrentOnlyForTheFingerprintItWasBuiltFrom() {
+        NoteEntity note = buildNote();
+        note.setSummary("summary");
+        note.setSummaryFingerprint(ContentFingerprint.of("Title", "Current content"));
+        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note)).isTrue();
+        note.setContentPlain("Edited content");
+        org.assertj.core.api.Assertions.assertThat(AiSummaryService.isCurrent(note)).isFalse();
     }
 
     @Test

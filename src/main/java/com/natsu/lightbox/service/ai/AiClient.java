@@ -17,8 +17,6 @@ public interface AiClient {
 
     String summarize(String title, String contentPlain);
 
-    List<String> extractKeywords(String title, String contentPlain);
-
     String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools);
 
     String transformText(String systemPrompt, String userMessage);

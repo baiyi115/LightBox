@@ -1,62 +1,52 @@
 package com.natsu.lightbox.service;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.service.ai.AiClient;
-import com.natsu.lightbox.service.ai.AiProperties;
+import com.natsu.lightbox.service.ai.AiRateLimiter;
 import com.natsu.lightbox.service.ai.AiTagService;
-import com.natsu.lightbox.service.TagService;
+import com.natsu.lightbox.service.async.TaskSkippedException;
 import java.util.List;
-import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
 
 class AiTagServiceTest {
 
+    private final AiClient aiClient = mock(AiClient.class);
+    private final TagService tagService = mock(TagService.class);
+    private final AiTagService service = new AiTagService(aiClient, mock(AiRateLimiter.class), tagService);
+
     @Test
     void shouldApplyTagsSynchronouslySoFailureReachesOutbox() {
-        AiClient aiClient = mock(AiClient.class);
-        TagService tagService = mock(TagService.class);
-        AiProperties aiProperties = new AiProperties();
-        aiProperties.setEnabled(true);
-        aiProperties.setAutoApplyTagsEnabled(true);
-        Executor directExecutor = Runnable::run;
-
         when(aiClient.recommendTags("Spring Boot", "search and ai"))
             .thenReturn(List.of("Java", "Spring Boot", "Redis"));
 
-        AiTagService service = new AiTagService(aiClient, tagService, directExecutor, aiProperties);
-        service.sendRecommendationTask(buildNote());
+        service.applyRecommendedTags(buildNote());
 
-        verify(tagService).applyRecommendedTagsForVersion(org.mockito.ArgumentMatchers.any(NoteEntity.class), org.mockito.ArgumentMatchers.eq(List.of("Java", "Spring Boot", "Redis")));
+        verify(tagService).applyRecommendedTagsForVersion(any(NoteEntity.class), eq(List.of("Java", "Spring Boot", "Redis")));
     }
 
     @Test
-    void shouldSkipWhenAutoApplyTagsDisabled() {
-        AiClient aiClient = mock(AiClient.class);
-        TagService tagService = mock(TagService.class);
-        AiProperties aiProperties = new AiProperties();
-        aiProperties.setEnabled(true);
+    void providerFailurePropagatesForRetry() {
+        when(aiClient.recommendTags(any(), any())).thenThrow(new IllegalStateException("provider down"));
 
-        AiTagService service = new AiTagService(aiClient, tagService, Runnable::run, aiProperties);
-        service.sendRecommendationTask(buildNote());
-
-        org.mockito.Mockito.verifyNoInteractions(aiClient, tagService);
+        assertThatThrownBy(() -> service.applyRecommendedTags(buildNote()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("tag generation failed");
+        verifyNoInteractions(tagService);
     }
 
     @Test
-    void shouldSkipWhenAiDisabled() {
-        AiClient aiClient = mock(AiClient.class);
-        TagService tagService = mock(TagService.class);
-        AiProperties aiProperties = new AiProperties();
-        aiProperties.setAutoApplyTagsEnabled(true);
+    void emptyRecommendationIsASkipNotASuccess() {
+        when(aiClient.recommendTags(any(), any())).thenReturn(List.of());
 
-        AiTagService service = new AiTagService(aiClient, tagService, Runnable::run, aiProperties);
-        service.sendRecommendationTask(buildNote());
-
-        org.mockito.Mockito.verifyNoInteractions(aiClient, tagService);
+        assertThatThrownBy(() -> service.applyRecommendedTags(buildNote())).isInstanceOf(TaskSkippedException.class);
+        verifyNoInteractions(tagService);
     }
 
     private NoteEntity buildNote() {

@@ -38,6 +38,6 @@ class NoteAiCommandServiceTest {
         try(var identity=mockStatic(SecurityUtils.class)) {
             identity.when(SecurityUtils::getCurrentUserId).thenReturn(1L);commands.regenerate(10L);
         }
-        var order=inOrder(config,quota,enqueuer);order.verify(config).isAiEnabled();order.verify(quota).consume(1L);order.verify(enqueuer).enqueueAiPipeline(note);
+        var order=inOrder(config,quota,enqueuer);order.verify(config).isAiEnabled();order.verify(quota).consume(1L);order.verify(enqueuer).enqueueSummaryNow(note);
     }
 }

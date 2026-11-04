@@ -40,7 +40,7 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any(NoteEntity.class));
+        verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any(NoteEntity.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
 
@@ -50,7 +50,7 @@ class NoteMutationSideEffectsTest {
 
         sideEffects.afterCreate(note());
 
-        verify(asyncTaskEnqueuer).enqueueAiPipeline(any(NoteEntity.class));
+        verify(asyncTaskEnqueuer).enqueueNoteAiTasks(any(NoteEntity.class));
         verify(afterCommitExecutor).execute(eq("cache-evict-note-list"), any(Runnable.class));
     }
 

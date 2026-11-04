@@ -98,16 +98,6 @@ public class OpenAiCompatibleClient implements AiClient {
     }
 
     @Override
-    public List<String> extractKeywords(String title, String contentPlain) {
-        String content = chat(
-            "You extract representative keywords from note content.",
-            AiPrompts.extractKeywords(title, contentPlain),
-            0.2
-        );
-        return parseStringList(content, 5);
-    }
-
-    @Override
     public String chatWithTools(List<AgentMessage> messages, List<Map<String, Object>> tools) {
         EffectiveAiConfig config = getEffectiveConfig();
         ensureConfigured(config);

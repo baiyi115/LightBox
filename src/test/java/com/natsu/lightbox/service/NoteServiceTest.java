@@ -130,7 +130,7 @@ class NoteServiceTest {
         assertThat(noteId).isEqualTo(100L);
         verify(tagService).replaceNoteTags(100L, 1L, List.of(11L, 12L));
         ArgumentCaptor<NoteEntity> createdNoteCaptor = ArgumentCaptor.forClass(NoteEntity.class);
-        verify(asyncTaskEnqueuer).enqueueAiPipeline(createdNoteCaptor.capture());
+        verify(asyncTaskEnqueuer).enqueueNoteAiTasks(createdNoteCaptor.capture());
         assertThat(createdNoteCaptor.getValue().getId()).isEqualTo(100L);
     }
 
@@ -188,7 +188,7 @@ class NoteServiceTest {
         verify(noteRevisionService, never()).saveSnapshot(any(NoteEntity.class));
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
-        verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any());
+        verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
     }
 
     @Test
@@ -224,7 +224,7 @@ class NoteServiceTest {
         verify(noteMapper).updateById(noteEntity);
         verify(tagService).replaceNoteTags(100L, 1L, java.util.Set.of(12L), java.util.Set.of(11L));
         verify(noteRevisionService, never()).saveSnapshotIfChanged(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(asyncTaskEnqueuer, never()).enqueueAiPipeline(any());
+        verify(asyncTaskEnqueuer, never()).enqueueNoteAiTasks(any());
         verify(cacheService).evict(NoteCacheService.noteDetailKey(1L, 100L));
         verify(cacheService).evictByPrefix(NoteCacheService.noteListPrefix(1L));
     }
@@ -380,7 +380,7 @@ class NoteServiceTest {
         verify(noteMapper).update(isNull(), any());
         verify(noteMapper, never()).updateById(any(NoteEntity.class));
         assertThat(noteEntity.getDeletedAt()).isNull();
-        verify(asyncTaskEnqueuer).enqueueAiPipeline(noteEntity);
+        verify(asyncTaskEnqueuer).enqueueNoteAiTasks(noteEntity);
     }
 
     @Test

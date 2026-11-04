@@ -29,10 +29,11 @@ public interface AsyncTaskMapper extends BaseMapper<AsyncTaskEntity> {
                                               @Param("taskType") String taskType);
 
     @Update("UPDATE async_task SET payload_json=#{payload}, fingerprint=#{fingerprint}, attempts=0, " +
-        "status='PENDING', last_error=NULL, next_run_at=#{now}, updated_at=#{now} " +
+        "status='PENDING', last_error=NULL, next_run_at=#{runAt}, updated_at=#{now} " +
         "WHERE id=#{id} AND status IN ('PENDING','RETRY_WAIT')")
     int mergePending(@Param("id") Long id, @Param("payload") String payload,
-                     @Param("fingerprint") String fingerprint, @Param("now") LocalDateTime now);
+                     @Param("fingerprint") String fingerprint, @Param("runAt") LocalDateTime runAt,
+                     @Param("now") LocalDateTime now);
 
     @Update("UPDATE async_task " +
             "SET status = 'RUNNING', lease_token = #{leaseToken}, leased_until = #{leasedUntil}, updated_at = #{now} " +

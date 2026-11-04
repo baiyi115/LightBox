@@ -10,9 +10,16 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "lightbox.async-task")
 public class AsyncTaskProperties {
     private boolean enabled = true;
-    private int pollBatchSize = 50;
-    private Duration pollInterval = Duration.ofMillis(500);
-    private Duration leaseDuration = Duration.ofSeconds(30);
+    /** Candidates read per poll; each is leased right before it runs, so a small batch keeps them fresh. */
+    private int pollBatchSize = 10;
+    /** Must outlast the slowest handler (rate-limit wait + model read timeout), or a second worker re-runs it. */
+    private Duration leaseDuration = Duration.ofMinutes(5);
     private Duration retryBackoff = Duration.ofSeconds(2);
     private int maxAttempts = 5;
+    /**
+     * Quiet period after the last edit before note AI tasks run. Each autosave
+     * merges into the pending row and pushes it back, so a writing session
+     * costs one model call instead of one per save.
+     */
+    private Duration noteAiDebounce = Duration.ofSeconds(60);
 }

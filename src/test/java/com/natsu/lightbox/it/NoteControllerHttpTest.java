@@ -226,14 +226,14 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     void getNoteTasksShouldReturnTaskList() throws Exception {
         when(asyncTaskQueryService.listTasksByNoteId(42L)).thenReturn(List.of(
             com.natsu.lightbox.vo.AsyncTaskResponse.builder()
-                .id(9L).taskType("AI_PIPELINE").status("RUNNING")
+                .id(9L).taskType("AI_SUMMARY").status("RUNNING")
                 .attempts(0).maxAttempts(3).build()));
 
         mockMvc.perform(get("/api/notes/42/tasks")
                 .header("Authorization", authHeader()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data[0].status").value("RUNNING"))
-            .andExpect(jsonPath("$.data[0].taskType").value("AI_PIPELINE"));
+            .andExpect(jsonPath("$.data[0].taskType").value("AI_SUMMARY"));
     }
 
     @Test

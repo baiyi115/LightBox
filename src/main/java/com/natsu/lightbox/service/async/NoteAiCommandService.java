@@ -38,11 +38,12 @@ public class NoteAiCommandService {
         return note;
     }
 
+    /** One quota unit buys one summary call, queued without the edit debounce. */
     @Transactional
     public void regenerate(Long noteId) {
         NoteEntity note = requireNote(noteId);
         quota.consume(note.getUserId());
-        enqueuer.enqueueAiPipeline(note);
+        enqueuer.enqueueSummaryNow(note);
     }
 
     @Transactional

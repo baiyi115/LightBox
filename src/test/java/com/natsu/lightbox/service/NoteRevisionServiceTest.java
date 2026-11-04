@@ -169,7 +169,7 @@ class NoteRevisionServiceTest {
         assertThat(noteCaptor.getValue().getContentMd()).isEqualTo("# Restored");
         assertThat(noteCaptor.getValue().getPinned()).isFalse();
 
-        verify(asyncTaskEnqueuer).enqueueAiPipeline(noteCaptor.getValue());
+        verify(asyncTaskEnqueuer).enqueueNoteAiTasks(noteCaptor.getValue());
     }
 
     @Test

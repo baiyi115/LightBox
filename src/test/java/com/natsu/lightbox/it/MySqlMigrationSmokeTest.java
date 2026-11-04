@@ -23,7 +23,7 @@ import org.testcontainers.utility.MountableFile;
 /**
  * The only place the SQL layer is exercised against a real MySQL: the production
  * init snapshot (sql/lightbox.sql) seeds the schema exactly like docker-compose
- * does, then Flyway applies V2~V12 on top. Unit tests mock every mapper, so
+ * does, then Flyway applies V2~V13 on top. Unit tests mock every mapper, so
  * migration syntax, the ngram FULLTEXT index, and the optimistic-lock CAS are
  * only verified here.
  *
@@ -58,7 +58,7 @@ class MySqlMigrationSmokeTest {
     void flywayShouldApplyAllMigrationsOntoTheSnapshotSchema() {
         Set<String> versions = new HashSet<>(jdbcTemplate.queryForList(
             "SELECT version FROM flyway_schema_history", String.class));
-        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
         Set<String> tables = new HashSet<>(jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class));
@@ -71,6 +71,21 @@ class MySqlMigrationSmokeTest {
                 + "WHERE table_schema = DATABASE() AND table_name = 'note' AND column_name = 'version'",
             Integer.class);
         assertThat(noteVersionColumns).isEqualTo(1);
+    }
+
+    @Test
+    void v13FingerprintFormulasMatchTheJavaHashes() {
+        // V13 rewrites summary fingerprints in SQL; both sides must hash the same bytes.
+        String title = "拾光 LightBox", content = "第一行\n第二行 emoji 🎉";
+        String oldJava = org.springframework.util.DigestUtils.md5DigestAsHex(
+            (title + "\0" + content).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT MD5(CONCAT(?, CHAR(0 USING utf8mb4), ?))", String.class, title, content)).isEqualTo(oldJava);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT SHA2(CONCAT(?, CHAR(1 USING utf8mb4), ?), 256)", String.class, title, content))
+            .isEqualTo(com.natsu.lightbox.common.ContentFingerprint.of(title, content));
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM async_task WHERE task_type = 'AI_PIPELINE'", Long.class)).isZero();
     }
 
     @Test
@@ -127,13 +142,13 @@ class MySqlMigrationSmokeTest {
     }
 
     @Test void leaseAndMergeAreMutuallyExclusiveAndSkippedIsTerminal() {
-        var task=com.natsu.lightbox.entity.AsyncTaskEntity.builder().taskType("AI_PIPELINE").aggregateType("NOTE")
+        var task=com.natsu.lightbox.entity.AsyncTaskEntity.builder().taskType("AI_SUMMARY").aggregateType("NOTE")
             .aggregateId(999L).userId(1L).payloadJson("{}").fingerprint("old").status("PENDING")
             .attempts(0).maxAttempts(3).nextRunAt(LocalDateTime.now().minusMinutes(1))
             .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now()).build();
         tasks.insert(task); LocalDateTime now=LocalDateTime.now();
         assertThat(tasks.acquireLease(task.getId(),"lease",now.plusSeconds(60),now)).isEqualTo(1);
-        assertThat(tasks.mergePending(task.getId(),"{}","new",now)).isZero();
+        assertThat(tasks.mergePending(task.getId(),"{}","new",now,now)).isZero();
         assertThat(tasks.selectById(task.getId()).getFingerprint()).isEqualTo("old");
         assertThat(tasks.markSkipped(task.getId(),"lease","superseded",now)).isEqualTo(1);
         assertThat(tasks.acquireLease(task.getId(),"next",now.plusSeconds(60),now)).isZero();

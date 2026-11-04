@@ -44,7 +44,7 @@ public class NoteMutationSideEffects {
 
     public void afterCreate(NoteEntity note) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
-            asyncTaskEnqueuer.enqueueAiPipeline(note);
+            asyncTaskEnqueuer.enqueueNoteAiTasks(note);
             scheduleAiCacheInvalidation(note.getUserId());
         }
         scheduleListCacheEvict(note.getUserId());
@@ -52,7 +52,7 @@ public class NoteMutationSideEffects {
 
     public void afterContentChange(NoteEntity note) {
         if (!demoAccessPolicy.isIsolatedWorkspace()) {
-            asyncTaskEnqueuer.enqueueAiPipeline(note);
+            asyncTaskEnqueuer.enqueueNoteAiTasks(note);
             scheduleAiCacheInvalidation(note.getUserId());
         }
         scheduleNoteCachesEvict(note.getUserId(), note.getId());

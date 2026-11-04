@@ -51,6 +51,19 @@ public class AiRateLimiter {
         }
     }
 
+    /**
+     * Background-task variant: waits up to the configured acquire timeout and
+     * throws when the bucket stays empty, so the outbox reschedules the task
+     * with backoff instead of the call silently going over the limit.
+     */
+    public void acquireForTask() {
+        AiProperties.RateLimit config = aiProperties.getRateLimit();
+        long timeoutMillis = config != null ? config.getAcquireTimeout().toMillis() : 10_000L;
+        if (!acquire(timeoutMillis)) {
+            throw new IllegalStateException("AI rate limit token unavailable");
+        }
+    }
+
     public boolean acquire(long timeoutMillis) {
         AiProperties.RateLimit config = aiProperties.getRateLimit();
         if (config == null || !config.isEnabled()) {
