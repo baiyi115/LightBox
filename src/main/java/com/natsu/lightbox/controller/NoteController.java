@@ -14,6 +14,7 @@ import com.natsu.lightbox.service.demo.DemoCapability;
 import com.natsu.lightbox.service.demo.RequireDemoCapability;
 import com.natsu.lightbox.vo.AsyncTaskResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
@@ -61,7 +62,7 @@ public class NoteController {
 
     @PutMapping("/{id}")
     @RequireDemoCapability(DemoCapability.NOTE_EDIT)
-    public ApiResponse<NoteDetailResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
+    public ApiResponse<NoteVersionResponse> updateNote(@PathVariable Long id, @Valid @RequestBody UpdateNoteRequest request) {
         return ApiResponse.success(noteService.updateNote(id, request));
     }
 

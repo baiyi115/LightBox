@@ -29,7 +29,7 @@ const currentVersionNo = computed(() => {
   return Math.max(revisions.value[0]?.versionNo ?? 0, total.value) + 1
 })
 
-const currentSummary = computed(() => cleanSummary(activeNote.value?.contentMd || activeNote.value?.contentPlain) || '空白内容')
+const currentSummary = computed(() => cleanSummary(activeNote.value?.contentMd) || '空白内容')
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 
 onMounted(() => {

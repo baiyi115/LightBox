@@ -4,6 +4,7 @@ import type {
   NoteDetail,
   NoteQuery,
   NoteRevision,
+  NoteSaveResult,
   NoteSummary,
   NoteTreeNode,
   PageResponse,
@@ -16,7 +17,7 @@ export function createNote(data: CreateNoteRequest) {
 }
 
 export function updateNote(id: number, data: UpdateNoteRequest) {
-  return request<NoteDetail>({ url: `/notes/${id}`, method: 'put', data })
+  return request<NoteSaveResult>({ url: `/notes/${id}`, method: 'put', data })
 }
 
 export function deleteNote(id: number) {

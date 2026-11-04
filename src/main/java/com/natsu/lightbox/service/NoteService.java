@@ -24,6 +24,7 @@ import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.security.SecurityUtils;
 import com.natsu.lightbox.service.ai.AiSummaryService;
 import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
 import com.natsu.lightbox.vo.TagResponse;
@@ -100,7 +101,7 @@ public class NoteService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public NoteDetailResponse updateNote(Long noteId, UpdateNoteRequest request) {
+    public NoteVersionResponse updateNote(Long noteId, UpdateNoteRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getActiveNoteByUser(noteId, userId);
         Long folderId = validateFolder(request.getFolderId(), userId);
@@ -115,7 +116,7 @@ public class NoteService {
             throw conflict(noteId, "Note has been modified by another operation, please reload and retry");
         }
         if (!hasNoteChanged(noteEntity, title, contentMd, contentPlain, folderId, parentId, sortOrder)) {
-            return toDetailResponse(noteEntity);
+            return toVersionResponse(noteEntity);
         }
 
         // The revision snapshot captures the pre-update state, but it must only be
@@ -138,7 +139,16 @@ public class NoteService {
         noteRevisionService.saveSnapshotIfChanged(
             preUpdateState, title, contentMd, contentPlain, folderId, parentId, sortOrder, pinned);
         mutationSideEffects.afterContentChange(noteEntity);
-        return toDetailResponse(noteEntity);
+        return toVersionResponse(noteEntity);
+    }
+
+    private NoteVersionResponse toVersionResponse(NoteEntity noteEntity) {
+        return NoteVersionResponse.builder()
+            .id(noteEntity.getId())
+            .title(noteEntity.getTitle())
+            .version(noteEntity.getVersion())
+            .updatedAt(noteEntity.getUpdatedAt())
+            .build();
     }
 
     private BusinessException conflict(Long noteId, String message) {
@@ -342,7 +352,6 @@ public class NoteService {
             .id(noteEntity.getId())
             .title(noteEntity.getTitle())
             .contentMd(noteEntity.getContentMd())
-            .contentPlain(noteEntity.getContentPlain())
             .summary(noteEntity.getSummary()).summaryGeneratedAt(noteEntity.getSummaryGeneratedAt())
             .summaryStale(noteEntity.getSummary() != null && !AiSummaryService.isCurrent(noteEntity))
             .folderId(noteEntity.getFolderId())

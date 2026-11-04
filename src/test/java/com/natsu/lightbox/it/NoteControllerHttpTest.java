@@ -18,6 +18,7 @@ import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
+import com.natsu.lightbox.vo.NoteVersionResponse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -44,6 +45,10 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     private NoteRevisionService noteRevisionService;
     @MockitoBean
     private com.natsu.lightbox.service.async.AsyncTaskQueryService asyncTaskQueryService;
+
+    private static NoteVersionResponse version(Long id) {
+        return NoteVersionResponse.builder().id(id).title("笔记标题").version(3L).build();
+    }
 
     private static NoteDetailResponse detail(Long id) {
         return NoteDetailResponse.builder()
@@ -92,7 +97,7 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
 
     @Test
     void updateNoteShouldReturnDetail() throws Exception {
-        when(noteService.updateNote(any(), any())).thenReturn(detail(42L));
+        when(noteService.updateNote(any(), any())).thenReturn(version(42L));
 
         mockMvc.perform(put("/api/notes/42")
                 .header("Authorization", authHeader())
@@ -100,7 +105,8 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
                 .content("{\"title\":\"新标题\",\"contentMd\":\"# 新内容\",\"expectedVersion\":3}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.title").value("笔记标题"))
-            .andExpect(jsonPath("$.data.version").value(3));
+            .andExpect(jsonPath("$.data.version").value(3))
+            .andExpect(jsonPath("$.data.contentMd").doesNotExist());
     }
 
     @Test

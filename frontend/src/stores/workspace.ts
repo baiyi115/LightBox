@@ -340,15 +340,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     // stale snapshot would revert content changed by another tab or session.
     const fresh = await getNoteDetail(noteId)
     const editingLocally = activeNote.value?.id === noteId
-    const saved = await updateNoteApi(noteId, {
+    const payload = {
       title,
       contentMd: (editingLocally ? activeNote.value?.contentMd : null) ?? fresh.contentMd ?? '',
       folderId: (editingLocally ? activeNote.value?.folderId : fresh.folderId) ?? null,
       parentId: (editingLocally ? activeNote.value?.parentId : fresh.parentId) ?? null,
       sortOrder: (editingLocally ? activeNote.value?.sortOrder : fresh.sortOrder) ?? 0,
       expectedVersion: fresh.version,
+    }
+    const saved = await updateNoteApi(noteId, payload)
+    touchNoteSummary(noteId, saved.title, saved.updatedAt, {
+      folderId: payload.folderId,
+      parentId: payload.parentId,
+      sortOrder: payload.sortOrder,
     })
-    touchNoteSummary(noteId, saved.title, saved.updatedAt, saved)
   }
 
   async function moveNoteToTrash(noteId: number) {

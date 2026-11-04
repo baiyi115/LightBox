@@ -235,7 +235,6 @@ export interface NoteDetail {
   id: number
   title: string
   contentMd: string
-  contentPlain: string
   summary?: string | null
   summaryStale?: boolean
   summaryGeneratedAt?: string | null
@@ -249,6 +248,14 @@ export interface NoteDetail {
   createdAt: string
   updatedAt: string
   deletedAt: string | null
+}
+
+/** What a save returns: the committed version, not an echo of the content. */
+export interface NoteSaveResult {
+  id: number
+  title: string
+  version: number
+  updatedAt: string
 }
 
 export interface NoteTreeNode {

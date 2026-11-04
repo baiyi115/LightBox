@@ -1897,17 +1897,18 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
   inFlightSave = (async () => {
     try {
       const savedNote = await updateNote(noteId, payload)
-      const savedContent = savedNote.contentMd ?? payload.contentMd
-      const savedTags = savedNote.tags || detail.value?.tags || []
+      // The response only carries the committed version; the content is what we sent.
+      const savedContent = payload.contentMd
+      const savedTags = detail.value?.tags || []
       const savedFingerprint = buildFingerprint(savedNote.title, savedContent, savedTags)
       const localChangedSinceRequest = currentFingerprint() !== payloadFingerprint
       const updatedAt = savedNote.updatedAt
       if (detail.value?.id === noteId) {
         detail.value = {
           ...detail.value,
-          ...savedNote,
           title: localChangedSinceRequest ? title.value : savedNote.title,
           contentMd: localChangedSinceRequest ? pendingContent : savedContent,
+          version: savedNote.version,
           updatedAt,
         }
         lastSavedFingerprint = savedFingerprint
@@ -1916,10 +1917,9 @@ async function save(options: { silentValidation?: boolean } = {}): Promise<boole
       saveStatus.value = localChangedSinceRequest ? 'dirty' : 'saved'
       workspace.touchNoteSummary(noteId, savedNote.title, updatedAt, {
         contentMd: savedContent,
-        folderId: savedNote.folderId,
-        parentId: savedNote.parentId,
-        sortOrder: savedNote.sortOrder,
-        pinned: savedNote.pinned,
+        folderId: payload.folderId,
+        parentId: payload.parentId,
+        sortOrder: payload.sortOrder,
         tags: savedTags,
       })
       return true
