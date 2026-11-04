@@ -323,6 +323,14 @@ async function initEditor() {
       },
       after: () => {
         editorReady = true
+        // Ctrl/⌘+K is the workspace search shortcut. Vditor binds the same keys
+        // to its link action, so one press opened the search dialog and the link
+        // editor together; links stay reachable through the selection toolbar.
+        // The editor's own options only exist once this callback runs.
+        const linkToolbarItem = vditor?.vditor.options.toolbar?.find(
+          (item) => typeof item !== 'string' && item.name === 'link',
+        )
+        if (linkToolbarItem && typeof linkToolbarItem !== 'string') linkToolbarItem.hotkey = ''
         // Vditor finishes building its IR DOM here; drop any pre-init cache entry.
         contentRoot = null
         bindEditorEvents()
