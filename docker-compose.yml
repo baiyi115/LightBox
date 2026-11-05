@@ -36,7 +36,10 @@ services:
       LIGHTBOX_AI_EMBEDDING_BASE_URL: ${LIGHTBOX_AI_EMBEDDING_BASE_URL:-}
       LIGHTBOX_AI_EMBEDDING_API_KEY: ${LIGHTBOX_AI_EMBEDDING_API_KEY:-}
       # Sized to fit mem_limit below: heap + metaspace + code cache + direct.
-      JAVA_OPTS: ${JAVA_OPTS:--Xms64m -Xmx200m -Xss384k -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:CICompilerCount=2 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}
+      # Metaspace needs real headroom: this app loads ~17k classes (~86 MB) once
+      # the AI/agent endpoints are first used, so the old 96 MB cap died with
+      # "OutOfMemoryError: Metaspace" after the first chat on a running instance.
+      JAVA_OPTS: ${JAVA_OPTS:--Xms64m -Xmx160m -Xss384k -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=24m -XX:CICompilerCount=2 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}
       # Cache kill switch used for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
       # Async-task MQ bridge (T3): notification-driven outbox consumption.
@@ -74,7 +77,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 45s
-    mem_limit: 320m
+    # Must exceed the sum of the JAVA_OPTS maxima (heap 160 + metaspace 192 +
+    # code cache 48 + direct 24) plus thread stacks and JVM overhead; actual
+    # usage stays far below this.
+    mem_limit: 512m
 
   mysql:
     image: mysql:8.0.39
