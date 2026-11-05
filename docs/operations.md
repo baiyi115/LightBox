@@ -132,6 +132,8 @@ lightbox_jvm_metaspace_usage > 0.85
 
 重启窗口内，Caddy 站点配置了 `handle_errors`：上游连不上（502/503/504）时返回中文维护页并带 `Retry-After: 20`，浏览器看到的是「正在重启」而不是默认错误页或白屏；接口请求同样收到 503，由前端按原有的「服务暂时不可用」处理。该配置位于服务器 `/etc/caddy/Caddyfile`。
 
+2026-11-05 至 2026-11-12 期间，页面响应还额外带 `Clear-Site-Data: "cache"`：修复前被缓存了一年的 403 资源不会因普通刷新而重新请求，这个头让浏览器在下一次页面加载时主动丢弃本站缓存，旧条目被替换为正常的 200。资源与 `/api/*` 响应不带该头。到期后从服务器 Caddyfile 删除 `@document` matcher 和对应的 `header` 两行即可。
+
 ## 指标与评测
 
 `/actuator/prometheus` 保持现有安全策略。下面的 PromQL 针对本轮新增 histogram：
