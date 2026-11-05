@@ -29,8 +29,7 @@ spring:
         cache: true
       cache:
         cachecontrol:
-          max-age: 30d
-          cache-public: true
+          no-cache: true
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/lightbox?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${MYSQL_USERNAME:lightbox}

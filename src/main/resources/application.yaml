@@ -31,8 +31,7 @@ spring:
         cache: true
       cache:
         cachecontrol:
-          max-age: 30d
-          cache-public: true
+          no-cache: true
   servlet:
     multipart:
       max-file-size: 32MB
