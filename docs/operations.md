@@ -90,6 +90,48 @@ bash scripts/backup/restore.sh /absolute/path/to/backup --empty-target
 
 一次恢复演练应在独立机器/空环境执行：登录 → 检查目录/标签 → 打开带图片笔记与历史 → 验证分享有效期 → 查看待审批动作 → 重建向量 → 对照备份前笔记和图片计数。记录备份大小、耗时、恢复耗时及检查结果。本轮只完成脚本语法校验，没有在本机执行 Docker 备份/恢复演练。
 
+## JVM 内存预算与重启窗口
+
+线上出现过一次整站中断：`-XX:MaxMetaspaceSize=96m` 在首次使用 AI/Agent 接口后触发 `OutOfMemoryError: Metaspace`，`-XX:+ExitOnOutOfMemoryError` 让进程直接退出，容器重启；重启窗口内笔记详情与 AI 对话全部失败。处理方式不是继续上调一个数字，而是按实测重新分配预算，并让预算在耗尽前可见。
+
+实测（1 vCPU / 957 MB 的 VPS，prod profile）：
+
+| 时点 | 已加载类 | Metaspace |
+|---|---|---|
+| 启动完成 | 17,439 | 82.7 MB |
+| 首次 AI 对话后 | 18,545 | 88.4 MB |
+| 多轮对话后（稳态） | 约 18,700 | 约 90 MB |
+
+之后继续对话只增加几十个类：这是「功能命中后才加载」的增长，不是泄漏，所以 metaspace 不能用启动后的数字估算。
+
+预算（`docker-compose.yml`、`Dockerfile`、`.env.example` 中的默认 `JAVA_OPTS`）：
+
+| 区域 | 上限 | 依据 |
+|---|---|---|
+| 堆 | 160 MB | 实测约 60 MB |
+| Metaspace | 192 MB | 实测约 90 MB，保留约 2 倍余量 |
+| Code cache | 48 MB | |
+| Direct memory | 24 MB | |
+
+合计 424 MB，容器 `mem_limit: 512m` 留出线程栈和 JVM 自身开销。改动其中任何一项都要同时核对 `mem_limit`：容器上限低于 JVM 各上限之和时，进程会在写 metaspace 时被 cgroup 杀掉（SIGKILL，没有 Java 日志），比 OOM 更难排查。
+
+启动时间：1 vCPU 上只开 C1（`-XX:TieredStopAtLevel=1`）实测启动 49 秒，默认 C2 为 74 秒，崩溃重启的不可用窗口就是这个时长，所以默认保留 C1；CPU 富余、更看重峰值吞吐的部署再移除。
+
+观测：
+
+- 启动日志打出 `JVM metaspace budget: ...`；上限低于 128 MB 时直接记 WARN（96 MB 就属于这一档）。
+- 每 5 分钟检查一次占用，越过 85% 记 WARN、95% 记 ERROR，只在等级上升时记录，不会刷屏。
+- Prometheus 指标 `lightbox_jvm_metaspace_usage`（0–1，无上限时为 -1），可与下面的检索/Agent 指标一起告警：
+
+```promql
+lightbox_jvm_metaspace_usage > 0.85
+```
+
+- 手工核对：`/actuator/metrics/jvm.memory.used?tag=area:nonheap&tag=id:Metaspace`。
+- 告警触发时同时上调 `-XX:MaxMetaspaceSize` 和 `mem_limit`，只改一个会把问题从 OOM 变成 SIGKILL。
+
+重启窗口内，Caddy 站点配置了 `handle_errors`：上游连不上（502/503/504）时返回中文维护页并带 `Retry-After: 20`，浏览器看到的是「正在重启」而不是默认错误页或白屏；接口请求同样收到 503，由前端按原有的「服务暂时不可用」处理。该配置位于服务器 `/etc/caddy/Caddyfile`。
+
 ## 指标与评测
 
 `/actuator/prometheus` 保持现有安全策略。下面的 PromQL 针对本轮新增 histogram：
