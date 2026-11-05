@@ -18,6 +18,15 @@ const vditorPath = `vendor/vditor-${vditorVersion}`
 const vditorRuntimeDirs = ['js', 'css', 'images']
 const vditorSkipped = join('js', 'mathjax')
 
+// Every published asset URL carries this id on top of the content hash. The
+// hash alone keeps a URL stable while its content is unchanged — which is what
+// immutable caching wants, until a cache layer stores an error response under
+// that URL: browsers and CDN edges then keep serving the failure long after
+// the deploy is fixed (this happened with a 403 that survived 20 hours at the
+// edge). Bumping the id changes every URL at once, so clients hit fresh cache
+// keys instead of waiting for a purge.
+const assetBuildId = 'b1'
+
 const contentTypes: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
@@ -75,6 +84,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
+        entryFileNames: `assets/[name]-[hash]-${assetBuildId}.js`,
+        chunkFileNames: `assets/[name]-[hash]-${assetBuildId}.js`,
+        assetFileNames: `assets/[name]-[hash]-${assetBuildId}[extname]`,
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           // The share page only needs the preview renderer, not the editor bundle.
