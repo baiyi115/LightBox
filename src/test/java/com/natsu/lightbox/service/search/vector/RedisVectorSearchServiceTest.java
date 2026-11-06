@@ -4,11 +4,17 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.ContentFingerprint;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
 import java.util.*;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +35,11 @@ class RedisVectorSearchServiceTest {
 
     private RedisVectorSearchService service;
     private NoteEntity source;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteEntity.class);
+    }
 
     @BeforeEach
     void setup() {
@@ -108,7 +119,7 @@ class RedisVectorSearchServiceTest {
         when(embeddings.embed("query")).thenReturn(List.of(1f, 0f));
         when(sets.members("lightbox:vec:user_notes:1")).thenReturn(Set.of("100"));
         when(values.multiGet(anyList())).thenReturn(List.of(payload));
-        when(notes.selectBatchIds(Set.of(100L))).thenReturn(List.of(source));
+        when(notes.selectList(any())).thenReturn(List.of(source));
     }
 
     @Test
@@ -161,16 +172,53 @@ class RedisVectorSearchServiceTest {
         assertThat(service.search(1L, "query", 5, 0.5)).isEmpty();
 
         verify(sets).remove("lightbox:vec:user_notes:1", "100");
-        verify(notes, never()).selectBatchIds(anyCollection());
+        verify(notes, never()).selectList(any());
     }
 
     @Test
-    void recallRechecksEverySnapshotWithOneBatchedSelect() {
+    void recallRechecksEverySnapshotWithOneLeanSelect() {
         generate();
         recall(published());
 
         assertThat(service.search(1L, "query", 5, 0.5)).hasSize(1);
-        verify(notes, times(1)).selectBatchIds(Set.of(100L));
+        ArgumentCaptor<LambdaQueryWrapper<NoteEntity>> query = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(notes).selectList(query.capture());
+        assertThat(query.getValue().getSqlSelect()).contains("content_plain").doesNotContain("content_md");
+    }
+
+    @Test
+    void recallScoresBoundedBatchesAndKeepsGlobalTopKAcrossThem() throws Exception {
+        when(embeddings.embed("query")).thenReturn(List.of(1f, 0f));
+        Set<String> ids = new LinkedHashSet<>();
+        Map<String, String> payloads = new HashMap<>();
+        Map<Long, NoteEntity> rows = new HashMap<>();
+        for (long id = 1000; id < 1129; id++) {
+            NoteEntity row = note(id, 1L);
+            ids.add(String.valueOf(id));
+            rows.put(id, row);
+            List<Float> vector = id == 1128 ? List.of(1f, 0f) : List.of(0.8f, 0.6f);
+            var snapshot = new RedisVectorSearchService.Snapshot(
+                    4L,
+                    ContentFingerprint.of(row),
+                    "model-a",
+                    "Title",
+                    List.of(new RedisVectorSearchService.Chunk(0, "Body", vector)));
+            payloads.put("lightbox:vec:snapshot:1:" + id + ":model-a", json.writeValueAsString(snapshot));
+        }
+        when(sets.members("lightbox:vec:user_notes:1")).thenReturn(ids);
+        when(values.multiGet(anyList())).thenAnswer(call -> {
+            List<String> keys = call.getArgument(0);
+            return keys.stream().map(payloads::get).toList();
+        });
+        when(notes.selectList(any())).thenReturn(new ArrayList<>(rows.values()));
+
+        assertThat(service.search(1L, "query", 3, 0.5))
+                .extracting(VectorSearchResult::getNoteId)
+                .containsExactly(1128L, 1000L, 1001L);
+        ArgumentCaptor<List<String>> requests = ArgumentCaptor.forClass(List.class);
+        verify(values, times(2)).multiGet(requests.capture());
+        assertThat(requests.getAllValues()).extracting(List::size).containsExactly(128, 1);
+        verify(notes, times(2)).selectList(any());
     }
 
     @Test

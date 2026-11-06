@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service.search.vector;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ContentFingerprint;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +33,12 @@ import org.springframework.util.StringUtils;
 public class RedisVectorSearchService implements VectorSearchService {
 
     private static final String USERS = "lightbox:vec:user_notes:";
+    private static final int RECALL_BATCH_SIZE = 128;
+    private static final Comparator<RankedResult> WORST_FIRST = Comparator.comparingDouble(
+                    (RankedResult ranked) -> ranked.result().getScore())
+            .thenComparing(Comparator.comparingLong(RankedResult::order).reversed());
+
+    private record RankedResult(VectorSearchResult result, long order) {}
 
     /** Publish only if the stored snapshot is not newer than the one being written. */
     private static final DefaultRedisScript<Long> PUBLISH = new DefaultRedisScript<>(
@@ -147,7 +155,7 @@ public class RedisVectorSearchService implements VectorSearchService {
 
     @Override
     public List<VectorSearchResult> search(Long user, String query, int limit, double minScore) {
-        if (user == null || !StringUtils.hasText(query) || !isAvailable()) return List.of();
+        if (user == null || !StringUtils.hasText(query) || limit <= 0 || !isAvailable()) return List.of();
         try {
             String model = embeddings.indexSignature();
             List<Float> vector = embeddings.embed(query);
@@ -155,32 +163,43 @@ public class RedisVectorSearchService implements VectorSearchService {
             Set<String> ids = redis.opsForSet().members(USERS + user);
             if (ids == null || ids.isEmpty()) return List.of();
 
-            List<Long> noteIds = new ArrayList<>(ids.size());
+            List<Long> noteIds = new ArrayList<>(RECALL_BATCH_SIZE);
             List<String> stale = new ArrayList<>();
+            PriorityQueue<RankedResult> best = new PriorityQueue<>(WORST_FIRST);
+            long order = 0;
             for (String id : ids) {
                 try {
                     noteIds.add(Long.valueOf(id));
                 } catch (NumberFormatException ex) {
                     stale.add(id);
                 }
+                if (noteIds.size() == RECALL_BATCH_SIZE) {
+                    order = score(
+                            loadSnapshots(user, model, noteIds, stale), user, vector, minScore, best, limit, order);
+                    noteIds.clear();
+                    prune(user, stale);
+                    stale.clear();
+                }
+                if (stale.size() >= RECALL_BATCH_SIZE) {
+                    prune(user, stale);
+                    stale.clear();
+                }
             }
             if (!noteIds.isEmpty()) {
-                Map<Long, Snapshot> snapshots = loadSnapshots(user, model, noteIds, stale);
-                prune(user, stale);
-                List<VectorSearchResult> results = score(snapshots, user, vector, minScore);
-                results.sort(
-                        Comparator.comparingDouble(VectorSearchResult::getScore).reversed());
-                return results.stream().limit(limit).toList();
+                score(loadSnapshots(user, model, noteIds, stale), user, vector, minScore, best, limit, order);
             }
             prune(user, stale);
-            return List.of();
+            return best.stream()
+                    .sorted(WORST_FIRST.reversed())
+                    .map(RankedResult::result)
+                    .toList();
         } catch (Exception ex) {
             log.warn("Vector recall unavailable", ex);
             return List.of();
         }
     }
 
-    /** One MGET for the snapshots, then one batched SELECT to re-check them against the rows. */
+    /** Read one bounded snapshot batch, then re-check its source rows before scoring. */
     private Map<Long, Snapshot> loadSnapshots(Long user, String model, List<Long> noteIds, List<String> stale) {
         List<String> payloads = redis.opsForValue()
                 .multiGet(noteIds.stream().map(id -> key(user, id, model)).toList());
@@ -205,29 +224,52 @@ public class RedisVectorSearchService implements VectorSearchService {
         return snapshots;
     }
 
-    private List<VectorSearchResult> score(
-            Map<Long, Snapshot> snapshots, Long user, List<Float> vector, double minScore) {
-        if (snapshots.isEmpty()) return new ArrayList<>();
-        Map<Long, NoteEntity> current = notes.selectBatchIds(snapshots.keySet()).stream()
+    private long score(
+            Map<Long, Snapshot> snapshots,
+            Long user,
+            List<Float> vector,
+            double minScore,
+            PriorityQueue<RankedResult> best,
+            int limit,
+            long order) {
+        if (snapshots.isEmpty()) return order;
+        Map<Long, NoteEntity> current = notes
+                .selectList(new LambdaQueryWrapper<NoteEntity>()
+                        .select(
+                                NoteEntity::getId,
+                                NoteEntity::getUserId,
+                                NoteEntity::getTitle,
+                                NoteEntity::getContentPlain,
+                                NoteEntity::getDeletedAt)
+                        .eq(NoteEntity::getUserId, user)
+                        .isNull(NoteEntity::getDeletedAt)
+                        .in(NoteEntity::getId, snapshots.keySet()))
+                .stream()
                 .collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
-        List<VectorSearchResult> results = new ArrayList<>();
         for (Map.Entry<Long, Snapshot> entry : snapshots.entrySet()) {
             Snapshot snapshot = entry.getValue();
             if (!matches(current.get(entry.getKey()), user, snapshot.fingerprint())) continue;
             for (Chunk chunk : snapshot.chunks()) {
                 double score = VectorMath.cosineSimilarity(vector, chunk.vector());
-                if (score >= minScore) {
-                    results.add(VectorSearchResult.builder()
-                            .noteId(entry.getKey())
-                            .chunkIndex(chunk.index())
-                            .title(snapshot.title())
-                            .text(chunk.text())
-                            .score(score)
-                            .build());
+                if (!(score >= minScore)) continue;
+                RankedResult candidate = new RankedResult(
+                        VectorSearchResult.builder()
+                                .noteId(entry.getKey())
+                                .chunkIndex(chunk.index())
+                                .title(snapshot.title())
+                                .text(chunk.text())
+                                .score(score)
+                                .build(),
+                        order++);
+                if (best.size() < limit) {
+                    best.add(candidate);
+                } else if (WORST_FIRST.compare(candidate, best.peek()) > 0) {
+                    best.poll();
+                    best.add(candidate);
                 }
             }
         }
-        return results;
+        return order;
     }
 
     /**
