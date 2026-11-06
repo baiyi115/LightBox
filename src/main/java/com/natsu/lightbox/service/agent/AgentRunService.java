@@ -159,12 +159,12 @@ public class AgentRunService {
         if (isTerminal || STATUS_WAITING_APPROVAL.equals(status)) {
             Long started = runStarts.remove(runId);
             firstTokens.remove(runId);
+            runSequences.remove(runId);
             if (started != null)
                 metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - started), false);
         }
         if (isTerminal) {
             releaseRunLock(run.getConversationId(), runId);
-            runSequences.remove(runId);
             if (STATUS_SUCCEEDED.equals(status)) {
                 metrics.recordAgentRunSucceeded();
             } else if (STATUS_FAILED.equals(status)) {
