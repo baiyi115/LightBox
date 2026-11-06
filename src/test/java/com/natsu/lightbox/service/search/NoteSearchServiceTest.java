@@ -3,12 +3,14 @@ package com.natsu.lightbox.service.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -20,11 +22,13 @@ import com.natsu.lightbox.service.search.vector.VectorSearchResult;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
 import java.util.List;
-import java.util.Set;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -40,6 +44,11 @@ class NoteSearchServiceTest {
     private VectorSearchService vectorSearchService;
 
     private NoteSearchService noteSearchService;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteEntity.class);
+    }
 
     @BeforeEach
     void setUp() {
@@ -147,7 +156,7 @@ class NoteSearchServiceTest {
                                 .build()));
         NoteEntity both = note(101L, "Release plan");
         NoteEntity semanticOnly = note(102L, "Draft");
-        when(noteMapper.selectBatchIds(anySet())).thenReturn(List.of(both, semanticOnly));
+        when(noteMapper.selectList(any())).thenReturn(List.of(both, semanticOnly));
 
         List<AiSearchReference> references = noteSearchService.searchReferences("roadmap", 1L);
 
@@ -156,6 +165,12 @@ class NoteSearchServiceTest {
         assertThat(references).extracting(AiSearchReference::noteId).containsExactly(101L, 100L, 102L);
         assertThat(references.get(0).excerpt()).contains("Deployment plan");
         assertThat(references.get(2).excerpt()).contains("other");
+        ArgumentCaptor<LambdaQueryWrapper<NoteEntity>> query = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(noteMapper).selectList(query.capture());
+        assertThat(query.getValue().getSqlSelect())
+                .contains("id", "user_id", "title", "deleted_at")
+                .doesNotContain("content_plain", "content_md");
+        assertThat(query.getValue().getSqlSegment()).contains("user_id", "deleted_at");
     }
 
     @Test
@@ -180,7 +195,7 @@ class NoteSearchServiceTest {
         foreign.setUserId(2L);
         NoteEntity deleted = note(201L, "Deleted");
         deleted.setDeletedAt(java.time.LocalDateTime.now());
-        when(noteMapper.selectBatchIds(Set.of(200L, 201L))).thenReturn(List.of(foreign, deleted));
+        when(noteMapper.selectList(any())).thenReturn(List.of(foreign, deleted));
 
         assertThat(noteSearchService.searchReferences("roadmap", 1L)).isEmpty();
     }

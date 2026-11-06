@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service.search;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.TextUtils;
 import com.natsu.lightbox.dto.NoteSearchRequest;
@@ -100,8 +101,19 @@ public class NoteSearchService {
                 return List.of();
             }
             Map<Long, NoteEntity> notes = noteMapper
-                    .selectBatchIds(
-                            hits.stream().map(VectorSearchResult::getNoteId).collect(Collectors.toSet()))
+                    .selectList(new LambdaQueryWrapper<NoteEntity>()
+                            .select(
+                                    NoteEntity::getId,
+                                    NoteEntity::getUserId,
+                                    NoteEntity::getTitle,
+                                    NoteEntity::getDeletedAt)
+                            .eq(NoteEntity::getUserId, userId)
+                            .isNull(NoteEntity::getDeletedAt)
+                            .in(
+                                    NoteEntity::getId,
+                                    hits.stream()
+                                            .map(VectorSearchResult::getNoteId)
+                                            .collect(Collectors.toSet())))
                     .stream()
                     .collect(Collectors.toMap(NoteEntity::getId, Function.identity()));
             Map<Long, AiSearchReference> unique = new LinkedHashMap<>();
