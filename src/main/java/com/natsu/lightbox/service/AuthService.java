@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -54,19 +55,6 @@ public class AuthService {
         if (!siteConfigService.isRegistrationEnabled()) {
             throw new BusinessException(ResultCode.FORBIDDEN, "Registration is disabled");
         }
-        boolean usernameExists = userMapper.selectCount(
-                        new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getUsername, request.getUsername()))
-                > 0;
-
-        boolean emailExists = userMapper.selectCount(
-                        new LambdaQueryWrapper<UserEntity>().eq(UserEntity::getEmail, request.getEmail()))
-                > 0;
-        // One unified message for both cases so responses cannot be used to probe
-        // which usernames or emails are already registered.
-        if (usernameExists || emailExists) {
-            throw new BusinessException(ResultCode.CONFLICT, "Username or email is already registered");
-        }
-
         UserEntity userEntity = new UserEntity();
         userEntity.setUsername(request.getUsername());
         userEntity.setPassword(passwordEncoder.encode(request.getPassword()));
@@ -75,7 +63,12 @@ public class AuthService {
         userEntity.setAccountType(UserAccountType.NORMAL.name());
         userEntity.setStatus(UserStatus.ACTIVE.name());
         userEntity.setCreatedAt(LocalDateTime.now());
-        userMapper.insert(userEntity);
+        try {
+            userMapper.insert(userEntity);
+        } catch (DuplicateKeyException ex) {
+            // The unique indexes arbitrate concurrent registrations without two preflight reads.
+            throw new BusinessException(ResultCode.CONFLICT, "Username or email is already registered");
+        }
         return toUserProfile(userEntity);
     }
 

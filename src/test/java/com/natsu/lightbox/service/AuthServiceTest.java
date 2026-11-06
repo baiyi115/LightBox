@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -65,7 +67,6 @@ class AuthServiceTest {
         request.setPassword("123456");
         request.setEmail("natsu@test.com");
 
-        when(userMapper.selectCount(any())).thenReturn(0L);
         when(userMapper.insert(any(UserEntity.class))).thenAnswer(invocation -> {
             UserEntity entity = invocation.getArgument(0);
             entity.setId(1L);
@@ -77,6 +78,22 @@ class AuthServiceTest {
         assertThat(response.getId()).isEqualTo(1L);
         assertThat(response.getUsername()).isEqualTo("natsu");
         assertThat(response.getEmail()).isEqualTo("natsu@test.com");
+        verify(userMapper, never()).selectCount(any());
+    }
+
+    @Test
+    void registerShouldReportDatabaseUniqueConflict() {
+        when(siteConfigService.isRegistrationEnabled()).thenReturn(true);
+        RegisterRequest request = new RegisterRequest();
+        request.setUsername("natsu");
+        request.setPassword("123456");
+        request.setEmail("natsu@test.com");
+        when(userMapper.insert(any(UserEntity.class))).thenThrow(new DuplicateKeyException("duplicate"));
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Username or email is already registered");
+        verify(userMapper, never()).selectCount(any());
     }
 
     @Test
