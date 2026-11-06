@@ -32,8 +32,10 @@ import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
 import { useTableStructure } from '@/composables/editor/useTableStructure'
 import { buildSlashCommands, groupSlashCommands, type SlashCommand } from '@/composables/editor/slashCommands'
-import { flattenNoteTree, type NoteTreeOption } from '@/utils/noteTree'
+import { findNoteNode, flattenNoteTree, type NoteTreeOption } from '@/utils/noteTree'
+import { withAsyncAction } from '@/utils/asyncAction'
 import EditorCoverBar from '@/components/editor/EditorCoverBar.vue'
+import PageChildrenNavigation from '@/components/editor/PageChildrenNavigation.vue'
 import PageIconPicker from '@/components/editor/PageIconPicker.vue'
 import NoteConflictDialog, { type NoteConflictSide } from '@/components/editor/NoteConflictDialog.vue'
 import type { NoteDetail, TagResponse } from '@/types/api'
@@ -64,8 +66,28 @@ const emptySelectionFormats = (): Record<SelectionFormatCommand, boolean> => ({
 })
 
 const editorEl = ref<HTMLElement>()
+const editorPaneEl = ref<HTMLElement>()
 const detail = ref<NoteDetail | null>(null)
 const title = ref('')
+const openingChild = ref(false)
+const childPages = computed(() =>
+  detail.value ? (findNoteNode(workspace.noteTree, detail.value.id)?.children ?? []) : [],
+)
+
+async function openChildPage(noteId: number) {
+  if (openingChild.value || noteLoading.value) return
+  openingChild.value = true
+  try {
+    await withAsyncAction(async () => {
+      if (!(await flushPendingSave(true))) return
+      await workspace.selectNote(noteId)
+      await nextTick()
+      editorPaneEl.value?.scrollTo({ top: 0 })
+    }, '子页面打开失败')
+  } finally {
+    openingChild.value = false
+  }
+}
 const blockPlusPosition = ref({ left: 0, top: 0 })
 const blockPlusVisible = ref(false)
 const hoveredParagraph = ref<HTMLElement | null>(null)
@@ -2702,7 +2724,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 </script>
 
 <template>
-  <section v-loading="noteLoading" class="editor-pane lb-scroll">
+  <section ref="editorPaneEl" v-loading="noteLoading" class="editor-pane lb-scroll">
     <template v-if="detail">
       <article class="document-body">
         <EditorCoverBar
@@ -2737,6 +2759,8 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
             <span v-if="(detail.tags || []).length > 4" class="editor-meta__more">+{{ detail.tags.length - 4 }}</span>
           </div>
         </header>
+
+        <PageChildrenNavigation :pages="childPages" :disabled="openingChild || noteLoading" @open="openChildPage" />
 
         <Teleport to="body">
           <button
