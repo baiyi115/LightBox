@@ -13,8 +13,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -87,7 +89,7 @@ public class NoteKeywordSearcher {
         if (entities.isEmpty()) {
             return List.of();
         }
-        Map<Long, NoteEntity> hierarchy = loadHierarchy(userId);
+        Map<Long, NoteEntity> hierarchy = loadHierarchy(userId, entities);
         return entities.stream()
                 .map(e -> NoteSearchResponse.builder()
                         .noteId(e.getId())
@@ -100,15 +102,30 @@ public class NoteKeywordSearcher {
                 .toList();
     }
 
-    /** One lightweight read for the ancestor titles used by result paths. */
-    private Map<Long, NoteEntity> loadHierarchy(Long userId) {
-        List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getTitle, NoteEntity::getIcon)
-                .eq(NoteEntity::getUserId, userId)
-                .isNull(NoteEntity::getDeletedAt));
-        Map<Long, NoteEntity> byId = new HashMap<>(notes.size());
-        for (NoteEntity note : notes) {
-            byId.put(note.getId(), note);
+    /** Load only ancestors of the current page of results, one query per tree level. */
+    private Map<Long, NoteEntity> loadHierarchy(Long userId, List<NoteEntity> hits) {
+        Map<Long, NoteEntity> byId = new HashMap<>();
+        Set<Long> missing = new HashSet<>();
+        for (NoteEntity hit : hits) {
+            byId.put(hit.getId(), hit);
+            if (hit.getParentId() != null) {
+                missing.add(hit.getParentId());
+            }
+        }
+        missing.removeAll(byId.keySet());
+        for (int depth = 0; depth < MAX_PATH_DEPTH && !missing.isEmpty(); depth++) {
+            List<NoteEntity> parents = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
+                    .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getTitle)
+                    .eq(NoteEntity::getUserId, userId)
+                    .isNull(NoteEntity::getDeletedAt)
+                    .in(NoteEntity::getId, missing));
+            missing.clear();
+            for (NoteEntity parent : parents) {
+                if (byId.putIfAbsent(parent.getId(), parent) == null && parent.getParentId() != null) {
+                    missing.add(parent.getParentId());
+                }
+            }
+            missing.removeAll(byId.keySet());
         }
         return byId;
     }

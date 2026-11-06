@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -71,7 +74,7 @@ class NoteKeywordSearcherTest {
 
         when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
         when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(1L);
-        when(noteMapper.selectList(any())).thenReturn(List.of(guides, deploy));
+        when(noteMapper.selectList(any())).thenReturn(List.of(deploy), List.of(guides));
 
         PageResponse<NoteSearchResponse> response;
         try (var security = mockStatic(SecurityUtils.class)) {
@@ -84,6 +87,26 @@ class NoteKeywordSearcherTest {
         assertThat(result.getIcon()).isEqualTo("🚀");
         assertThat(result.getUpdatedAt()).isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4));
         assertThat(result.getHighlight()).contains("<em>release</em>");
+        verify(noteMapper, times(2)).selectList(any());
+    }
+
+    @Test
+    void searchWithRootHitShouldNotQueryOtherNotesForItsPath() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("release");
+        NoteEntity hit = note(12L, "Release notes", null);
+        hit.setContentPlain("release checklist");
+        when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
+        when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(1L);
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics).search(request);
+        }
+
+        assertThat(response.getRecords().get(0).getPath()).isEmpty();
+        verify(noteMapper, never()).selectList(any());
     }
 
     @Test
