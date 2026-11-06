@@ -26,6 +26,18 @@ public class AgentContextBudget {
 
     public List<AgentMessage> fitRequestBudget(
             List<AgentMessage> messages, AgentMessage currentUserMessage, AgentMessage currentNoteMessage) {
+        return fitRequestBudget(messages, currentUserMessage, currentNoteMessage, null);
+    }
+
+    public List<AgentMessage> fitRequestBudget(
+            List<AgentMessage> messages,
+            AgentMessage currentUserMessage,
+            AgentMessage currentNoteMessage,
+            AgentMessage workingMemory) {
+        if (workingMemory != null) {
+            messages = new ArrayList<>(messages);
+            messages.add(1, workingMemory);
+        }
         int requestBudget = Math.max(MIN_REQUEST_TOKEN_BUDGET, contextConfig().getMaxRequestTokens());
         int messageBudget = Math.max(1024, requestBudget - TOOL_SCHEMA_TOKEN_RESERVE);
         List<MessageGroup> groups = groupMessages(messages);
@@ -33,6 +45,7 @@ public class AgentContextBudget {
         Set<AgentMessage> requiredMessages = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         requiredMessages.add(messages.get(0));
         requiredMessages.add(currentUserMessage);
+        if (workingMemory != null) requiredMessages.add(workingMemory);
         if (currentNoteMessage != null) {
             requiredMessages.add(currentNoteMessage);
         }
@@ -70,13 +83,16 @@ public class AgentContextBudget {
         if (estimateMessagesTokens(result) <= messageBudget) {
             return result;
         }
-        List<AgentMessage> compacted = result.stream()
-                .map(message -> compactMessage(message, currentUserMessage, currentNoteMessage))
-                .toList();
-        if (estimateMessagesTokens(compacted) > messageBudget) {
-            throw new BusinessException(ResultCode.BAD_REQUEST, "Agent context exceeds the configured request budget");
+        List<AgentMessage> compacted = result;
+        for (int toolBudget : new int[] {768, 256, 128}) {
+            compacted = result.stream()
+                    .map(message -> message == workingMemory
+                            ? message
+                            : compactMessage(message, currentUserMessage, currentNoteMessage, toolBudget))
+                    .toList();
+            if (estimateMessagesTokens(compacted) <= messageBudget) return compacted;
         }
-        return compacted;
+        throw new BusinessException(ResultCode.BAD_REQUEST, "Agent context exceeds the configured request budget");
     }
 
     public int maxToolResultTokens() {
@@ -122,7 +138,7 @@ public class AgentContextBudget {
     }
 
     private AgentMessage compactMessage(
-            AgentMessage message, AgentMessage currentUserMessage, AgentMessage currentNoteMessage) {
+            AgentMessage message, AgentMessage currentUserMessage, AgentMessage currentNoteMessage, int toolBudget) {
         if (message.hasToolCalls()) {
             List<AgentToolCall> calls = message.getToolCalls().stream()
                     .map(call -> AgentToolCall.request(
@@ -132,7 +148,9 @@ public class AgentContextBudget {
         }
         if ("tool".equals(message.getRole())) {
             return AgentMessage.tool(
-                    message.getToolCallId(), message.getToolCallName(), limitToTokenBudget(message.getContent(), 768));
+                    message.getToolCallId(),
+                    message.getToolCallName(),
+                    limitToTokenBudget(message.getContent(), toolBudget));
         }
         int contentBudget;
         if (message == currentUserMessage) {
@@ -140,9 +158,9 @@ public class AgentContextBudget {
         } else if (message == currentNoteMessage) {
             contentBudget = 1500;
         } else if ("system".equals(message.getRole())) {
-            contentBudget = 512;
+            contentBudget = 1600;
         } else {
-            contentBudget = 512;
+            contentBudget = 1600;
         }
         String content = limitToTokenBudget(message.getContent(), contentBudget);
         return "assistant".equals(message.getRole())
@@ -191,7 +209,8 @@ public class AgentContextBudget {
         return tokens;
     }
 
-    private int estimateTokens(String value) {
+    /** CJK counts as one token per code point, ASCII as roughly four characters per token. */
+    public int estimateTokens(String value) {
         if (!StringUtils.hasText(value)) {
             return 0;
         }

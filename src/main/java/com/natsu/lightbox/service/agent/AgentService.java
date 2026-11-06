@@ -22,7 +22,6 @@ import org.springframework.util.StringUtils;
 @Service
 public class AgentService {
     private static final Logger log = LoggerFactory.getLogger(AgentService.class);
-    private static final int MAX_ROUNDS = 5;
     private static final String SYSTEM_PROMPT =
             """
         You are the controlled AI assistant for the user's LightBox notes.
@@ -33,6 +32,22 @@ public class AgentService {
         Create and update actions require user approval; never claim they completed before approval.
         When the user asks to create or modify a note, you MUST call create_note or update_note to prepare the
         confirmation card. Calling these tools does not write data immediately. Do not ask for confirmation only in prose.
+        For summaries or exhaustive listings, discover the appropriate page tree with list_notes and paginate the
+        selected scope. Search results are leads, not a complete list. Read the source content with get_note_content;
+        follow next_offset while has_more=true. Do not claim full coverage from titles or excerpts alone.
+        Clarify or state the date range and date source. YYYY-MM-DD title prefixes can be filtered by list_notes;
+        creation/update/import timestamps are not meeting dates. A bare 'recent' request may use the latest dated
+        month present in the selected notes, but explicitly state that assumption rather than claiming it is current.
+        Save a task checkpoint with save_task_progress after each page or substantive set of reads: include source
+        IDs and offsets, confirmed findings, unread items, next cursor and unresolved questions. Use get_task_result
+        to recover older evidence after context trimming. Repeating an identical read returns this run's cached
+        result; advance the cursor/offset or change scope only when justified. The automatic ledger records unique
+        listed IDs, unread counts and fully read notes. When a scope has has_more=false and unread=0, enumeration
+        and reading are complete: synthesize your answer or recover specific evidence with get_task_result, rather
+        than listing and reading everything again. There is no fixed model-round limit.
+        Answer when the selected scope is covered, or explain missing evidence and ask for clarification when needed.
+        Keep different clients/incidents separate. Repeated unresolved items do not prove ongoing failure across
+        meetings. Preserve relative dates exactly unless you can resolve them from an explicit source date.
         """;
 
     private final AiClient aiClient;
@@ -131,12 +146,10 @@ public class AgentService {
                 recordingConsumer.accept(AgentEvent.conversationId(conversation.getId()));
                 recordingConsumer.accept(AgentEvent.sessionId(String.valueOf(conversation.getId())));
                 recordingConsumer.accept(AgentEvent.thinking("正在思考你的问题…"));
-                boolean answered = false;
-
-                for (int round = 0; round < MAX_ROUNDS; round++) {
+                while (true) {
                     ensureNotCancelled(cancelled);
-                    List<AgentMessage> requestMessages =
-                            contextBudget.fitRequestBudget(turnMessages, userMessage, contextMessage);
+                    List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
+                            turnMessages, userMessage, contextMessage, runMetadata.workingMemory(contextBudget));
                     String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
                         if (!StringUtils.hasText(chunk)) {
                             return;
@@ -147,6 +160,7 @@ public class AgentService {
                         recordingConsumer.accept(AgentEvent.answerDelta(chunk));
                     });
 
+                    ensureNotCancelled(cancelled);
                     if (!StringUtils.hasText(answer)) {
                         String fallback = "这次没能生成回答，请重新提问试试。";
                         recordingConsumer.accept(AgentEvent.answer(fallback));
@@ -195,16 +209,8 @@ public class AgentService {
                         if (hasPendingAction) {
                             pendingActions.reconcileRun(runId);
                         }
-                        answered = true;
-                        break;
+                        return;
                     }
-                }
-
-                if (!answered) {
-                    String message = "已达到最大工具调用轮数，请缩小问题范围后重试。";
-                    conversationService.failAssistant(turn.assistantMessageId(), message, metadataJson(runMetadata));
-                    agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, message);
-                    recordingConsumer.accept(AgentEvent.error(message));
                 }
             } catch (CancellationException ex) {
                 conversationService.cancelAssistant(turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));

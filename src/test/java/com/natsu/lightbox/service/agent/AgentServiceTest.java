@@ -3,6 +3,7 @@ package com.natsu.lightbox.service.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -64,8 +65,13 @@ class AgentServiceTest {
         when(conversationService.beginTurn(any(), any(), any()))
                 .thenReturn(new AgentConversationService.AgentTurn(88L, 101L, 102L));
         contextBudget = new AgentContextBudget(aiProperties);
-        toolExecutor =
-                new AgentToolExecutor(noteSearchService, noteService, pendingActions, contextBudget, objectMapper);
+        toolExecutor = new AgentToolExecutor(
+                noteSearchService,
+                noteService,
+                pendingActions,
+                contextBudget,
+                objectMapper,
+                mock(AgentNoteBrowser.class));
         agentRunService = mock(AgentRunService.class);
         AgentRunEntity run = new AgentRunEntity();
         run.setId(500L);
@@ -202,8 +208,8 @@ class AgentServiceTest {
                 .filter(message -> "tool".equals(message.getRole()))
                 .findFirst()
                 .orElseThrow();
-        assertThat(toolMessage.getContent()).endsWith("...[truncated]");
-        assertThat(toolMessage.getContent().length()).isLessThan(300);
+        assertThat(toolMessage.getContent()).contains("next_offset=", "has_more=true");
+        assertThat(contextBudget.estimateTokens(toolMessage.getContent())).isLessThanOrEqualTo(128);
     }
 
     @Test
@@ -232,7 +238,7 @@ class AgentServiceTest {
                         invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")))
                 .thenAnswer(invocation ->
                         emitStreamAnswer(invocation.getArgument(2), "The deployment plan is documented in [100]."));
-        when(noteSearchService.searchReferences("roadmap", 1L))
+        when(noteSearchService.searchReferences(eq("roadmap"), eq(1L), anyInt()))
                 .thenReturn(List.of(new AiSearchReference(100L, "Roadmap", "Deployment excerpt")));
         when(noteService.getFreshNoteDetail(100L))
                 .thenReturn(NoteDetailResponse.builder()
@@ -252,7 +258,7 @@ class AgentServiceTest {
         assertThat(events)
                 .anyMatch(event -> "tool_result".equals(event.type())
                         && event.data().contains("[100] Roadmap")
-                        && event.data().contains("Excerpt: Deployment excerpt")
+                        && event.data().contains("Deployment excerpt")
                         && event.data().contains("Ship on Friday"));
 
         @SuppressWarnings("unchecked")
@@ -260,6 +266,71 @@ class AgentServiceTest {
         verify(aiClient, org.mockito.Mockito.times(2)).chatStream(messagesCaptor.capture(), any(), any());
         assertThat(messagesCaptor.getAllValues().get(0).get(0).getRole()).isEqualTo("system");
         assertThat(messagesCaptor.getAllValues().get(0).get(0).getContent()).contains("exact ID");
+    }
+
+    /**
+     * A summary question asks for many hits at once. Every title has to survive into the
+     * tool result: when the old renderer's output was truncated mid-list the model could
+     * not see how many notes it had and kept searching with reworded keywords.
+     */
+    @Test
+    void searchNotesWithLargeLimitShouldKeepEveryTitleInsideTheBudget() throws Exception {
+        when(aiClient.chatStream(any(), any(), any()))
+                .thenAnswer(invocation -> emitStreamAnswer(
+                        invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\",\"limit\":20}")))
+                .thenAnswer(invocation -> emitStreamAnswer(invocation.getArgument(2), "Summarized [101]."));
+        List<AiSearchReference> references = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            references.add(new AiSearchReference(100L + i, "Roadmap " + i, "Excerpt " + i));
+        }
+        when(noteSearchService.searchReferences(eq("roadmap"), eq(1L), eq(20))).thenReturn(references);
+        when(noteService.getFreshNoteDetail(any()))
+                .thenReturn(NoteDetailResponse.builder()
+                        .id(101L)
+                        .title("Roadmap 1")
+                        .contentMd("会议讨论了文档抽取、权限校验和下周交付计划。".repeat(100))
+                        .tags(List.of())
+                        .build());
+        List<AgentEvent> events = new ArrayList<>();
+
+        agentService.execute(1L, "summarize the roadmap notes", null, events::add);
+
+        String toolResult = events.stream()
+                .filter(event -> "tool_result".equals(event.type()))
+                .findFirst()
+                .orElseThrow()
+                .data();
+        assertThat(toolResult).contains("Found 20 notes");
+        for (int i = 1; i <= 20; i++) {
+            assertThat(toolResult).contains("[" + (100 + i) + "] Roadmap " + i);
+        }
+        assertThat(contextBudget.estimateTokens(toolResult)).isLessThanOrEqualTo(contextBudget.maxToolResultTokens());
+    }
+
+    @Test
+    void searchRendererShouldRespectBudgetBeforeCallerTruncation() {
+        List<AiSearchReference> references = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) {
+            references.add(new AiSearchReference(100L + i, "会议纪要 " + i, "文档编号、日期与负责人。".repeat(12)));
+        }
+        when(noteSearchService.searchReferences("meetings", 1L, 20)).thenReturn(references);
+        when(noteService.getFreshNoteDetail(any()))
+                .thenReturn(NoteDetailResponse.builder()
+                        .contentMd("会议讨论了文档抽取、权限校验和下周交付计划。".repeat(100))
+                        .build());
+
+        for (int budget : List.of(128, 1500, 4000)) {
+            aiProperties.getContext().setMaxToolResultTokens(budget);
+            String result = toolExecutor.executeTool(
+                    AgentToolCall.request("search-1", "search_notes", "{\"query\":\"meetings\",\"limit\":20}"),
+                    1L,
+                    event -> {},
+                    new AgentRunMetadata(),
+                    null);
+
+            assertThat(result).contains("Found 20 notes");
+            assertThat(contextBudget.estimateTokens(result)).isLessThanOrEqualTo(budget);
+        }
     }
 
     @Test
@@ -395,20 +466,37 @@ class AgentServiceTest {
     }
 
     @Test
-    void executeShouldEmitErrorAfterMaximumToolCallRounds() throws Exception {
+    void executeShouldContinueBeyondEightRoundsAndReuseIdenticalRead() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger rounds = new java.util.concurrent.atomic.AtomicInteger();
         when(aiClient.chatStream(any(), any(), any()))
                 .thenAnswer(invocation -> emitStreamAnswer(
-                        invocation.getArgument(2), toolCall("search_notes", "{\"query\":\"roadmap\"}")));
-        when(noteSearchService.searchReferences("roadmap", 1L)).thenReturn(List.of());
+                        invocation.getArgument(2),
+                        rounds.incrementAndGet() <= 12 ? toolCall("search_notes", "{\"query\":\"roadmap\"}") : "done"));
+        when(noteSearchService.searchReferences(eq("roadmap"), eq(1L), anyInt()))
+                .thenReturn(List.of());
         List<AgentEvent> events = new ArrayList<>();
 
         agentService.execute(1L, "keep searching", null, events::add);
 
-        assertThat(events)
-                .anyMatch(event -> "error".equals(event.type()) && event.data().contains("最大工具调用轮数"));
-        verify(conversationService)
-                .failAssistant(eq(102L), org.mockito.ArgumentMatchers.contains("最大工具调用轮数"), any(String.class));
-        verify(aiClient, org.mockito.Mockito.times(5)).chatStream(any(), any(), any());
+        verify(aiClient, times(13)).chatStream(any(), any(), any());
+        verify(noteSearchService, times(1)).searchReferences("roadmap", 1L, 5);
+        verify(conversationService).completeAssistant(eq(102L), eq("done"), any(String.class));
+        assertThat(events).noneMatch(event -> "error".equals(event.type()));
+    }
+
+    @Test
+    void cancellationShouldStopAnOpenEndedToolLoop() {
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicInteger rounds = new java.util.concurrent.atomic.AtomicInteger();
+        when(aiClient.chatStream(any(), any(), any())).thenAnswer(invocation -> {
+            if (rounds.incrementAndGet() == 10) cancelled.set(true);
+            return toolCall("search_notes", "{\"query\":\"roadmap\"}");
+        });
+
+        assertThatThrownBy(() -> agentService.execute(1L, "search", 88L, null, null, cancelled, event -> {}))
+                .isInstanceOf(java.util.concurrent.CancellationException.class);
+        verify(agentRunService).transitionStatus(500L, AgentRunService.STATUS_CANCELLED, "生成已停止。");
+        verify(agentRunService).releaseRunLock(88L, 500L);
     }
 
     @Test

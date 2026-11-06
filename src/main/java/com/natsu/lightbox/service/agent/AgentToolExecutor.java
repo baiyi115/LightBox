@@ -22,25 +22,31 @@ public class AgentToolExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(AgentToolExecutor.class);
     private static final int SEARCH_CONTENT_NOTE_LIMIT = 3;
-    private static final int SEARCH_CONTENT_CHAR_LIMIT = 2000;
+    private static final int SEARCH_CONTENT_CHAR_LIMIT = 800;
+    private static final int SEARCH_EXCERPT_CHARS = 120;
+    private static final int DEFAULT_SEARCH_LIMIT = 5;
+    private static final int MAX_SEARCH_LIMIT = 20;
 
     private final NoteSearchService noteSearchService;
     private final NoteService noteService;
     private final AgentPendingActionService pendingActions;
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
+    private final AgentNoteBrowser noteBrowser;
 
     public AgentToolExecutor(
             NoteSearchService noteSearchService,
             NoteService noteService,
             AgentPendingActionService pendingActions,
             AgentContextBudget contextBudget,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AgentNoteBrowser noteBrowser) {
         this.noteSearchService = noteSearchService;
         this.noteService = noteService;
         this.pendingActions = pendingActions;
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
+        this.noteBrowser = noteBrowser;
     }
 
     public String executeTool(
@@ -60,91 +66,158 @@ public class AgentToolExecutor {
             AgentConversationService.AgentTurn turn,
             Long runId) {
         try {
-            switch (toolCall.name()) {
-                case "search_notes": {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
-                    String query = (String) args.get("query");
-                    List<AiSearchReference> refs = noteSearchService.searchReferences(query, userId);
-                    if (refs.isEmpty()) {
-                        return "No matching notes found.";
-                    }
-                    runMetadata.addReferences(refs);
-                    eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(refs)));
-                    StringBuilder sb = new StringBuilder();
-                    sb.append("Found the following notes. Cite them with their exact [noteId]:");
-                    sb.append(System.lineSeparator());
-                    for (int i = 0; i < refs.size(); i++) {
-                        AiSearchReference ref = refs.get(i);
-                        sb.append(i + 1);
-                        sb.append(". [");
-                        sb.append(ref.noteId());
-                        sb.append("] ");
-                        sb.append(ref.title());
-                        sb.append(System.lineSeparator());
-                        if (StringUtils.hasText(ref.excerpt())) {
-                            sb.append("Excerpt: ");
-                            sb.append(ref.excerpt());
-                            sb.append(System.lineSeparator());
-                        }
-                        if (i < SEARCH_CONTENT_NOTE_LIMIT) {
-                            appendNoteContent(sb, ref.noteId());
-                        }
-                    }
-                    return sb.toString();
-                }
-                case "get_note_content": {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
-                    Long noteId = readLong(args, "note_id");
-                    NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
-                    runMetadata.rememberNote(note);
-                    return "Note version: " + note.getVersion() + "\nNote content: " + note.getContentMd();
-                }
-                case "create_note": {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
-                    String title = (String) args.get("title");
-                    String content = (String) args.get("content");
-                    Long parentId = readLong(args, "parent_note_id");
-                    AgentPendingAction action = pendingAction(
-                            userId, turn, toolCall.id(), "create_note", null, parentId, title, content, runId);
-                    pendingActions.save(action);
-                    AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
-                    runMetadata.addAction(actionResponse);
-                    eventConsumer.accept(AgentEvent.actionRequest(
-                            toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
-                    return "Create note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
-                }
-                case "update_note": {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
-                    Long noteId = readLong(args, "note_id");
-                    String title = (String) args.get("title");
-                    String content = (String) args.get("content");
-                    AgentPendingAction action = pendingAction(
-                            userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
-                    if ("update_note".equals(action.getType())) {
-                        NoteDetailResponse baseline = runMetadata.readNote(action.getNoteId());
-                        if (baseline == null || baseline.getVersion() == null) {
-                            return "Tool execution error: read the note with get_note_content before proposing an update.";
-                        }
-                        action.setExpectedVersion(baseline.getVersion());
-                        action.setBaseContentMd(baseline.getContentMd());
-                    }
-                    pendingActions.save(action);
-                    AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
-                    runMetadata.addAction(actionResponse);
-                    eventConsumer.accept(AgentEvent.actionRequest(
-                            toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
-                    return "Update note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
-                }
-                default:
-                    return "Unknown tool: " + toolCall.name();
+            String cacheKey = null;
+            if (List.of("search_notes", "get_note_content", "list_notes").contains(toolCall.name())) {
+                Object canonical = canonicalJson(objectMapper.readValue(toolCall.arguments(), Object.class));
+                cacheKey = toolCall.name() + objectMapper.writeValueAsString(canonical);
+                String cached = runMetadata.cachedRead(cacheKey);
+                if (cached != null) return cached;
             }
+            String result = executeUncached(toolCall, userId, eventConsumer, runMetadata, turn, runId);
+            if (cacheKey != null && !result.startsWith("Tool execution error")) runMetadata.cacheRead(cacheKey, result);
+            return result;
         } catch (Exception ex) {
             log.warn("Tool execution failed: {}", toolCall.name(), ex);
             return "Tool execution error: " + ex.getMessage();
+        }
+    }
+
+    private Object canonicalJson(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sorted = new java.util.TreeMap<>();
+            map.forEach((key, item) -> sorted.put(String.valueOf(key), canonicalJson(item)));
+            return sorted;
+        }
+        if (value instanceof List<?> list)
+            return list.stream().map(this::canonicalJson).toList();
+        return value;
+    }
+
+    private String executeUncached(
+            AgentToolCall toolCall,
+            Long userId,
+            Consumer<AgentEvent> eventConsumer,
+            AgentRunMetadata runMetadata,
+            AgentConversationService.AgentTurn turn,
+            Long runId)
+            throws Exception {
+        switch (toolCall.name()) {
+            case "search_notes": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                String query = (String) args.get("query");
+                List<AiSearchReference> refs = noteSearchService.searchReferences(query, userId, readSearchLimit(args));
+                if (refs.isEmpty()) {
+                    return "No matching notes found.";
+                }
+                runMetadata.addReferences(refs);
+                eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(refs)));
+                return renderSearchResult(refs);
+            }
+            case "get_note_content": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                Long noteId = readLong(args, "note_id");
+                NoteDetailResponse note = runMetadata.readNote(noteId);
+                if (note == null) {
+                    note = noteService.getFreshNoteDetail(noteId);
+                    runMetadata.rememberNote(note);
+                }
+                AiSearchReference ref = new AiSearchReference(note.getId(), note.getTitle(), "Read note content");
+                runMetadata.addReferences(List.of(ref));
+                eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(List.of(ref))));
+                String page = AgentTextPage.render(
+                        note.getContentMd(),
+                        nonNegativeInt(args, "offset", 0),
+                        "Note [" + noteId + "] version=" + note.getVersion(),
+                        contextBudget);
+                runMetadata.readPage(noteId, page);
+                return page;
+            }
+            case "list_notes": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                int limit = Math.min(50, Math.max(1, nonNegativeInt(args, "limit", 20)));
+                AgentNoteBrowser.Page page = noteBrowser.list(
+                        userId,
+                        readLong(args, "parent_note_id"),
+                        (String) args.get("title_contains"),
+                        (String) args.get("date_from"),
+                        (String) args.get("date_to"),
+                        (String) args.get("cursor"),
+                        limit);
+                String result = renderListing(page);
+                var rendered = objectMapper.readTree(result);
+                List<Long> ids = new java.util.ArrayList<>();
+                rendered.path("notes")
+                        .forEach(item -> ids.add(item.path("note_id").asLong()));
+                runMetadata.listed(
+                        page.scope(),
+                        ids,
+                        rendered.path("has_more").asBoolean(),
+                        rendered.path("next_cursor").asText("null"));
+                return result;
+            }
+            case "save_task_progress": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                String progress = (String) args.get("progress");
+                if (!StringUtils.hasText(progress) || contextBudget.estimateTokens(progress) > 1000) {
+                    return "Tool execution error: progress must be nonempty and at most 1000 estimated tokens; compress it and retry.";
+                }
+                runMetadata.checkpoint(progress);
+                return "Task checkpoint saved. Continue from the saved scope, source IDs, offsets and next steps.";
+            }
+            case "get_task_result": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                int step = nonNegativeInt(args, "step", -1);
+                return AgentTextPage.render(
+                        step == 0 ? runMetadata.stepDirectory() : runMetadata.toolResult(step),
+                        nonNegativeInt(args, "offset", 0),
+                        "Task step " + step,
+                        contextBudget);
+            }
+            case "create_note": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                String title = (String) args.get("title");
+                String content = (String) args.get("content");
+                Long parentId = readLong(args, "parent_note_id");
+                AgentPendingAction action = pendingAction(
+                        userId, turn, toolCall.id(), "create_note", null, parentId, title, content, runId);
+                pendingActions.save(action);
+                AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
+                runMetadata.addAction(actionResponse);
+                eventConsumer.accept(AgentEvent.actionRequest(
+                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                return "Create note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
+            }
+            case "update_note": {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                Long noteId = readLong(args, "note_id");
+                String title = (String) args.get("title");
+                String content = (String) args.get("content");
+                AgentPendingAction action =
+                        pendingAction(userId, turn, toolCall.id(), "update_note", noteId, null, title, content, runId);
+                if ("update_note".equals(action.getType())) {
+                    NoteDetailResponse baseline = runMetadata.readNote(action.getNoteId());
+                    if (baseline == null || baseline.getVersion() == null) {
+                        return "Tool execution error: read the note with get_note_content before proposing an update.";
+                    }
+                    action.setExpectedVersion(baseline.getVersion());
+                    action.setBaseContentMd(baseline.getContentMd());
+                }
+                pendingActions.save(action);
+                AgentActionRequestResponse actionResponse = AgentActionRequestResponse.from(action);
+                runMetadata.addAction(actionResponse);
+                eventConsumer.accept(AgentEvent.actionRequest(
+                        toolCall.id(), action.getType(), objectMapper.writeValueAsString(actionResponse)));
+                return "Update note action is waiting for user confirmation. Do not say it is completed until the user approves it.";
+            }
+            default:
+                return "Unknown tool: " + toolCall.name();
         }
     }
 
@@ -216,16 +289,137 @@ public class AgentToolExecutor {
                 .build();
     }
 
-    private void appendNoteContent(StringBuilder sb, Long noteId) {
+    private int nonNegativeInt(Map<String, Object> args, String name, int fallback) {
+        Long value = readLong(args, name);
+        if (value == null) return fallback;
+        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid " + name);
+        return value.intValue();
+    }
+
+    private String renderListing(AgentNoteBrowser.Page page) throws Exception {
+        List<Map<String, Object>> items = new java.util.ArrayList<>();
+        String result = listingJson(items, page.hasMore(), null);
+        for (int i = 0; i < page.notes().size(); i++) {
+            var note = page.notes().get(i);
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("note_id", note.getId());
+            item.put("title", contextBudget.limitToTokenBudget(text(note.getTitle()), 128));
+            item.put("parent_note_id", note.getParentId());
+            items.add(item);
+            boolean more = i + 1 < page.notes().size() || page.hasMore();
+            String candidate = listingJson(items, more, more ? noteBrowser.cursor(page, note) : null);
+            if (contextBudget.estimateTokens(candidate) > contextBudget.maxToolResultTokens()) {
+                items.remove(items.size() - 1);
+                if (items.isEmpty())
+                    throw new IllegalArgumentException(
+                            "Tool budget too small for listing; narrow filters or increase tool budget");
+                break;
+            }
+            result = candidate;
+        }
+        return result;
+    }
+
+    private String listingJson(List<Map<String, Object>> items, boolean more, String cursor) throws Exception {
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put(
+                "order",
+                "title_desc_id_desc; dates refer only to YYYY-MM-DD title prefixes, not creation/update times");
+        result.put("notes", items);
+        result.put("returned_count", items.size());
+        result.put("has_more", more);
+        result.put("next_cursor", cursor);
+        return objectMapper.writeValueAsString(result);
+    }
+
+    /** Keep the hit list ahead of body text so truncation does not hide later references. */
+    private String renderSearchResult(List<AiSearchReference> refs) {
+        int budget = contextBudget.maxToolResultTokens();
+        String nl = System.lineSeparator();
+        StringBuilder sb = new StringBuilder();
+        sb.append("Found ")
+                .append(refs.size())
+                .append(" notes. Cite them with their exact [noteId]:")
+                .append(nl);
+
+        // Titles and excerpts fit first: a summary question is answerable from these alone.
+        int listBudget = budget * 2 / 3;
+        int listed = 0;
+        for (AiSearchReference ref : refs) {
+            String line = "[" + ref.noteId() + "] " + text(ref.title()) + " — " + excerptLine(ref.excerpt()) + nl;
+            if (listed > 0 && contextBudget.estimateTokens(sb.toString() + line) > listBudget) {
+                break;
+            }
+            sb.append(line);
+            listed++;
+        }
+
+        if (listed < refs.size()) {
+            sb.append("(")
+                    .append(refs.size() - listed)
+                    .append(" more matches not shown)")
+                    .append(nl);
+        }
+
+        // Whatever is left goes to the full text of the listed hits.
+        int withContent = 0;
+        for (AiSearchReference ref : refs) {
+            if (withContent >= Math.min(listed, SEARCH_CONTENT_NOTE_LIMIT)) {
+                break;
+            }
+            String header = "Content [" + ref.noteId() + "]:" + nl;
+            int remaining = budget - contextBudget.estimateTokens(sb.toString() + header + nl);
+            if (remaining < 128) {
+                break;
+            }
+            String content = readNoteContent(ref.noteId(), SEARCH_CONTENT_CHAR_LIMIT);
+            if (content.isEmpty()) {
+                continue;
+            }
+            content = contextBudget.limitToTokenBudget(content, remaining);
+            // Token estimates round ASCII groups, so check the assembled result too.
+            if (contextBudget.estimateTokens(sb.toString() + header + content + nl) > budget) {
+                break;
+            }
+            sb.append(header).append(content).append(nl);
+            withContent++;
+        }
+        return contextBudget.limitToTokenBudget(sb.toString(), budget);
+    }
+
+    private String readNoteContent(Long noteId, int maxChars) {
         try {
             NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
-            sb.append("Content:");
-            sb.append(System.lineSeparator());
-            sb.append(contextBudget.limitText(note.getContentMd(), SEARCH_CONTENT_CHAR_LIMIT));
-            sb.append(System.lineSeparator());
+            return contextBudget.limitText(note.getContentMd(), maxChars);
         } catch (Exception ex) {
             log.warn("Failed to load searched note content noteId={}", noteId, ex);
+            return "";
         }
+    }
+
+    private int readSearchLimit(Map<String, Object> args) {
+        try {
+            Long limit = readLong(args, "limit");
+            if (limit == null || limit <= 0) {
+                return DEFAULT_SEARCH_LIMIT;
+            }
+            return (int) Math.min(limit, MAX_SEARCH_LIMIT);
+        } catch (RuntimeException ex) {
+            return DEFAULT_SEARCH_LIMIT;
+        }
+    }
+
+    /** Excerpts are a single line so a hit never eats three lines of budget. */
+    private static String excerptLine(String excerpt) {
+        if (!StringUtils.hasText(excerpt)) {
+            return "";
+        }
+        String oneLine = excerpt.replaceAll("\\s+", " ").trim();
+        return oneLine.length() > SEARCH_EXCERPT_CHARS ? oneLine.substring(0, SEARCH_EXCERPT_CHARS) + "…" : oneLine;
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
     }
 
     private Long readLong(Map<String, Object> args, String name) {

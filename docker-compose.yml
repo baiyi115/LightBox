@@ -15,6 +15,8 @@ services:
       AI_BASEURL: ${AI_BASEURL:-}
       AI_APIKEY: ${AI_APIKEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      # Keep overview search results within a configurable per-tool budget.
+      AI_MAX_TOOL_RESULT_TOKENS: ${AI_MAX_TOOL_RESULT_TOKENS:-4000}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       # Storage: local disk by default (set LIGHTBOX_STORAGE_TYPE=minio to use
       # MinIO instead; the MinIO_* settings stay supported for that mode).

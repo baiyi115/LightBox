@@ -19,14 +19,20 @@ public final class AgentToolCatalog {
                 Map.of(
                         "name", "search_notes",
                         "description",
-                                "Search the user's notes by keyword. Returns matching notes with IDs and titles.",
+                                "Search the user's notes by keyword for candidate IDs, titles and excerpts, plus partial text of the best few. Relevance-ranked results are not exhaustive. Use list_notes to enumerate a scope and get_note_content to read complete evidence.",
                         "parameters",
                                 Map.of(
                                         "type", "object",
                                         "properties",
                                                 Map.of(
                                                         "query",
-                                                        Map.of("type", "string", "description", "Search keywords")),
+                                                        Map.of("type", "string", "description", "Search keywords"),
+                                                        "limit",
+                                                        Map.of(
+                                                                "type",
+                                                                "integer",
+                                                                "description",
+                                                                "How many notes to return, 1-20. Default 5.")),
                                         "required", List.of("query")))));
 
         tools.add(Map.of(
@@ -35,14 +41,21 @@ public final class AgentToolCatalog {
                 "function",
                 Map.of(
                         "name", "get_note_content",
-                        "description", "Get the full content of a note by its ID. Use this before editing a note.",
+                        "description",
+                                "Read a note snapshot in budget-sized pages. Follow next_offset until has_more=false before claiming full coverage. offset uses Java UTF-16 character positions. Use this before editing; subsequent pages use the same version during this task.",
                         "parameters",
                                 Map.of(
                                         "type", "object",
                                         "properties",
                                                 Map.of(
                                                         "note_id",
-                                                        Map.of("type", "integer", "description", "The note ID")),
+                                                        Map.of("type", "integer", "description", "The note ID"),
+                                                        "offset",
+                                                        Map.of(
+                                                                "type",
+                                                                "integer",
+                                                                "description",
+                                                                "Default 0; then use returned next_offset")),
                                         "required", List.of("note_id")))));
 
         tools.add(Map.of(
@@ -106,6 +119,57 @@ public final class AgentToolCatalog {
                                                                         "New note content in Markdown format")),
                                         "required", List.of("note_id")))));
 
+        tools.add(tool(
+                "list_notes",
+                "List owned pages with stable title-descending pagination. Omit parent_note_id to scan all pages; use 0 for root pages or a page ID for its direct children. For exhaustive summaries, enumerate the selected scope and follow next_cursor until has_more=false. Date filters use ONLY a leading YYYY-MM-DD in the TITLE, never import/update time. Without date filters, title ordering is not a guarantee of event chronology. Title matches are literal substrings.",
+                Map.of(
+                        "parent_note_id", Map.of("type", "integer"),
+                        "title_contains", Map.of("type", "string"),
+                        "date_from",
+                                Map.of("type", "string", "description", "Inclusive date from title prefix, YYYY-MM-DD"),
+                        "date_to",
+                                Map.of("type", "string", "description", "Inclusive date from title prefix, YYYY-MM-DD"),
+                        "cursor",
+                                Map.of(
+                                        "type",
+                                        "string",
+                                        "description",
+                                        "Use returned next_cursor unchanged; keep filters unchanged"),
+                        "limit", Map.of("type", "integer", "description", "Page size 1-50; default 20")),
+                List.of()));
+        tools.add(tool(
+                "save_task_progress",
+                "Save a checkpoint for this task before lengthy exploration: scope, confirmed findings WITH source note IDs and offsets, unread notes/pages, next cursor, and unresolved questions. Persists across context trimming during this run. Record evidence faithfully; repeated items across clients do not establish one unresolved incident. Does not create or edit user notes.",
+                Map.of(
+                        "progress",
+                        Map.of(
+                                "type",
+                                "string",
+                                "description",
+                                "Concise checkpoint, at most 1000 estimated tokens; do not copy whole documents")),
+                List.of("progress")));
+        tools.add(tool(
+                "get_task_result",
+                "Retrieve exact evidence from an earlier tool step in this task. Step numbers are in task working memory; step=0 returns the complete step directory. Follow next_offset for more content.",
+                Map.of(
+                        "step", Map.of("type", "integer"),
+                        "offset", Map.of("type", "integer", "description", "UTF-16 character offset; default 0")),
+                List.of("step")));
         return tools;
+    }
+
+    private static Map<String, Object> tool(
+            String name, String description, Map<String, Object> properties, List<String> required) {
+        return Map.of(
+                "type",
+                "function",
+                "function",
+                Map.of(
+                        "name",
+                        name,
+                        "description",
+                        description,
+                        "parameters",
+                        Map.of("type", "object", "properties", properties, "required", required)));
     }
 }

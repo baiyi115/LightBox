@@ -28,6 +28,8 @@ public class NoteSearchService {
 
     /** References handed to the agent per search_notes call. */
     private static final int REFERENCE_LIMIT = 5;
+    /** Upper bound for a single tool call; the agent's context budget still caps the payload. */
+    private static final int MAX_REFERENCE_LIMIT = 20;
 
     private static final int REFERENCE_SNIPPET_LENGTH = 200;
     /** Cosine threshold below which a chunk is not worth citing. */
@@ -57,13 +59,24 @@ public class NoteSearchService {
      * retriever found. Each leg degrades to an empty list on its own failure.
      */
     public List<AiSearchReference> searchReferences(String query, Long userId) {
+        return searchReferences(query, userId, REFERENCE_LIMIT);
+    }
+
+    /**
+     * Same hybrid recall with a caller-chosen result count. Summary questions
+     * ("最近一周的会议纪要") need a wider net than a single-fact lookup: the
+     * agent asks for more references instead of issuing the same search with
+     * reworded keywords, which used to burn its whole tool-round budget.
+     */
+    public List<AiSearchReference> searchReferences(String query, Long userId, int limit) {
+        int cappedLimit = Math.max(1, Math.min(limit, MAX_REFERENCE_LIMIT));
         if (!StringUtils.hasText(query) || userId == null) {
             return List.of();
         }
         String keyword = query.trim();
-        List<AiSearchReference> lexical = recallLexical(userId, keyword, REFERENCE_LIMIT);
-        List<AiSearchReference> semantic = recallVector(userId, keyword, REFERENCE_LIMIT);
-        return fuseByRrf(REFERENCE_LIMIT, List.of(lexical, semantic));
+        List<AiSearchReference> lexical = recallLexical(userId, keyword, cappedLimit);
+        List<AiSearchReference> semantic = recallVector(userId, keyword, cappedLimit);
+        return fuseByRrf(cappedLimit, List.of(lexical, semantic));
     }
 
     private List<AiSearchReference> recallLexical(Long userId, String keyword, int limit) {
