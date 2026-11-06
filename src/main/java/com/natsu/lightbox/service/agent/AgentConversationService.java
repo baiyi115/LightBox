@@ -12,8 +12,13 @@ import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
+import com.natsu.lightbox.entity.AgentPendingActionEntity;
+import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentMessageMapper;
+import com.natsu.lightbox.mapper.AgentPendingActionMapper;
+import com.natsu.lightbox.mapper.AgentRunEventMapper;
+import com.natsu.lightbox.mapper.AgentRunMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import com.natsu.lightbox.vo.AgentConversationResponse;
 import com.natsu.lightbox.vo.AgentMessageResponse;
@@ -44,16 +49,25 @@ public class AgentConversationService {
 
     private final AgentConversationMapper conversationMapper;
     private final AgentMessageMapper messageMapper;
+    private final AgentPendingActionMapper pendingActionMapper;
+    private final AgentRunMapper runMapper;
+    private final AgentRunEventMapper runEventMapper;
     private final ObjectMapper objectMapper;
     private final AiProperties aiProperties;
 
     public AgentConversationService(
             AgentConversationMapper conversationMapper,
             AgentMessageMapper messageMapper,
+            AgentPendingActionMapper pendingActionMapper,
+            AgentRunMapper runMapper,
+            AgentRunEventMapper runEventMapper,
             ObjectMapper objectMapper,
             AiProperties aiProperties) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
+        this.pendingActionMapper = pendingActionMapper;
+        this.runMapper = runMapper;
+        this.runEventMapper = runEventMapper;
         this.objectMapper = objectMapper;
         this.aiProperties = aiProperties;
     }
@@ -138,7 +152,21 @@ public class AgentConversationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteConversation(Long userId, Long conversationId) {
-        getOwnedConversation(userId, conversationId);
+        AgentConversationEntity conversation = conversationMapper.lockOwnedConversation(conversationId, userId);
+        if (conversation == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "Agent conversation not found");
+        }
+        if (conversation.getActiveRunId() != null) {
+            throw new BusinessException(
+                    ResultCode.CONFLICT, "Wait for the current response before deleting this conversation");
+        }
+        pendingActionMapper.delete(new LambdaQueryWrapper<AgentPendingActionEntity>()
+                .eq(AgentPendingActionEntity::getConversationId, conversationId)
+                .eq(AgentPendingActionEntity::getUserId, userId));
+        runEventMapper.deleteByConversation(conversationId, userId);
+        runMapper.delete(new LambdaQueryWrapper<AgentRunEntity>()
+                .eq(AgentRunEntity::getConversationId, conversationId)
+                .eq(AgentRunEntity::getUserId, userId));
         messageMapper.delete(
                 new LambdaQueryWrapper<AgentMessageEntity>().eq(AgentMessageEntity::getConversationId, conversationId));
         conversationMapper.delete(new LambdaQueryWrapper<AgentConversationEntity>()

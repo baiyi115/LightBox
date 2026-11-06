@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,9 @@ import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
 import com.natsu.lightbox.mapper.AgentMessageMapper;
+import com.natsu.lightbox.mapper.AgentPendingActionMapper;
+import com.natsu.lightbox.mapper.AgentRunEventMapper;
+import com.natsu.lightbox.mapper.AgentRunMapper;
 import com.natsu.lightbox.service.ai.AiProperties;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,6 +34,9 @@ class AgentConversationServiceTest {
 
     private AgentConversationMapper conversationMapper;
     private AgentMessageMapper messageMapper;
+    private AgentPendingActionMapper pendingActionMapper;
+    private AgentRunMapper runMapper;
+    private AgentRunEventMapper runEventMapper;
     private AgentConversationService service;
     private AiProperties aiProperties;
 
@@ -37,10 +44,22 @@ class AgentConversationServiceTest {
     void setUp() {
         initTableInfo(AgentConversationEntity.class);
         initTableInfo(AgentMessageEntity.class);
+        initTableInfo(com.natsu.lightbox.entity.AgentPendingActionEntity.class);
+        initTableInfo(com.natsu.lightbox.entity.AgentRunEntity.class);
         conversationMapper = mock(AgentConversationMapper.class);
         messageMapper = mock(AgentMessageMapper.class);
+        pendingActionMapper = mock(AgentPendingActionMapper.class);
+        runMapper = mock(AgentRunMapper.class);
+        runEventMapper = mock(AgentRunEventMapper.class);
         aiProperties = new AiProperties();
-        service = new AgentConversationService(conversationMapper, messageMapper, new ObjectMapper(), aiProperties);
+        service = new AgentConversationService(
+                conversationMapper,
+                messageMapper,
+                pendingActionMapper,
+                runMapper,
+                runEventMapper,
+                new ObjectMapper(),
+                aiProperties);
     }
 
     private void initTableInfo(Class<?> entityType) {
@@ -75,6 +94,43 @@ class AgentConversationServiceTest {
                 .hasMessageContaining("Agent conversation not found");
 
         verify(messageMapper, times(0)).selectPage(any(), any());
+    }
+
+    @Test
+    void deleteConversationShouldRemoveActionsEventsRunsAndMessages() {
+        when(conversationMapper.lockOwnedConversation(10L, 7L)).thenReturn(conversation(10L, 7L));
+
+        service.deleteConversation(7L, 10L);
+
+        verify(pendingActionMapper).delete(any());
+        verify(runEventMapper).deleteByConversation(10L, 7L);
+        verify(runMapper).delete(any());
+        verify(messageMapper).delete(any());
+        verify(conversationMapper).delete(any());
+    }
+
+    @Test
+    void deleteConversationShouldRefuseAnActiveRun() {
+        AgentConversationEntity conversation = conversation(10L, 7L);
+        conversation.setActiveRunId(99L);
+        when(conversationMapper.lockOwnedConversation(10L, 7L)).thenReturn(conversation);
+
+        assertThatThrownBy(() -> service.deleteConversation(7L, 10L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Wait for the current response");
+
+        verify(pendingActionMapper, never()).delete(any());
+        verify(conversationMapper, never()).delete(any());
+    }
+
+    @Test
+    void deleteConversationShouldNotRemoveAnotherUsersData() {
+        assertThatThrownBy(() -> service.deleteConversation(7L, 10L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Agent conversation not found");
+
+        verify(runEventMapper, never()).deleteByConversation(any(), any());
+        verify(conversationMapper, never()).delete(any());
     }
 
     @Test
