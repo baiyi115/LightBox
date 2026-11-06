@@ -216,6 +216,8 @@ public class OpenAiCompatibleClient implements AiClient {
                                         }
                                     }
                                 }
+                            } catch (java.util.concurrent.CancellationException cancellation) {
+                                throw cancellation;
                             } catch (Exception e) {
                                 log.debug("Failed to parse SSE data: {}", data, e);
                             }
