@@ -15,9 +15,11 @@ import org.springframework.util.StringUtils;
 public class JwtTokenProvider {
 
     private final JwtProperties jwtProperties;
+    private final SecretKey signingKey;
 
     public JwtTokenProvider(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
+        this.signingKey = Keys.hmacShaKeyFor(jwtProperties.resolvedSecretBytes());
     }
 
     public String generateToken(LoginUser loginUser) {
@@ -40,7 +42,7 @@ public class JwtTokenProvider {
         if (StringUtils.hasText(demoSessionId)) {
             builder.claim("demo_session_id", demoSessionId);
         }
-        return builder.signWith(getSigningKey()).compact();
+        return builder.signWith(signingKey).compact();
     }
 
     public String getUsernameFromToken(String token) {
@@ -62,28 +64,27 @@ public class JwtTokenProvider {
                 expiration == null ? null : expiration.toInstant());
     }
 
-    public boolean validateToken(String token) {
+    public TokenContext getTokenContextIfValid(String token) {
         if (!StringUtils.hasText(token)) {
-            return false;
+            return null;
         }
         try {
-            parseClaims(token);
-            return true;
+            return getTokenContext(token);
         } catch (Exception ex) {
-            return false;
+            return null;
         }
+    }
+
+    public boolean validateToken(String token) {
+        return getTokenContextIfValid(token) != null;
     }
 
     private Claims parseClaims(String token) {
         return Jwts.parser()
-                .verifyWith(getSigningKey())
+                .verifyWith(signingKey)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-    }
-
-    private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(jwtProperties.resolvedSecretBytes());
     }
 
     public record TokenContext(

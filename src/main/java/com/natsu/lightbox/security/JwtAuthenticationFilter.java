@@ -42,10 +42,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String token = resolveToken(request);
-        if (StringUtils.hasText(token)
-                && jwtTokenProvider.validateToken(token)
-                && SecurityContextHolder.getContext().getAuthentication() == null) {
-            JwtTokenProvider.TokenContext tokenContext = jwtTokenProvider.getTokenContext(token);
+        if (StringUtils.hasText(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
+            JwtTokenProvider.TokenContext tokenContext = jwtTokenProvider.getTokenContextIfValid(token);
+            if (tokenContext == null) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             if (tokenBlacklist.isRevoked(tokenContext.tokenId())) {
                 filterChain.doFilter(request, response);
                 return;
