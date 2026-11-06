@@ -189,26 +189,73 @@ public class NoteService {
             index = beforeIndex;
         }
 
-        List<NoteEntity> ordered = new ArrayList<>(siblings.size() + 1);
-        ordered.addAll(siblings);
-        ordered.add(index, noteEntity);
-        for (int position = 0; position < ordered.size(); position++) {
-            NoteEntity sibling = ordered.get(position);
-            int sortOrder = position * SORT_GAP;
-            boolean moved = sibling.getId().equals(noteId);
-            if (!Objects.equals(sibling.getSortOrder(), sortOrder)
-                    || (moved && !Objects.equals(sibling.getParentId(), parentId))) {
-                noteMapper.update(
-                        null,
-                        new LambdaUpdateWrapper<NoteEntity>()
-                                .eq(NoteEntity::getId, sibling.getId())
-                                .eq(NoteEntity::getUserId, userId)
-                                .isNull(NoteEntity::getDeletedAt)
-                                .set(moved, NoteEntity::getParentId, parentId)
-                                .set(NoteEntity::getSortOrder, sortOrder));
+        if (alreadyAtPosition(noteEntity, parentId, siblings, index)) {
+            return;
+        }
+        Integer sortOrder = insertionSortOrder(siblings, index);
+        if (sortOrder != null) {
+            if (Objects.equals(noteEntity.getSortOrder(), sortOrder)
+                    && Objects.equals(noteEntity.getParentId(), parentId)) {
+                return;
+            }
+            noteMapper.update(
+                    null,
+                    new LambdaUpdateWrapper<NoteEntity>()
+                            .eq(NoteEntity::getId, noteId)
+                            .eq(NoteEntity::getUserId, userId)
+                            .isNull(NoteEntity::getDeletedAt)
+                            .set(NoteEntity::getParentId, parentId)
+                            .set(NoteEntity::getSortOrder, sortOrder));
+        } else {
+            // No room between neighbors: compact only this sibling group.
+            List<NoteEntity> ordered = new ArrayList<>(siblings.size() + 1);
+            ordered.addAll(siblings);
+            ordered.add(index, noteEntity);
+            for (int position = 0; position < ordered.size(); position++) {
+                NoteEntity sibling = ordered.get(position);
+                int order = position * SORT_GAP;
+                boolean moved = sibling.getId().equals(noteId);
+                if (!Objects.equals(sibling.getSortOrder(), order)
+                        || (moved && !Objects.equals(sibling.getParentId(), parentId))) {
+                    noteMapper.update(
+                            null,
+                            new LambdaUpdateWrapper<NoteEntity>()
+                                    .eq(NoteEntity::getId, sibling.getId())
+                                    .eq(NoteEntity::getUserId, userId)
+                                    .isNull(NoteEntity::getDeletedAt)
+                                    .set(moved, NoteEntity::getParentId, parentId)
+                                    .set(NoteEntity::getSortOrder, order));
+                }
             }
         }
         mutationSideEffects.afterIndexMetadataChange(noteEntity);
+    }
+
+    private boolean alreadyAtPosition(NoteEntity note, Long parentId, List<NoteEntity> siblings, int index) {
+        return Objects.equals(note.getParentId(), parentId)
+                && (index == 0 || comparePosition(siblings.get(index - 1), note) < 0)
+                && (index == siblings.size() || comparePosition(note, siblings.get(index)) < 0);
+    }
+
+    private int comparePosition(NoteEntity first, NoteEntity second) {
+        int order = Comparator.nullsFirst(Integer::compareTo).compare(first.getSortOrder(), second.getSortOrder());
+        return order != 0 ? order : first.getId().compareTo(second.getId());
+    }
+
+    private Integer insertionSortOrder(List<NoteEntity> siblings, int index) {
+        if (siblings.isEmpty()) {
+            return 0;
+        }
+        if (index == 0) {
+            int next = normalizeSortOrder(siblings.get(0).getSortOrder());
+            return next >= SORT_GAP ? next - SORT_GAP : null;
+        }
+        int previous = normalizeSortOrder(siblings.get(index - 1).getSortOrder());
+        if (index == siblings.size()) {
+            return previous <= Integer.MAX_VALUE - SORT_GAP ? previous + SORT_GAP : null;
+        }
+        int next = normalizeSortOrder(siblings.get(index).getSortOrder());
+        return (long) next - previous > 1 ? (int) (previous + ((long) next - previous) / 2) : null;
     }
 
     private NoteVersionResponse toVersionResponse(NoteEntity noteEntity) {

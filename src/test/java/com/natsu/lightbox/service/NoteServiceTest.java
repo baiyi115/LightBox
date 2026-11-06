@@ -508,6 +508,72 @@ class NoteServiceTest {
     }
 
     @Test
+    void moveNoteShouldUseAnExistingGapWithoutRewritingSiblings() {
+        NoteEntity moved = buildExistingNote();
+        moved.setId(11L);
+        moved.setSortOrder(200);
+        NoteEntity first = buildExistingNote();
+        first.setId(12L);
+        first.setSortOrder(0);
+        NoteEntity second = buildExistingNote();
+        second.setId(13L);
+        second.setSortOrder(100);
+        when(noteMapper.selectOne(any())).thenReturn(moved);
+        when(noteMapper.selectList(any())).thenReturn(List.of(first, second));
+        MoveNoteRequest request = new MoveNoteRequest();
+        request.setBeforeId(13L);
+
+        noteService.moveNote(11L, request);
+
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<NoteEntity>> update =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class);
+        verify(noteMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getParamNameValuePairs().values()).contains(50);
+        verify(cacheService).evictNoteLists(1L);
+    }
+
+    @Test
+    void moveNoteShouldSkipAnUnchangedPosition() {
+        NoteEntity moved = buildExistingNote();
+        moved.setId(11L);
+        moved.setSortOrder(25);
+        NoteEntity first = buildExistingNote();
+        first.setId(12L);
+        first.setSortOrder(0);
+        NoteEntity second = buildExistingNote();
+        second.setId(13L);
+        second.setSortOrder(100);
+        when(noteMapper.selectOne(any())).thenReturn(moved);
+        when(noteMapper.selectList(any())).thenReturn(List.of(first, second));
+        MoveNoteRequest request = new MoveNoteRequest();
+        request.setBeforeId(13L);
+
+        noteService.moveNote(11L, request);
+
+        verify(noteMapper, never()).update(isNull(), any());
+        verify(cacheService, never()).evictNoteLists(any());
+    }
+
+    @Test
+    void moveNoteShouldSkipAnUnchangedPositionEvenWithoutASortGap() {
+        NoteEntity moved = buildExistingNote();
+        moved.setId(11L);
+        moved.setSortOrder(0);
+        NoteEntity sibling = buildExistingNote();
+        sibling.setId(12L);
+        sibling.setSortOrder(0);
+        when(noteMapper.selectOne(any())).thenReturn(moved);
+        when(noteMapper.selectList(any())).thenReturn(List.of(sibling));
+        MoveNoteRequest request = new MoveNoteRequest();
+        request.setBeforeId(12L);
+
+        noteService.moveNote(11L, request);
+
+        verify(noteMapper, never()).update(isNull(), any());
+        verify(cacheService, never()).evictNoteLists(any());
+    }
+
+    @Test
     void getNoteTreeShouldBuildNestedNodes() {
         NoteEntity parent = buildExistingNote();
         parent.setId(100L);
