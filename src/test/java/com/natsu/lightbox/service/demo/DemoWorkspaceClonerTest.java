@@ -2,12 +2,14 @@ package com.natsu.lightbox.service.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
 import com.natsu.lightbox.entity.NoteEntity;
+import com.natsu.lightbox.entity.NoteRevisionEntity;
 import com.natsu.lightbox.entity.NoteShareEntity;
 import com.natsu.lightbox.entity.TagEntity;
 import com.natsu.lightbox.mapper.AgentConversationMapper;
@@ -24,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -111,7 +114,13 @@ class DemoWorkspaceClonerTest {
         assertThat(noteUpdates.get(0).getParentId()).isEqualTo(200L);
         assertThat(noteUpdates.get(1).getParentId()).isEqualTo(200L);
         assertThat(noteUpdates.get(2).getParentId()).isEqualTo(202L);
+        assertThat(noteUpdates.get(1).getContentPlain()).isNull();
         assertThat(noteUpdates.get(2).getContentMd()).contains("/notes/202");
+        assertThat(noteUpdates.get(2).getContentPlain()).isEqualTo("See Welcome and /notes/202");
+        ArgumentCaptor<NoteRevisionEntity> revision = ArgumentCaptor.forClass(NoteRevisionEntity.class);
+        verify(noteRevisionMapper).insert(revision.capture());
+        assertThat(revision.getValue().getContentMd()).isEqualTo("See /notes/202");
+        assertThat(revision.getValue().getContentPlain()).isEqualTo("See /notes/202");
         assertThat(shares.get(0).getToken()).hasSize(32);
         assertThat(messages.get(0).getConversationId()).isEqualTo(400L);
         assertThat(new ObjectMapper()
@@ -150,8 +159,8 @@ class DemoWorkspaceClonerTest {
                         new DemoWorkspaceSnapshot.NoteItem(
                                 "note-11",
                                 "Checklist",
-                                "See [Welcome](/notes/10)",
-                                "See Welcome",
+                                "See [Welcome](/notes/10) and /notes/10",
+                                "See Welcome and /notes/10",
                                 "folder-2",
                                 "note-10",
                                 0,
@@ -167,7 +176,7 @@ class DemoWorkspaceClonerTest {
                         1,
                         "Checklist",
                         "See /notes/10",
-                        "See Welcome",
+                        "See /notes/10",
                         "folder-2",
                         "note-10",
                         0,

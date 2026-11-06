@@ -1,5 +1,6 @@
 package com.natsu.lightbox.service.demo;
 
+import com.natsu.lightbox.common.MarkdownUtils;
 import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentMessageEntity;
 import com.natsu.lightbox.entity.NoteEntity;
@@ -18,6 +19,7 @@ import com.natsu.lightbox.service.NoteLinkService;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -149,9 +151,18 @@ public class DemoWorkspaceCloner {
             NoteEntity entity = new NoteEntity();
             entity.setId(noteIds.get(item.key()));
             entity.setParentId(pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds));
-            entity.setContentMd(referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId));
+            String rewritten = referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId);
+            entity.setContentMd(rewritten);
+            String plain = plainTextAfterRewrite(item.contentMd(), item.contentPlain(), rewritten);
+            if (!Objects.equals(plain, item.contentPlain())) {
+                entity.setContentPlain(plain);
+            }
             noteMapper.updateById(entity);
         }
+    }
+
+    private String plainTextAfterRewrite(String original, String plain, String rewritten) {
+        return Objects.equals(original, rewritten) ? plain : MarkdownUtils.toPlainText(rewritten);
     }
 
     /** A v1 note hung off a folder; that folder's page is the note's parent now. */
@@ -187,8 +198,9 @@ public class DemoWorkspaceCloner {
             entity.setUserId(userId);
             entity.setVersionNo(item.versionNo());
             entity.setTitle(item.title());
-            entity.setContentMd(referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId));
-            entity.setContentPlain(item.contentPlain());
+            String rewritten = referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId);
+            entity.setContentMd(rewritten);
+            entity.setContentPlain(plainTextAfterRewrite(item.contentMd(), item.contentPlain(), rewritten));
             entity.setParentId(pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds));
             entity.setSortOrder(item.sortOrder());
             entity.setPinned(item.pinned());
