@@ -611,6 +611,7 @@ public class NoteService {
                 .pinned(noteEntity.getPinned())
                 .version(noteEntity.getVersion())
                 .tags(tagService.listTagsByNoteId(noteEntity.getId()))
+                .share(noteShareService.findShare(noteEntity.getId(), noteEntity.getUserId()))
                 .createdAt(noteEntity.getCreatedAt())
                 .updatedAt(noteEntity.getUpdatedAt())
                 .deletedAt(noteEntity.getDeletedAt())

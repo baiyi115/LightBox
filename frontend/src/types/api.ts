@@ -240,6 +240,8 @@ export interface NoteDetail {
   /** Optimistic-lock version returned by the backend; required for conflict detection. */
   version: number
   tags: TagResponse[]
+  /** Share state embedded in the detail read, so opening a note is one request. */
+  share?: NoteShareResponse | null
   createdAt: string
   updatedAt: string
   deletedAt: string | null

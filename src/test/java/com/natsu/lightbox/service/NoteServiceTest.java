@@ -31,6 +31,7 @@ import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
+import com.natsu.lightbox.vo.NoteShareResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -403,6 +404,24 @@ class NoteServiceTest {
         assertThat(response.getSummary()).isEqualTo("Fresh summary");
         assertThat(response.getSummaryStale()).isTrue();
         verify(cacheService, never()).getOrLoadNoteList(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void getNoteDetailShouldEmbedShareStateSoTheClientNeedsOneRequest() {
+        NoteEntity current = buildExistingNote();
+        when(noteMapper.selectOne(any())).thenReturn(current);
+        when(noteShareService.findShare(100L, 1L))
+                .thenReturn(NoteShareResponse.builder()
+                        .noteId(100L)
+                        .enabled(true)
+                        .token("share-token")
+                        .build());
+
+        NoteDetailResponse response = noteService.getNoteDetail(100L);
+
+        assertThat(response.getShare()).isNotNull();
+        assertThat(response.getShare().getEnabled()).isTrue();
+        assertThat(response.getShare().getToken()).isEqualTo("share-token");
     }
 
     @Test

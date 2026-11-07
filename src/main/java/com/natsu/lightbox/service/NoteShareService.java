@@ -61,6 +61,15 @@ public class NoteShareService {
     public NoteShareResponse getShare(Long noteId) {
         Long userId = SecurityUtils.getCurrentUserId();
         getActiveNoteByUser(noteId, userId);
+        return findShare(noteId, userId);
+    }
+
+    /**
+     * Share state for a note whose ownership the caller has already verified.
+     * The note detail read embeds this so the workspace does not need a second
+     * round trip just to render the share button.
+     */
+    public NoteShareResponse findShare(Long noteId, Long userId) {
         NoteShareEntity share = findByNoteId(noteId, userId);
         if (share == null) {
             return NoteShareResponse.builder().noteId(noteId).enabled(false).build();

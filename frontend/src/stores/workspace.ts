@@ -17,7 +17,6 @@ import {
 import {
   disableNoteShare as disableNoteShareApi,
   enableNoteShare as enableNoteShareApi,
-  getNoteShare,
 } from '@/api/share'
 import { listTags } from '@/api/tag'
 
@@ -220,9 +219,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         activeSurface.value = 'notes'
         activeNoteId.value = noteId
         activeNote.value = note
-        activeShare.value = null
+        // The detail read already carries share state, so opening a note is a
+        // single request. Bump the share sequence so a toggle still in flight
+        // for the previous note cannot write into this one.
+        shareRequestSeq++
+        shareLoading.value = false
+        activeShare.value = note.share ?? null
         clearLoadError()
-        void loadActiveShare(noteId).catch(() => undefined)
       }
     } catch (error) {
       if (requestSeq === noteRequestSeq) {
@@ -250,33 +253,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     activeNoteId.value = null
     activeNote.value = null
     activeShare.value = null
-  }
-
-  async function loadActiveShare(noteId = activeNoteId.value) {
-    if (noteId == null) {
-      activeShare.value = null
-      return null
-    }
-
-    const requestSeq = ++shareRequestSeq
-    shareLoading.value = true
-    try {
-      const share = await getNoteShare(noteId)
-      if (requestSeq === shareRequestSeq && activeNoteId.value === noteId) {
-        activeShare.value = share
-      }
-      return share
-    } catch (error) {
-      if (requestSeq === shareRequestSeq && activeNoteId.value === noteId) {
-        rememberLoadError(error, '分享状态加载失败')
-        activeShare.value = null
-      }
-      return null
-    } finally {
-      if (requestSeq === shareRequestSeq) {
-        shareLoading.value = false
-      }
-    }
   }
 
   async function enableActiveShare(expiresAt?: string | null) {
@@ -555,7 +531,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     selectNote,
     reloadActiveNote,
     closeNote,
-    loadActiveShare,
     enableActiveShare,
     disableActiveShare,
     createNote,
