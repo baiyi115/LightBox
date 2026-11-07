@@ -6,7 +6,6 @@ import { actionTarget, actionTitle, isActionExpired } from '@/utils/agentMessage
 
 const props = defineProps<{
   action: AgentActionRequest
-  embedded?: boolean
   busy?: boolean
   error?: string
 }>()
@@ -20,7 +19,7 @@ const expired = computed(() => isActionExpired(props.action))
 </script>
 
 <template>
-  <article class="action-card" :class="{ 'action-card--embedded': embedded, 'action-card--expired': expired }">
+  <article class="action-card" :class="{ 'action-card--expired': expired }">
     <span class="action-card__eyebrow">
       {{ expired ? '操作已过期' : '需要确认' }}
     </span>
@@ -49,10 +48,6 @@ const expired = computed(() => isActionExpired(props.action))
   border-radius: var(--lb-radius-lg);
   background: var(--lb-yellow-bg);
   padding: 11px 12px;
-}
-
-.action-card--embedded {
-  margin-top: 9px;
 }
 
 .action-card--expired {

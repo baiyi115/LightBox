@@ -825,15 +825,6 @@ function clearActionError(actionId: string) {
   actionErrors.value = next
 }
 
-function actionsForTool(message: ChatMessage, toolCallId: string) {
-  return message.actions.filter((action) => action.toolCallId === toolCallId)
-}
-
-function unmatchedActions(message: ChatMessage) {
-  const toolIds = new Set(message.tools.map((step) => step.id))
-  return message.actions.filter((action) => !action.toolCallId || !toolIds.has(action.toolCallId))
-}
-
 function toolTraceLabel(message: ChatMessage) {
   if (message.tools.some((step) => step.status === 'waiting_confirmation')) return '等待你的确认'
   if (message.tools.some((step) => step.status === 'running')) return 'Agent 正在执行'
@@ -866,8 +857,8 @@ function currentStep(message: ChatMessage): ToolStep | null {
 
 /**
  * Collapsed renders the step in flight, never the whole log. Confirmation steps
- * stay visible too: their approval cards live inside the row, and a multi-action
- * run can be waiting on more than one.
+ * stay visible too: a multi-action run can be waiting on more than one, and the
+ * trace should say so even though the approval cards sit at the end of the message.
  */
 function visibleSteps(message: ChatMessage) {
   if (expandedTraces.value.has(message.id)) return message.tools
@@ -1138,17 +1129,6 @@ function regenerate(messageIndex: number) {
                           <pre>{{ step.output }}</pre>
                         </div>
                       </details>
-
-                      <AgentActionCard
-                        v-for="action in actionsForTool(message, step.id)"
-                        :key="action.actionId"
-                        :action="action"
-                        embedded
-                        :busy="actionBusy[action.actionId]"
-                        :error="actionErrors[action.actionId]"
-                        @approve="approveAction(action)"
-                        @reject="rejectAction(action)"
-                      />
                     </div>
                   </li>
                 </ol>
@@ -1200,9 +1180,19 @@ function regenerate(messageIndex: number) {
               </button>
             </section>
 
-            <section v-if="unmatchedActions(message).length" class="message-actions">
+            <div v-if="message.content && message.status !== 'generating'" class="message-utilities">
+              <button type="button" @click="copyAnswer(message.content)"><Copy :size="14" />复制</button>
+              <button type="button" :disabled="generating" @click="regenerate(messageIndex)">
+                <RefreshCw :size="14" />重新生成
+              </button>
+            </div>
+
+            <!-- Everything the model asks the user to approve comes after the answer:
+                 a confirmation card buried inside the execution trace reads as part
+                 of the log and gets scrolled past. -->
+            <section v-if="message.actions.length" class="message-actions">
               <AgentActionCard
-                v-for="action in unmatchedActions(message)"
+                v-for="action in message.actions"
                 :key="action.actionId"
                 :action="action"
                 :busy="actionBusy[action.actionId]"
@@ -1211,15 +1201,6 @@ function regenerate(messageIndex: number) {
                 @reject="rejectAction(action)"
               />
             </section>
-
-            <div v-if="message.content && message.status !== 'generating'" class="message-utilities">
-              <button type="button" @click="copyAnswer(message.content)">
-                <el-icon><CopyDocument /></el-icon>复制
-              </button>
-              <button type="button" :disabled="generating" @click="regenerate(messageIndex)">
-                <el-icon><Refresh /></el-icon>重新生成
-              </button>
-            </div>
           </template>
         </article>
       </div>
@@ -1958,6 +1939,8 @@ function regenerate(messageIndex: number) {
 }
 
 .message-actions {
+  display: grid;
+  gap: 10px;
   margin-top: 14px;
 }
 
