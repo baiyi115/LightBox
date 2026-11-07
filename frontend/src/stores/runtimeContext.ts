@@ -159,23 +159,43 @@ export const useRuntimeContextStore = defineStore('runtimeContext', () => {
     return capabilities.value[capability] === true
   }
 
-  async function refreshQuota() {
+  // Restoring a demo session and mounting the workspace both ask for the quota,
+  // which used to mean two identical requests racing for the same CPU as the
+  // first screen loads. A short window collapses them into one; the AI quota
+  // only moves when the user asks the agent something, so a few seconds stale
+  // is harmless.
+  let quotaRequest: Promise<DemoQuota | null> | null = null
+  let quotaSettledAt = 0
+  const QUOTA_REUSE_MS = 10000
+
+  async function refreshQuota(force = false) {
     if (mode.value !== 'DEMO') {
       quota.value = null
       return null
     }
-    try {
-      quota.value = await getDemoQuota()
-      return quota.value
-    } catch {
-      return null
+    if (quotaRequest) {
+      return quotaRequest
     }
+    if (!force && quota.value && Date.now() - quotaSettledAt < QUOTA_REUSE_MS) {
+      return quota.value
+    }
+    quotaRequest = getDemoQuota()
+      .then((next) => {
+        quota.value = next
+        return next
+      })
+      .catch(() => null)
+      .finally(() => {
+        quotaSettledAt = Date.now()
+        quotaRequest = null
+      })
+    return quotaRequest
   }
 
   async function resetWorkspace() {
     const result = await resetDemoSession()
     defaultNoteId.value = result.defaultNoteId
-    await refreshQuota()
+    await refreshQuota(true)
     return result
   }
 
