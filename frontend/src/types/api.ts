@@ -40,6 +40,8 @@ export interface PublicDemoStatus {
   suggestedPrompts: string[]
   capabilities: DemoCapabilities
   sessionTtlMinutes: number
+  /** No warm workspace is ready yet; entering now would return 503. */
+  warmingUp: boolean
 }
 
 export interface DemoSessionCreate {

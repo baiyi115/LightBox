@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from '@/utils/toast'
+import { isHandledError } from '@/utils/handledError'
 import { createPublicDemoSession, exchangePreviewCode, getPublicDemoStatus } from '@/api/demo'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import type { PublicDemoStatus } from '@/types/api'
@@ -13,16 +14,19 @@ const runtime = useRuntimeContextStore()
 const status = ref<PublicDemoStatus | null>(null)
 const loading = ref(true)
 const starting = ref(false)
+const warmingUp = ref(false)
 const error = ref<string | null>(null)
+let warmUpTimer: number | null = null
 
 onMounted(async () => {
   const previewCode = typeof route.query.code === 'string' ? route.query.code : null
   try {
-    status.value = await getPublicDemoStatus()
+    applyStatus(await getPublicDemoStatus())
     if (previewCode) {
       await startPreview(previewCode)
       return
     }
+    if (warmingUp.value) watchWarmUp()
   } catch (err) {
     error.value = err instanceof Error ? err.message : '无法加载演示状态'
   } finally {
@@ -30,14 +34,48 @@ onMounted(async () => {
   }
 })
 
+onUnmounted(stopWatching)
+
+function applyStatus(next: PublicDemoStatus) {
+  status.value = next
+  warmingUp.value = Boolean(next.warmingUp)
+}
+
+function watchWarmUp() {
+  if (warmUpTimer != null) return
+  warmUpTimer = window.setInterval(async () => {
+    try {
+      applyStatus(await getPublicDemoStatus())
+    } catch {
+      // The request layer already surfaced the failure; keep polling.
+    }
+    if (!warmingUp.value || !status.value?.available) {
+      stopWatching()
+    }
+  }, 4000)
+}
+
+function stopWatching() {
+  if (warmUpTimer != null) {
+    window.clearInterval(warmUpTimer)
+    warmUpTimer = null
+  }
+}
+
 async function startPublic() {
   if (!status.value?.available) {
     toast.warning('演示暂不可用')
     return
   }
+  if (warmingUp.value) {
+    toast.info('演示环境正在预热，通常需要 1～2 分钟')
+    watchWarmUp()
+    return
+  }
   starting.value = true
   try {
     const session = await createPublicDemoSession()
+    stopWatching()
     runtime.enterDemo(session, {
       notice: status.value.notice,
       title: status.value.title,
@@ -49,7 +87,17 @@ async function startPublic() {
       await router.replace({ name: 'demo-workspace' })
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '创建演示会话失败')
+    if (!isHandledError(err)) {
+      toast.error(err instanceof Error ? err.message : '创建演示会话失败')
+    }
+    // An empty pool answers 503; switch to the warming state instead of leaving
+    // the visitor on a button that will keep failing.
+    try {
+      applyStatus(await getPublicDemoStatus())
+      if (warmingUp.value) watchWarmUp()
+    } catch {
+      // Ignore: the original failure is already visible.
+    }
   } finally {
     starting.value = false
   }
@@ -92,8 +140,16 @@ async function startPreview(code: string) {
           <li v-for="prompt in status.suggestedPrompts" :key="prompt">{{ prompt }}</li>
         </ul>
         <p class="meta">会话时长约 {{ status.sessionTtlMinutes }} 分钟 · 数据隔离 · 结束后自动清理</p>
-        <button type="button" class="start-btn" :disabled="starting" @click="startPublic">
-          {{ starting ? '准备中…' : '进入演示' }}
+        <p v-if="warmingUp" class="warming">
+          演示环境正在预热，通常需要 1～2 分钟；页面会自动更新状态，无需刷新。
+        </p>
+        <button
+          type="button"
+          class="start-btn"
+          :disabled="starting || warmingUp"
+          @click="startPublic"
+        >
+          {{ starting ? '正在进入…' : warmingUp ? '环境预热中…' : '进入演示' }}
         </button>
       </template>
 
@@ -154,6 +210,16 @@ h1 {
   margin: 20px 0;
   padding-left: 18px;
   color: var(--lb-text);
+}
+
+.warming {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-surface-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--lb-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .start-btn {
