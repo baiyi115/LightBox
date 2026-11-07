@@ -16,6 +16,7 @@ import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
+import com.natsu.lightbox.vo.NoteTreeNodeResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,6 +35,7 @@ import org.springframework.data.redis.core.ValueOperations;
 class NoteCacheServiceTest {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> PAGE = new TypeReference<>() {};
+    private static final TypeReference<List<NoteTreeNodeResponse>> TREE = new TypeReference<>() {};
 
     @Mock
     private StringRedisTemplate redisTemplate;
@@ -130,6 +132,37 @@ class NoteCacheServiceTest {
         cache.evictByPrefix("agent:action:1:");
 
         verify(redisTemplate).delete(List.of("agent:action:1:a", "agent:action:1:b"));
+    }
+
+    @Test
+    void treeIsServedFromTheWorkspaceVersionWithoutTouchingTheLoader() throws Exception {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("lightbox:note:list-version:1")).thenReturn("7");
+        when(valueOperations.get("lightbox:note:tree:1:v7"))
+                .thenReturn(objectMapper.writeValueAsString(
+                        List.of(NoteTreeNodeResponse.builder().id(1L).title("Cached page").build())));
+
+        var tree = cache.getOrLoadNoteTree(1L, TREE, () -> {
+            throw new AssertionError("cache hit must not run the loader");
+        });
+
+        assertThat(tree).extracting(NoteTreeNodeResponse::getTitle).containsExactly("Cached page");
+    }
+
+    @Test
+    void treeMissLoadsOnceAndStoresUnderTheVersionedKey() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        AtomicInteger loads = new AtomicInteger();
+
+        var tree = cache.getOrLoadNoteTree(
+                1L, TREE, () -> {
+                    loads.incrementAndGet();
+                    return List.of(NoteTreeNodeResponse.builder().id(2L).title("Loaded page").build());
+                });
+
+        assertThat(tree).extracting(NoteTreeNodeResponse::getTitle).containsExactly("Loaded page");
+        assertThat(loads).hasValue(1);
+        verify(valueOperations).set(eq("lightbox:note:tree:1:v0"), anyString(), any(Duration.class));
     }
 
     private static PageResponse<NoteSummaryResponse> page(String title) {

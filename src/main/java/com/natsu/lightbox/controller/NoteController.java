@@ -22,6 +22,7 @@ import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.nio.charset.StandardCharsets;
@@ -41,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
 
 @Validated
 @Tag(name = "Note")
@@ -162,7 +164,22 @@ public class NoteController {
     }
 
     @GetMapping("/tree")
-    public ApiResponse<List<NoteTreeNodeResponse>> getNoteTree() {
+    public ApiResponse<List<NoteTreeNodeResponse>> getNoteTree(WebRequest webRequest, HttpServletResponse response) {
+        // The tree is one row per note (2000+ in large workspaces), so repeat
+        // loads revalidate against a version ETag instead of moving it again.
+        String version = noteService.treeVersion();
+        if (version == null) {
+            return ApiResponse.success(noteService.getNoteTree());
+        }
+        // Weak, because the ETag identifies the tree itself: the body is
+        // additionally gzip-encoded in transit (Tomcat refuses to compress a
+        // response carrying a strong ETag, and the edge would rewrite it).
+        String etag = "W/\"" + version + "\"";
+        response.setHeader(HttpHeaders.ETAG, etag);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+        if (webRequest.checkNotModified(etag)) {
+            return null;
+        }
         return ApiResponse.success(noteService.getNoteTree());
     }
 

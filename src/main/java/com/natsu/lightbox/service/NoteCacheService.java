@@ -34,7 +34,9 @@ public class NoteCacheService {
     private static final double JITTER_RATIO = 0.2;
     private static final int PREFIX_EVICT_SCAN_COUNT = 500;
     private static final String CACHE_TAG = "note_list";
+    private static final String TREE_CACHE_TAG = "note_tree";
     private static final String NOTE_LIST_KEY = "lightbox:note:list:";
+    private static final String NOTE_TREE_KEY = "lightbox:note:tree:";
     private static final String NOTE_LIST_VERSION_KEY = "lightbox:note:list-version:";
 
     private final StringRedisTemplate redisTemplate;
@@ -76,14 +78,40 @@ public class NoteCacheService {
             log.warn("Cache version read failed, userId={}", userId, ex);
             return loader.get();
         }
-        T hit = read(key, typeRef);
+        return getOrLoad(key, typeRef, loader, CACHE_TAG);
+    }
+
+    /**
+     * Returns the user's page tree from cache, loading it on a miss. The tree is
+     * the largest read the workspace issues (one row per note), so the demo's
+     * 2000-note workspaces pay for it once per mutation instead of once per load.
+     * It shares the list version key: renames, moves, creates and deletes all
+     * bump it, and a content-only autosave merely re-caches an identical tree.
+     */
+    public <T> T getOrLoadNoteTree(Long userId, TypeReference<T> typeRef, Supplier<T> loader) {
+        if (!cacheEnabled) {
+            return loader.get();
+        }
+        String key;
+        try {
+            key = NOTE_TREE_KEY + userId + ":v" + readListVersion(userId);
+        } catch (Exception ex) {
+            log.warn("Cache version read failed, userId={}", userId, ex);
+            return loader.get();
+        }
+        return getOrLoad(key, typeRef, loader, TREE_CACHE_TAG);
+    }
+
+    /** Singleflight on one cache key: concurrent misses share a single loader run. */
+    private <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, String tag) {
+        T hit = read(key, typeRef, tag);
         if (hit != null) {
             return hit;
         }
         ReentrantLock lock = keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
         lock.lock();
         try {
-            T hitAfterLock = read(key, typeRef);
+            T hitAfterLock = read(key, typeRef, tag);
             if (hitAfterLock != null) {
                 return hitAfterLock;
             }
@@ -149,17 +177,32 @@ public class NoteCacheService {
         return version == null ? "0" : version;
     }
 
-    private <T> T read(String key, TypeReference<T> typeRef) {
+    /**
+     * Current stamp for everything that changes with the workspace's structure.
+     * Exposed so the page tree can advertise it as an ETag: an unchanged tree
+     * then costs a 304 instead of re-serializing one row per note. Returns null
+     * when Redis is unreachable, which callers must treat as "serve it fresh".
+     */
+    public String currentListVersion(Long userId) {
+        try {
+            return readListVersion(userId);
+        } catch (Exception ex) {
+            log.warn("Cache version read failed, userId={}", userId, ex);
+            return null;
+        }
+    }
+
+    private <T> T read(String key, TypeReference<T> typeRef, String tag) {
         try {
             String cached = redisTemplate.opsForValue().get(key);
             if (cached != null) {
-                metrics.recordCacheHit(CACHE_TAG);
+                metrics.recordCacheHit(tag);
                 return objectMapper.readValue(cached, typeRef);
             }
         } catch (Exception ex) {
             log.warn("Cache read failed, key={}", key, ex);
         }
-        metrics.recordCacheMiss(CACHE_TAG);
+        metrics.recordCacheMiss(tag);
         return null;
     }
 

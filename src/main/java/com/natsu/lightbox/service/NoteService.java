@@ -46,6 +46,7 @@ public class NoteService {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE =
             new TypeReference<>() {};
+    private static final TypeReference<List<NoteTreeNodeResponse>> NOTE_TREE_TYPE = new TypeReference<>() {};
     /** Sibling positions are spaced out so one move rarely needs a full renumber. */
     private static final int SORT_GAP = 100;
 
@@ -416,6 +417,18 @@ public class NoteService {
 
     public List<NoteTreeNodeResponse> getNoteTree() {
         Long userId = SecurityUtils.getCurrentUserId();
+        return cacheService.getOrLoadNoteTree(userId, NOTE_TREE_TYPE, () -> buildNoteTree(userId));
+    }
+
+    /**
+     * Stamp that changes whenever anything visible in the tree changes, used as
+     * the tree endpoint's ETag. Null means "cannot tell": callers send a full body.
+     */
+    public String treeVersion() {
+        return cacheService.currentListVersion(SecurityUtils.getCurrentUserId());
+    }
+
+    private List<NoteTreeNodeResponse> buildNoteTree(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
                 .select(
                         NoteEntity::getId,
