@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Eye, EyeOff, Loader2 } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { createInitialAdmin } from '@/api/setup'
 import { invalidateSetupStatusCache } from '@/router'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 const router = useRouter()
 
@@ -51,203 +55,104 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-page">
-    <div class="login-card">
-      <div class="login-brand">
-        <img class="login-brand__logo" src="/favicon.svg" width="48" height="48" alt="LightBox" />
-        <h1>初始化管理员</h1>
-        <p>首次部署，请创建系统管理员账号</p>
+  <div class="flex min-h-screen items-center justify-center bg-app px-6 py-16">
+    <div class="w-full max-w-[340px]">
+      <div class="mb-9 flex flex-col items-center text-center">
+        <img
+          class="mb-4 h-11 w-11 rounded-[12px] shadow-[0_8px_20px_rgba(47,111,237,0.18)]"
+          src="/favicon.svg"
+          width="44"
+          height="44"
+          alt="LightBox"
+        />
+        <h1 class="text-[22px] leading-[1.3] font-semibold tracking-[-0.01em] text-text-strong">初始化管理员</h1>
+        <p class="mt-1.5 text-[13px] text-text-muted">首次部署，请创建系统管理员账号</p>
       </div>
 
-      <form class="login-form" @submit.prevent="submit">
-        <label>
-          <span>用户名</span>
-          <input v-model="form.username" name="username" placeholder="输入用户名" autocomplete="username" />
-        </label>
-        <label>
-          <span>邮箱</span>
-          <input v-model="form.email" name="email" type="email" placeholder="输入邮箱" autocomplete="email" />
-        </label>
-        <label>
-          <span>密码</span>
-          <div class="password-field">
-            <input
+      <form class="flex flex-col gap-4" @submit.prevent="submit">
+        <div class="grid gap-1.5">
+          <Label for="username" class="text-[12px] font-medium text-text">用户名</Label>
+          <Input
+            id="username"
+            v-model="form.username"
+            name="username"
+            placeholder="输入用户名"
+            autocomplete="username"
+            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="email" class="text-[12px] font-medium text-text">邮箱</Label>
+          <Input
+            id="email"
+            v-model="form.email"
+            name="email"
+            type="email"
+            placeholder="输入邮箱"
+            autocomplete="email"
+            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
+          />
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="password" class="text-[12px] font-medium text-text">密码</Label>
+          <div class="relative">
+            <Input
+              id="password"
               v-model="form.password"
               name="password"
               :type="passwordVisible ? 'text' : 'password'"
               placeholder="至少 12 位密码"
               autocomplete="new-password"
+              class="h-[42px] rounded-sm border-border bg-surface px-3 pr-11 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
             />
             <button
               type="button"
+              class="absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 cursor-pointer appearance-none items-center justify-center rounded-sm border-0 bg-transparent text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text-strong"
               :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+              :aria-pressed="passwordVisible"
               @click="passwordVisible = !passwordVisible"
             >
-              {{ passwordVisible ? '隐藏' : '显示' }}
+              <component :is="passwordVisible ? EyeOff : Eye" class="size-4" />
             </button>
           </div>
-        </label>
-        <label>
-          <span>确认密码</span>
-          <div class="password-field">
-            <input
+        </div>
+
+        <div class="grid gap-1.5">
+          <Label for="confirmPassword" class="text-[12px] font-medium text-text">确认密码</Label>
+          <div class="relative">
+            <Input
+              id="confirmPassword"
               v-model="form.confirmPassword"
               name="confirmPassword"
               :type="confirmPasswordVisible ? 'text' : 'password'"
               placeholder="再次输入密码"
               autocomplete="new-password"
+              class="h-[42px] rounded-sm border-border bg-surface px-3 pr-11 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
             />
             <button
               type="button"
+              class="absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 cursor-pointer appearance-none items-center justify-center rounded-sm border-0 bg-transparent text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text-strong"
               :aria-label="confirmPasswordVisible ? '隐藏密码' : '显示密码'"
+              :aria-pressed="confirmPasswordVisible"
               @click="confirmPasswordVisible = !confirmPasswordVisible"
             >
-              {{ confirmPasswordVisible ? '隐藏' : '显示' }}
+              <component :is="confirmPasswordVisible ? EyeOff : Eye" class="size-4" />
             </button>
           </div>
-        </label>
-        <button class="submit-btn" type="submit" :disabled="loading">
+        </div>
+
+        <Button
+          type="submit"
+          size="lg"
+          :disabled="loading"
+          class="mt-2 h-[42px] w-full rounded-sm text-[14px] font-medium shadow-none transition-opacity"
+        >
+          <Loader2 v-if="loading" class="size-4 animate-spin" />
           {{ loading ? '创建中…' : '创建管理员' }}
-        </button>
+        </Button>
       </form>
     </div>
   </div>
 </template>
-
-<style scoped>
-.login-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  padding: 24px;
-  background: var(--lb-app-bg);
-}
-
-.login-card {
-  width: 360px;
-  padding: 40px 32px;
-  border: 1px solid var(--lb-border);
-  background: var(--lb-surface);
-  border-radius: var(--lb-radius-lg);
-  box-shadow: var(--lb-shadow-soft);
-}
-
-.login-brand {
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-.login-brand__logo {
-  display: block;
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 12px;
-  border-radius: var(--lb-radius-lg);
-  box-shadow: 0 6px 16px rgba(47, 111, 237, 0.18);
-}
-
-.login-brand h1 {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--lb-text-strong);
-}
-
-.login-brand p {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--lb-text-muted);
-}
-
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.login-form label {
-  display: grid;
-  gap: 6px;
-}
-
-.login-form label > span {
-  color: var(--lb-text);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.login-form input {
-  width: 100%;
-  min-height: 42px;
-  padding: 10px 12px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-sm);
-  font-size: 14px;
-  outline: none;
-  transition:
-    border-color var(--lb-motion-fast),
-    box-shadow var(--lb-motion-fast);
-}
-
-.password-field {
-  position: relative;
-}
-
-.password-field input {
-  padding-right: 56px;
-}
-
-.password-field button {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  bottom: 5px;
-  border: 0;
-  border-radius: var(--lb-radius-sm);
-  background: transparent;
-  padding: 0 8px;
-  color: var(--lb-text-muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.password-field button:hover {
-  background: var(--lb-surface-hover);
-  color: var(--lb-text-strong);
-}
-
-.login-form input:focus,
-.login-form input:focus-visible {
-  outline: 0;
-  border-color: var(--lb-border-focus);
-  box-shadow: 0 0 0 3px var(--lb-accent-ring);
-}
-
-.submit-btn {
-  margin-top: 8px;
-  padding: 10px;
-  background: var(--lb-inverse-bg);
-  color: var(--lb-inverse-text);
-  border: none;
-  border-radius: var(--lb-radius-sm);
-  font-size: 14px;
-  cursor: pointer;
-  transition: opacity var(--lb-motion-fast);
-}
-
-@media (max-width: 480px) {
-  .login-card {
-    width: 100%;
-    padding: 30px 22px;
-  }
-
-  .login-form input {
-    font-size: 16px;
-  }
-}
-
-.submit-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-</style>

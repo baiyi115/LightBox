@@ -44,21 +44,23 @@ async function load() {
 </script>
 
 <template>
-  <main v-loading="loading" class="public-share">
-    <article v-if="note" class="share-document">
+  <main v-loading="loading" class="min-h-screen bg-app">
+    <article v-if="note" class="mx-auto w-[min(var(--lb-content-max-width),calc(100%_-_32px))] pt-14 pb-20">
       <div
         v-if="coverBackground(note.cover)"
-        class="share-cover"
+        class="mb-6 h-[150px] rounded-lg border border-border-soft"
         :style="{ background: coverBackground(note.cover) ?? undefined }"
         aria-hidden="true"
       />
-      <header class="share-head">
-        <span class="share-brand">LightBox 分享</span>
-        <h1 class="share-title">
-          <span v-if="note.icon" class="share-icon" aria-hidden="true">{{ note.icon }}</span>
+      <header class="pb-6 border-b border-border">
+        <span class="text-[11px] font-medium tracking-[0.08em] text-text-muted uppercase">LightBox 分享</span>
+        <h1
+          class="mt-3 mb-2.5 flex items-center gap-2.5 text-[clamp(30px,4vw,40px)] leading-[1.15] font-semibold tracking-[-0.02em] text-text-strong"
+        >
+          <span v-if="note.icon" class="shrink-0 text-[1em] leading-none" aria-hidden="true">{{ note.icon }}</span>
           <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
         </h1>
-        <div class="share-meta">
+        <div class="flex flex-wrap gap-2.5 text-[12px] text-text-muted">
           <span>更新于 {{ formatTime(note.updatedAt) }}</span>
           <span v-if="note.tags.length">{{ note.tags.map((tag) => tag.name).join('、') }}</span>
         </div>
@@ -66,95 +68,20 @@ async function load() {
       <div ref="previewEl" class="share-preview vditor-reset"></div>
     </article>
 
-    <section v-else-if="failed" class="share-state">
-      <h1>分享不存在或已失效</h1>
-      <p>请确认链接是否正确，或让分享者重新开启公开链接。</p>
+    <section v-else-if="failed" class="mx-auto w-[min(520px,calc(100%_-_32px))] pt-[22vh] text-center">
+      <h1 class="mb-2.5 text-[24px] font-semibold tracking-[-0.01em] text-text-strong">分享不存在或已失效</h1>
+      <p class="m-0 text-[14px] leading-[1.7] text-text-muted">请确认链接是否正确，或让分享者重新开启公开链接。</p>
     </section>
   </main>
 </template>
 
 <style scoped>
-.public-share {
-  min-height: 100vh;
-  background: var(--lb-app-bg);
-}
-
-.share-document {
-  width: min(var(--lb-content-max-width), calc(100% - 32px));
-  margin: 0 auto;
-  padding: 48px 0 80px;
-}
-
-.share-cover {
-  height: 150px;
-  margin-bottom: 22px;
-  border-radius: var(--lb-radius-lg);
-  border: 1px solid var(--lb-border-soft);
-}
-
-.share-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.share-icon {
-  flex: 0 0 auto;
-  font-size: 1em;
-  line-height: 1;
-}
-
-.share-head {
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--lb-border);
-}
-
-.share-brand {
-  color: var(--lb-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.share-head h1 {
-  margin: 12px 0 10px;
-  color: var(--lb-text-strong);
-  font-size: clamp(30px, 4vw, 40px);
-  line-height: 1.15;
-  font-weight: 700;
-}
-
-.share-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  color: var(--lb-text-muted);
-  font-size: 13px;
-}
-
+/* Vditor renders the body, so its typography is tuned here rather than with
+   utilities that would have to fight vditor-reset's specificity. */
 .share-preview {
   padding-top: 28px;
   color: var(--lb-text-strong);
   font-size: 16px;
   line-height: 1.75;
-}
-
-.share-state {
-  width: min(520px, calc(100% - 32px));
-  margin: 0 auto;
-  padding-top: 22vh;
-  text-align: center;
-}
-
-.share-state h1 {
-  margin: 0 0 10px;
-  color: var(--lb-text-strong);
-  font-size: 24px;
-}
-
-.share-state p {
-  margin: 0;
-  color: var(--lb-text-muted);
-  font-size: 14px;
 }
 </style>

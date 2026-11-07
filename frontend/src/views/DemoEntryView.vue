@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Loader2, Sparkles } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { isHandledError } from '@/utils/handledError'
 import { createPublicDemoSession, exchangePreviewCode, getPublicDemoStatus } from '@/api/demo'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
+import { Button } from '@/components/ui/button'
 import type { PublicDemoStatus } from '@/types/api'
 
 const router = useRouter()
@@ -27,8 +29,9 @@ onMounted(async () => {
       return
     }
     if (warmingUp.value) watchWarmUp()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '无法加载演示状态'
+  } catch {
+    // The request layer already surfaced the transport error.
+    error.value = '无法加载演示状态，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -126,123 +129,84 @@ async function startPreview(code: string) {
 </script>
 
 <template>
-  <div class="demo-entry">
-    <div class="demo-card">
-      <p class="eyebrow">LightBox Demo</p>
-      <h1>{{ status?.title || '在线演示' }}</h1>
-      <p class="notice">{{ status?.notice || '无需注册，进入独立临时工作区体验完整功能。' }}</p>
+  <div class="flex min-h-screen items-center justify-center bg-app px-6 py-16">
+    <div class="w-full max-w-[500px]">
+      <div class="mb-10 flex flex-col items-start">
+        <span
+          class="mb-4 inline-flex items-center gap-1.5 rounded-full bg-accent-brand-soft px-2.5 py-1 text-[11px] font-medium tracking-[0.04em] text-accent-brand uppercase"
+        >
+          <Sparkles class="size-3" />
+          LightBox Demo
+        </span>
+        <h1 class="text-[30px] leading-[1.2] font-semibold tracking-[-0.02em] text-text-strong">
+          {{ status?.title || '在线演示' }}
+        </h1>
+        <p class="mt-3 text-[14px] leading-[1.7] text-text-muted">
+          {{ status?.notice || '无需注册，进入独立临时工作区体验完整功能。' }}
+        </p>
+      </div>
 
-      <div v-if="loading" class="state">加载中…</div>
-      <div v-else-if="error" class="state error">{{ error }}</div>
-      <div v-else-if="!status?.available" class="state">演示暂未开放</div>
+      <div v-if="loading" class="flex items-center gap-2 text-[13px] text-text-muted">
+        <Loader2 class="size-4 animate-spin" />
+        加载中…
+      </div>
+
+      <div
+        v-else-if="error"
+        class="rounded-md border border-border bg-danger-soft px-4 py-3 text-[13px] text-destructive"
+      >
+        {{ error }}
+      </div>
+
+      <div
+        v-else-if="!status?.available"
+        class="rounded-md border border-border bg-surface-subtle px-4 py-3 text-[13px] text-text-muted"
+      >
+        演示暂未开放
+      </div>
+
       <template v-else>
-        <ul v-if="status.suggestedPrompts?.length" class="prompts">
-          <li v-for="prompt in status.suggestedPrompts" :key="prompt">{{ prompt }}</li>
+        <ul v-if="status.suggestedPrompts?.length" class="mb-6 flex list-none flex-col gap-2.5 pl-0">
+          <li
+            v-for="prompt in status.suggestedPrompts"
+            :key="prompt"
+            class="flex items-start gap-2.5 text-[14px] leading-[1.6] text-text"
+          >
+            <span class="mt-[9px] size-1 shrink-0 rounded-full bg-text-faint" />
+            {{ prompt }}
+          </li>
         </ul>
-        <p class="meta">会话时长约 {{ status.sessionTtlMinutes }} 分钟 · 数据隔离 · 结束后自动清理</p>
-        <p v-if="warmingUp" class="warming">
+
+        <p class="mb-5 text-[12px] text-text-faint">
+          会话时长约 {{ status.sessionTtlMinutes }} 分钟 · 数据隔离 · 结束后自动清理
+        </p>
+
+        <p
+          v-if="warmingUp"
+          class="mb-4 rounded-md border border-border-soft bg-surface-subtle px-3.5 py-2.5 text-[13px] leading-[1.6] text-text-muted"
+        >
           演示环境正在预热，通常需要 1～2 分钟；页面会自动更新状态，无需刷新。
         </p>
-        <button
+
+        <Button
           type="button"
-          class="start-btn"
+          size="lg"
           :disabled="starting || warmingUp"
+          class="h-11 w-full rounded-sm text-[14px] font-medium shadow-none"
           @click="startPublic"
         >
+          <Loader2 v-if="starting" class="size-4 animate-spin" />
           {{ starting ? '正在进入…' : warmingUp ? '环境预热中…' : '进入演示' }}
-        </button>
+        </Button>
       </template>
 
-      <router-link class="back-link" to="/login">返回登录</router-link>
+      <router-link
+        class="mt-8 inline-flex items-center gap-1.5 text-[13px] text-text-muted transition-colors duration-150 hover:text-text-strong"
+        to="/login"
+      >
+        <ArrowLeft class="size-3.5" />
+        返回登录
+      </router-link>
     </div>
   </div>
 </template>
-
-<style scoped>
-.demo-entry {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: var(--lb-app-bg);
-}
-
-.demo-card {
-  width: min(480px, 100%);
-  padding: 32px;
-  border: 1px solid var(--lb-border);
-  border-radius: var(--lb-radius-lg);
-  background: var(--lb-surface);
-  box-shadow: var(--lb-shadow-soft);
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: var(--lb-accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-h1 {
-  margin: 0 0 12px;
-  font-size: 28px;
-  color: var(--lb-text-strong);
-}
-
-.notice,
-.meta,
-.state {
-  color: var(--lb-text-muted);
-  line-height: 1.6;
-}
-
-.state {
-  margin: 20px 0;
-}
-
-.state.error {
-  color: var(--lb-danger);
-}
-
-.prompts {
-  margin: 20px 0;
-  padding-left: 18px;
-  color: var(--lb-text);
-}
-
-.warming {
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-surface-subtle, rgba(0, 0, 0, 0.04));
-  color: var(--lb-text-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.start-btn {
-  width: 100%;
-  margin-top: 16px;
-  height: 44px;
-  border: 0;
-  border-radius: var(--lb-radius-md);
-  background: var(--lb-accent);
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.start-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.back-link {
-  display: inline-block;
-  margin-top: 18px;
-  color: var(--lb-text-muted);
-  text-decoration: none;
-}
-</style>
