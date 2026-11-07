@@ -8,6 +8,7 @@ import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,21 +59,40 @@ public class NoteLinkService {
     /**
      * Rebuilds every edge for one workspace. Demo cloning and archive import
      * insert pages in bulk, bypassing the save path that normally resolves links.
+     *
+     * <p>The title and id index is loaded once: resolving it per page turned a
+     * two-thousand-page demo clone into thousands of queries and dominated the
+     * clone time.
      */
     @Transactional(rollbackFor = Exception.class)
     public void rebuildForUser(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                .select(NoteEntity::getId, NoteEntity::getContentMd)
+                .select(
+                        NoteEntity::getId,
+                        NoteEntity::getTitle,
+                        NoteEntity::getContentMd,
+                        NoteEntity::getUpdatedAt)
                 .eq(NoteEntity::getUserId, userId)
-                .isNull(NoteEntity::getDeletedAt));
+                .isNull(NoteEntity::getDeletedAt)
+                .orderByDesc(NoteEntity::getUpdatedAt)
+                .orderByDesc(NoteEntity::getId));
+        Set<Long> activeIds = new LinkedHashSet<>();
+        Map<String, Long> idByTitle = new LinkedHashMap<>();
+        for (NoteEntity note : notes) {
+            activeIds.add(note.getId());
+            idByTitle.putIfAbsent(note.getTitle(), note.getId());
+        }
         noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>().eq(NoteLinkEntity::getUserId, userId));
         for (NoteEntity note : notes) {
-            writeLinks(note.getId(), userId, note.getContentMd());
+            writeLinks(note.getId(), userId, resolveTargetIds(activeIds, idByTitle, note.getContentMd()));
         }
     }
 
     private void writeLinks(Long sourceId, Long userId, String contentMd) {
-        Set<Long> targets = resolveTargetIds(userId, contentMd);
+        writeLinks(sourceId, userId, resolveTargetIds(userId, contentMd));
+    }
+
+    private void writeLinks(Long sourceId, Long userId, Set<Long> targets) {
         targets.remove(sourceId);
         LocalDateTime now = LocalDateTime.now();
         int written = 0;
@@ -90,10 +110,42 @@ public class NoteLinkService {
     }
 
     private Set<Long> resolveTargetIds(Long userId, String contentMd) {
+        LinkTargets targets = parseTargets(contentMd);
+        Set<Long> resolved = new LinkedHashSet<>();
+        resolved.addAll(existingIds(userId, targets.ids()));
+        resolved.addAll(numericTitles(userId, targets.titles()));
+        resolved.addAll(idsByTitle(userId, targets.titles()));
+        return resolved;
+    }
+
+    private Set<Long> resolveTargetIds(Set<Long> activeIds, Map<String, Long> idByTitle, String contentMd) {
+        LinkTargets targets = parseTargets(contentMd);
+        Set<Long> resolved = new LinkedHashSet<>();
+        for (Long id : targets.ids()) {
+            if (activeIds.contains(id)) {
+                resolved.add(id);
+            }
+        }
+        for (String title : targets.titles()) {
+            if (isNumericTitle(title)) {
+                Long numeric = Long.valueOf(title);
+                if (activeIds.contains(numeric)) {
+                    resolved.add(numeric);
+                }
+            }
+            Long byTitle = idByTitle.get(title);
+            if (byTitle != null) {
+                resolved.add(byTitle);
+            }
+        }
+        return resolved;
+    }
+
+    private LinkTargets parseTargets(String contentMd) {
         Set<Long> ids = new LinkedHashSet<>();
         Set<String> titles = new LinkedHashSet<>();
         if (!StringUtils.hasText(contentMd)) {
-            return ids;
+            return new LinkTargets(ids, titles);
         }
         String text = stripCode(contentMd);
         Matcher pathMatcher = PATH_LINK.matcher(text);
@@ -108,12 +160,14 @@ public class NoteLinkService {
                 titles.add(title);
             }
         }
-        Set<Long> resolved = new LinkedHashSet<>();
-        resolved.addAll(existingIds(userId, ids));
-        resolved.addAll(numericTitles(userId, titles));
-        resolved.addAll(idsByTitle(userId, titles));
-        return resolved;
+        return new LinkTargets(ids, titles);
     }
+
+    private boolean isNumericTitle(String title) {
+        return title.length() <= 18 && NUMERIC_TITLE.matcher(title).matches();
+    }
+
+    private record LinkTargets(Set<Long> ids, Set<String> titles) {}
 
     private List<Long> existingIds(Long userId, Set<Long> ids) {
         if (ids.isEmpty()) {
@@ -132,8 +186,7 @@ public class NoteLinkService {
 
     private List<Long> numericTitles(Long userId, Set<String> titles) {
         Set<Long> numeric = titles.stream()
-                .filter(title ->
-                        title.length() <= 18 && NUMERIC_TITLE.matcher(title).matches())
+                .filter(this::isNumericTitle)
                 .map(Long::valueOf)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (numeric.isEmpty()) {
