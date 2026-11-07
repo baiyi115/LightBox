@@ -25,18 +25,21 @@ public class DemoReleaseService {
     private final DemoSnapshotAssembler snapshotAssembler;
     private final DemoSnapshotCodec snapshotCodec;
     private final DemoResources resources;
+    private final DemoWorkspacePoolService poolService;
 
     public DemoReleaseService(
             DemoConfigMapper demoConfigMapper,
             DemoReleaseMapper demoReleaseMapper,
             DemoSnapshotAssembler snapshotAssembler,
             DemoSnapshotCodec snapshotCodec,
-            DemoResources resources) {
+            DemoResources resources,
+            DemoWorkspacePoolService poolService) {
         this.resources = resources;
         this.demoConfigMapper = demoConfigMapper;
         this.demoReleaseMapper = demoReleaseMapper;
         this.snapshotAssembler = snapshotAssembler;
         this.snapshotCodec = snapshotCodec;
+        this.poolService = poolService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -71,6 +74,8 @@ public class DemoReleaseService {
         config.setUpdatedBy(actorUserId);
         config.setUpdatedAt(now);
         demoConfigMapper.updateById(config);
+        // Warm workspaces still hold the previous release; refill for the new one.
+        poolService.warmAfterCommit();
         return toResponse(release);
     }
 
@@ -101,6 +106,7 @@ public class DemoReleaseService {
         config.setUpdatedBy(actorUserId);
         config.setUpdatedAt(now);
         demoConfigMapper.updateById(config);
+        poolService.warmAfterCommit();
         return toResponse(target);
     }
 

@@ -11,8 +11,10 @@ import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoReleaseService;
 import com.natsu.lightbox.service.demo.DemoSessionLifecycleService;
 import com.natsu.lightbox.service.demo.DemoTemplateService;
+import com.natsu.lightbox.service.demo.DemoWorkspacePoolService;
 import com.natsu.lightbox.vo.DemoConfigResponse;
 import com.natsu.lightbox.vo.DemoMetricsResponse;
+import com.natsu.lightbox.vo.DemoPoolStatusResponse;
 import com.natsu.lightbox.vo.DemoPreviewCodeResponse;
 import com.natsu.lightbox.vo.DemoReleaseResponse;
 import com.natsu.lightbox.vo.DemoWorkspaceTokenResponse;
@@ -40,6 +42,7 @@ public class AdminDemoController {
     private final DemoPreviewCodeService previewCodeService;
     private final DemoSessionLifecycleService lifecycleService;
     private final DemoMetricsService metricsService;
+    private final DemoWorkspacePoolService poolService;
     private final SiteConfigService siteConfigService;
 
     public AdminDemoController(
@@ -49,6 +52,7 @@ public class AdminDemoController {
             DemoPreviewCodeService previewCodeService,
             DemoSessionLifecycleService lifecycleService,
             DemoMetricsService metricsService,
+            DemoWorkspacePoolService poolService,
             SiteConfigService siteConfigService) {
         this.demoConfigService = demoConfigService;
         this.demoTemplateService = demoTemplateService;
@@ -56,6 +60,7 @@ public class AdminDemoController {
         this.previewCodeService = previewCodeService;
         this.lifecycleService = lifecycleService;
         this.metricsService = metricsService;
+        this.poolService = poolService;
         this.siteConfigService = siteConfigService;
     }
 
@@ -102,6 +107,18 @@ public class AdminDemoController {
     @GetMapping("/metrics")
     public ApiResponse<DemoMetricsResponse> metrics() {
         return ApiResponse.success(metricsService.metrics());
+    }
+
+    @GetMapping("/pool")
+    public ApiResponse<DemoPoolStatusResponse> pool() {
+        return ApiResponse.success(poolService.status());
+    }
+
+    /** Pre-warms after a release change; returns at once because cloning takes minutes. */
+    @PostMapping("/pool/warm")
+    public ApiResponse<DemoPoolStatusResponse> warmPool() {
+        poolService.ensureWarmAsync();
+        return ApiResponse.success(poolService.status());
     }
 
     @GetMapping("/site-config")

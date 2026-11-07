@@ -41,6 +41,7 @@ public class DemoSessionService {
     private final DemoSessionMapper demoSessionMapper;
     private final UserMapper userMapper;
     private final DemoWorkspaceCloner workspaceCloner;
+    private final DemoWorkspacePoolService poolService;
     private final DemoSnapshotAssembler snapshotAssembler;
     private final DemoSnapshotCodec snapshotCodec;
     private final ObjectMapper objectMapper;
@@ -53,6 +54,7 @@ public class DemoSessionService {
             DemoSessionMapper demoSessionMapper,
             UserMapper userMapper,
             DemoWorkspaceCloner workspaceCloner,
+            DemoWorkspacePoolService poolService,
             DemoSnapshotAssembler snapshotAssembler,
             DemoSnapshotCodec snapshotCodec,
             ObjectMapper objectMapper,
@@ -63,6 +65,7 @@ public class DemoSessionService {
         this.demoSessionMapper = demoSessionMapper;
         this.userMapper = userMapper;
         this.workspaceCloner = workspaceCloner;
+        this.poolService = poolService;
         this.snapshotAssembler = snapshotAssembler;
         this.snapshotCodec = snapshotCodec;
         this.objectMapper = objectMapper;
@@ -81,6 +84,17 @@ public class DemoSessionService {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Demo is currently at capacity");
         }
 
+        if (poolService.isEnabled()) {
+            DemoSessionEntity ready = demoSessionMapper.claimReady(config.getPublishedReleaseId(), now);
+            if (ready == null) {
+                // This transaction rolls back, so an afterCommit hook would never run.
+                poolService.ensureWarmAsync();
+                throw new BusinessException(
+                        ResultCode.SERVICE_UNAVAILABLE, "演示环境正在准备中，请稍后再试");
+            }
+            return activateReady(ready, config, now, clientIp);
+        }
+
         DemoReleaseEntity release = demoReleaseMapper.selectById(config.getPublishedReleaseId());
         if (release == null) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "Demo is unavailable");
@@ -89,6 +103,43 @@ public class DemoSessionService {
         DemoWorkspaceSnapshot snapshot = snapshotCodec.read(release.getSnapshotJson());
         return createSession(
                 config, release.getId(), snapshot, "PUBLIC", config.getSessionTtlMinutes(), null, clientIp);
+    }
+
+    private DemoSessionResponse activateReady(
+            DemoSessionEntity session, DemoConfigEntity config, LocalDateTime now, String clientIp) {
+        UserEntity user = userMapper.selectById(session.getUserId());
+        if (user == null) {
+            throw new IllegalStateException("Demo session user is missing");
+        }
+        int ttlMinutes = config.getSessionTtlMinutes();
+        LocalDateTime expiresAt = now.plusMinutes(ttlMinutes);
+        user.setExpiresAt(expiresAt);
+        userMapper.updateById(user);
+
+        session.setStatus(ACTIVE);
+        session.setLastSeenAt(now);
+        session.setExpiresAt(expiresAt);
+        session.setCapabilitiesJson(config.getCapabilitiesJson());
+        session.setAiQuota(config.getSessionAiQuota());
+        session.setIpHash(clientIp == null || clientIp.isBlank() ? null : snapshotCodec.checksum(clientIp));
+        demoSessionMapper.updateById(session);
+
+        String token = jwtTokenProvider.generateToken(
+                new LoginUser(user),
+                AuthTokenType.DEMO,
+                Duration.ofMinutes(ttlMinutes),
+                user.getId(),
+                session.getId());
+        // Refill behind the visitor instead of making the next one wait for a clone.
+        poolService.warmAfterCommit();
+        return new DemoSessionResponse(
+                session.getId(),
+                token,
+                "Bearer",
+                expiresAt,
+                session.getDefaultNoteId(),
+                config.getSessionAiQuota(),
+                readCapabilities(config.getCapabilitiesJson()));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -127,6 +178,8 @@ public class DemoSessionService {
         session.setCreatedAt(now);
         session.setLastSeenAt(now);
         session.setExpiresAt(expiresAt);
+        session.setPreparedAt(now);
+        session.setDefaultNoteId(resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()));
         session.setIpHash(clientIp == null || clientIp.isBlank() ? null : snapshotCodec.checksum(clientIp));
         demoSessionMapper.insert(session);
 
@@ -142,7 +195,7 @@ public class DemoSessionService {
                 token,
                 "Bearer",
                 expiresAt,
-                resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()),
+                session.getDefaultNoteId(),
                 config.getSessionAiQuota(),
                 readCapabilities(config.getCapabilitiesJson()));
     }

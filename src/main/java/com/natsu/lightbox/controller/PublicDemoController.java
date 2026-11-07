@@ -6,6 +6,7 @@ import com.natsu.lightbox.common.aop.RateLimit;
 import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
+import com.natsu.lightbox.service.demo.DemoWorkspacePoolService;
 import com.natsu.lightbox.vo.DemoSessionResponse;
 import com.natsu.lightbox.vo.PublicDemoStatusResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,22 +24,31 @@ public class PublicDemoController {
     private final DemoConfigService demoConfigService;
     private final DemoSessionService demoSessionService;
     private final DemoPreviewCodeService previewCodeService;
+    private final DemoWorkspacePoolService poolService;
     private final ClientIpResolver clientIpResolver;
 
     public PublicDemoController(
             DemoConfigService demoConfigService,
             DemoSessionService demoSessionService,
             DemoPreviewCodeService previewCodeService,
+            DemoWorkspacePoolService poolService,
             ClientIpResolver clientIpResolver) {
         this.demoConfigService = demoConfigService;
         this.demoSessionService = demoSessionService;
         this.previewCodeService = previewCodeService;
+        this.poolService = poolService;
         this.clientIpResolver = clientIpResolver;
     }
 
     @GetMapping("/status")
     public ApiResponse<PublicDemoStatusResponse> status() {
-        return ApiResponse.success(PublicDemoStatusResponse.from(demoConfigService.getConfig()));
+        boolean warmingUp = poolService.isWarmingUp();
+        if (warmingUp) {
+            // An empty pool is the one moment a visitor is waiting; start a fill now
+            // instead of waiting for the next scheduled tick.
+            poolService.ensureWarmAsync();
+        }
+        return ApiResponse.success(PublicDemoStatusResponse.from(demoConfigService.getConfig(), warmingUp));
     }
 
     @RateLimit(permits = 5, windowSeconds = 600, key = "public-demo-session")

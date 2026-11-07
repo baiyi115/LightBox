@@ -10,8 +10,9 @@ public record PublicDemoStatusResponse(
         String defaultNoteKey,
         List<String> suggestedPrompts,
         Map<String, Boolean> capabilities,
-        int sessionTtlMinutes) {
-    public static PublicDemoStatusResponse from(DemoConfigResponse config) {
+        int sessionTtlMinutes,
+        boolean warmingUp) {
+    public static PublicDemoStatusResponse from(DemoConfigResponse config, boolean warmingUp) {
         return new PublicDemoStatusResponse(
                 config.available(),
                 config.title(),
@@ -19,6 +20,7 @@ public record PublicDemoStatusResponse(
                 config.defaultNoteKey(),
                 config.suggestedPrompts(),
                 config.capabilities(),
-                config.sessionTtlMinutes());
+                config.sessionTtlMinutes(),
+                warmingUp);
     }
 }

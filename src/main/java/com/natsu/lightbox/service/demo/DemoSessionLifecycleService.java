@@ -19,20 +19,17 @@ public class DemoSessionLifecycleService {
 
     private final DemoAccessPolicy accessPolicy;
     private final DemoSessionMapper demoSessionMapper;
-    private final DemoWorkspaceDataCleaner dataCleaner;
-    private final DemoWorkspaceResourceCleaner resourceCleaner;
+    private final DemoWorkspacePoolService poolService;
     private final LightboxMetrics metrics;
 
     public DemoSessionLifecycleService(
             DemoAccessPolicy accessPolicy,
             DemoSessionMapper demoSessionMapper,
-            DemoWorkspaceDataCleaner dataCleaner,
-            DemoWorkspaceResourceCleaner resourceCleaner,
+            DemoWorkspacePoolService poolService,
             LightboxMetrics metrics) {
         this.accessPolicy = accessPolicy;
         this.demoSessionMapper = demoSessionMapper;
-        this.dataCleaner = dataCleaner;
-        this.resourceCleaner = resourceCleaner;
+        this.poolService = poolService;
         this.metrics = metrics;
     }
 
@@ -49,12 +46,17 @@ public class DemoSessionLifecycleService {
         return toResponse(session);
     }
 
+    /**
+     * Ends the visitor's session immediately. The workspace itself is restored in
+     * the background and returned to the warm pool; the caller does not wait for
+     * the rewrite.
+     */
     public void close() {
         DemoSessionEntity session = accessPolicy.requireActiveSession();
         if (demoSessionMapper.claimForCleanup(session.getId()) == 0) {
             return;
         }
-        cleanupClaimed(session.getId());
+        poolService.scheduleRecycle(session.getId());
     }
 
     public int revokeAllActive() {
@@ -67,7 +69,7 @@ public class DemoSessionLifecycleService {
             if (demoSessionMapper.claimForCleanup(session.getId()) == 0) {
                 continue;
             }
-            cleanupClaimed(session.getId());
+            poolService.scheduleRecycle(session.getId());
             revoked++;
         }
         return revoked;
@@ -100,24 +102,10 @@ public class DemoSessionLifecycleService {
                 if (demoSessionMapper.claimForCleanup(session.getId()) == 0) {
                     continue;
                 }
-                try {
-                    cleanupClaimed(session.getId());
-                } catch (RuntimeException ex) {
-                    log.warn("Failed to clean expired Demo session, sessionId={}", session.getId(), ex);
-                }
+                poolService.scheduleRecycle(session.getId());
             }
         } finally {
             metrics.recordDemoSessionCleanupTime(Duration.ofNanos(System.nanoTime() - startNanos));
-        }
-    }
-
-    private void cleanupClaimed(String sessionId) {
-        try {
-            DemoCleanupTarget target = dataCleaner.deleteSession(sessionId);
-            resourceCleaner.cleanup(target);
-        } catch (RuntimeException ex) {
-            // Leave the expiring claim for the next recovery sweep.
-            throw ex;
         }
     }
 

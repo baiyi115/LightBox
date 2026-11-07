@@ -96,6 +96,18 @@ logging:
     com.natsu.lightbox: info
 
 lightbox:
+  demo:
+    # Warm workspaces: each one is a full clone kept ready so entering the Demo
+    # is a claim instead of a multi-minute clone in the request path.
+    pool:
+      enabled: ${LIGHTBOX_DEMO_POOL_ENABLED:true}
+      # Two covers the refill window; each idle workspace costs one cloned
+      # workspace of database rows.
+      size: ${LIGHTBOX_DEMO_POOL_SIZE:2}
+      # A warm workspace that nobody claims is discarded after this long.
+      idle-minutes: ${LIGHTBOX_DEMO_POOL_IDLE_MINUTES:720}
+      initial-delay-ms: 30000
+      check-interval-ms: 60000
   async-task:
     # Note AI tasks wait for this long after the last save; each save pushes it back.
     note-ai-debounce: ${LIGHTBOX_NOTE_AI_DEBOUNCE:60s}
