@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ArrowDown, ArrowRight, Document, MoreFilled, Plus } from '@element-plus/icons-vue'
+import { ChevronDown, ChevronRight, Ellipsis, FileText, Plus } from '@lucide/vue'
 import type { NoteTreeNode } from '@/types/api'
 import type { PageDropPosition } from '@/utils/noteTree'
 import { displayNoteTitle } from '@/utils/noteTitle'
@@ -108,6 +108,7 @@ function onDragEnd() {
       :aria-expanded="hasChildren ? expanded : undefined"
       tabindex="0"
       @click="emit('select', node.id)"
+      @contextmenu.prevent.stop="emit('context', node, $event)"
       @keydown="onRowKeydown"
       @dragstart.stop="onDragStart"
       @dragover.stop="onDragOver"
@@ -122,15 +123,13 @@ function onDragEnd() {
         :aria-label="expanded ? '折叠页面' : '展开页面'"
         @click.stop="emit('toggle', node.id)"
       >
-        <el-icon>
-          <ArrowDown v-if="expanded" />
-          <ArrowRight v-else />
-        </el-icon>
+        <ChevronDown v-if="expanded" :size="14" />
+        <ChevronRight v-else :size="14" />
       </button>
       <span v-else class="page-row__toggle page-row__toggle--placeholder" aria-hidden="true" />
       <span class="page-row__icon" :class="{ 'page-row__icon--emoji': node.icon }" aria-hidden="true">
         <span v-if="node.icon">{{ node.icon }}</span>
-        <el-icon v-else><Document /></el-icon>
+        <FileText v-else :size="15" />
       </span>
       <input
         v-if="editing"
@@ -154,7 +153,7 @@ function onDragEnd() {
         title="新建子页面"
         @click.stop="emit('create', node.id)"
       >
-        <el-icon><Plus /></el-icon>
+        <Plus :size="14" />
       </button>
       <button
         class="page-row__menu"
@@ -163,7 +162,7 @@ function onDragEnd() {
         title="页面选项"
         @click.stop="emit('context', node, $event)"
       >
-        <el-icon><MoreFilled /></el-icon>
+        <Ellipsis :size="16" />
       </button>
     </div>
 

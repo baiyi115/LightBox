@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { Promotion } from '@element-plus/icons-vue'
+import { Send } from '@lucide/vue'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 defineProps<{
@@ -99,7 +99,7 @@ defineExpose({ focus, resizeComposer })
           :disabled="!modelValue.trim()"
           @click="emit('send')"
         >
-          <el-icon><Promotion /></el-icon>
+          <Send :size="16" />
         </button>
       </div>
       <small class="composer-hint">Enter 发送 · Shift + Enter 换行</small>
@@ -127,39 +127,42 @@ defineExpose({ focus, resizeComposer })
 }
 
 .context-chip {
-  max-width: 100%;
+  max-width: calc(100% - 16px);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 0 8px;
+  margin: 8px 8px 0;
   border: 0;
-  border-bottom: 1px solid var(--lb-border-light);
-  border-radius: 0;
-  background: transparent;
-  padding: 6px 2px 5px;
+  border-radius: 999px;
+  background: var(--lb-surface-hover);
+  padding: 3px 4px 3px 8px;
   color: var(--lb-text-muted);
   font-size: 11px;
+  line-height: 1.4;
 }
 
 .context-chip strong {
   max-width: 180px;
   overflow: hidden;
   color: var(--lb-text);
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .context-chip button {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: var(--lb-radius-sm);
+  border-radius: 999px;
   background: transparent;
   padding: 0;
   color: var(--lb-text-muted);
+  font-size: 12px;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -171,15 +174,16 @@ defineExpose({ focus, resizeComposer })
 }
 
 .context-add {
-  width: calc(100% - 20px);
   display: block;
-  margin: 0 10px;
+  width: fit-content;
+  margin: 8px 10px 0;
   border: 0;
-  border-bottom: 1px solid var(--lb-border-light);
   background: transparent;
-  padding: 6px 0 5px;
+  padding: 0;
   color: var(--lb-text-muted);
-  font-size: 12px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
   cursor: pointer;
 }
 
@@ -197,7 +201,7 @@ defineExpose({ focus, resizeComposer })
   border: 0;
   border-radius: 0;
   background: var(--lb-surface);
-  padding: 9px 8px 7px 10px;
+  padding: 8px 8px 8px 10px;
 }
 
 .composer-box textarea {
@@ -217,39 +221,44 @@ defineExpose({ focus, resizeComposer })
 }
 
 .send-button {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   display: grid;
   flex-shrink: 0;
   place-items: center;
   border: 0;
   border-radius: var(--lb-radius-md);
-  /* The only always-on accent surface: it marks "there is something to send". */
-  background: var(--lb-accent);
-  color: #fff;
+  /* Same weight as every other primary action in the app: the inverse surface,
+     not a saturated accent — the panel stays monochrome like the editor. */
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
   cursor: pointer;
   transition:
     background var(--lb-motion-fast),
+    color var(--lb-motion-fast),
     opacity var(--lb-motion-fast),
     transform var(--lb-motion-fast);
 }
 
 .send-button:hover:not(:disabled) {
-  background: var(--lb-accent-strong);
+  background: color-mix(in srgb, var(--lb-inverse-bg) 86%, var(--lb-inverse-text));
 }
 
 .send-button:active:not(:disabled) {
   transform: scale(0.96);
 }
 
+/* Nothing to send reads as a quiet ghost button; a faded accent square looked
+   like a rendering bug rather than a disabled control. */
 .send-button:disabled {
-  opacity: 0.28;
+  background: var(--lb-surface-hover);
+  color: var(--lb-text-faint);
   cursor: not-allowed;
 }
 
 .stop-button {
   background: var(--lb-danger);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0;
 }
 

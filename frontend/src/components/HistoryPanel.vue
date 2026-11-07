@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Clock, Close, Refresh, RefreshLeft } from '@element-plus/icons-vue'
+import { Clock, RefreshCw, RotateCcw, X } from '@lucide/vue'
 import { getNoteHistory, listNoteHistories, restoreNoteHistory } from '@/api/note'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -167,11 +167,11 @@ function summarizeCodeBlock(code: string) {
       </div>
       <div class="panel-actions lb-side-panel-actions">
         <button type="button" class="text-action" aria-label="刷新历史版本" @click="load">
-          <el-icon><Refresh /></el-icon>
+          <RefreshCw :size="15" />
           刷新
         </button>
         <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭历史版本" @click="emit('close')">
-          <el-icon><Close /></el-icon>
+          <X :size="16" />
         </button>
       </div>
     </header>
@@ -203,7 +203,7 @@ function summarizeCodeBlock(code: string) {
               </div>
               <p>{{ currentSummary }}</p>
               <small>
-                <el-icon><Clock /></el-icon>
+                <Clock :size="13" />
                 {{ formatTime(activeNote.updatedAt) }}
               </small>
             </div>
@@ -224,7 +224,7 @@ function summarizeCodeBlock(code: string) {
               </div>
               <p>{{ cleanSummary(rev.excerpt) || '空白内容' }}</p>
               <small>
-                <el-icon><Clock /></el-icon>
+                <Clock :size="13" />
                 {{ formatTime(rev.createdAt) }}
               </small>
             </div>
@@ -249,7 +249,7 @@ function summarizeCodeBlock(code: string) {
             />
             <div class="preview-actions">
               <button type="button" class="restore-action" @click="restore(selected)">
-                <el-icon><RefreshLeft /></el-icon>
+                <RotateCcw :size="14" />
                 恢复到此版本
               </button>
             </div>
@@ -489,10 +489,6 @@ function summarizeCodeBlock(code: string) {
   font-size: 11px;
 }
 
-.revision-card small .el-icon {
-  font-size: 13px;
-}
-
 .revision-actions {
   display: flex;
   flex-direction: column;
@@ -595,10 +591,6 @@ function summarizeCodeBlock(code: string) {
   transition:
     background-color var(--lb-motion-fast),
     transform var(--lb-motion-fast);
-}
-
-.restore-action .el-icon {
-  font-size: 14px;
 }
 
 .restore-action:active,

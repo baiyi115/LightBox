@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
-import { Delete, Document, EditPen, Plus, Top } from '@element-plus/icons-vue'
+import { ArrowUpToLine, FileText, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { showContextMenu } from '@/composables/useContextMenu'
 import { showUndoToast } from '@/composables/useUndoToast'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
@@ -158,13 +158,13 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
       id: 'open',
       label: '打开页面',
       hint: node.title || '未命名笔记',
-      icon: Document,
+      icon: FileText,
       action: () => workspace.selectNote(node.id),
     },
     {
       id: 'rename',
       label: '重命名',
-      icon: EditPen,
+      icon: Pencil,
       action: () => startRename(node),
     },
     {
@@ -178,7 +178,7 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
           {
             id: 'root',
             label: '移到顶层',
-            icon: Top,
+            icon: ArrowUpToLine,
             action: () => moveToRoot(node),
           },
         ]
@@ -187,7 +187,7 @@ function openContextMenu(node: NoteTreeNode, event: MouseEvent) {
     {
       id: 'trash',
       label: '移入回收站',
-      icon: Delete,
+      icon: Trash2,
       danger: true,
       action: () => moveToTrash(node),
     },
@@ -232,7 +232,7 @@ function selectPage(noteId: number) {
     <div class="section-head">
       <span>页面</span>
       <button v-if="canEdit" type="button" class="section-action" aria-label="新建页面" @click="createRootPage">
-        <el-icon><Plus /></el-icon>
+        <Plus :size="16" />
       </button>
     </div>
 
@@ -282,7 +282,7 @@ function selectPage(noteId: number) {
   padding: 0 6px 0 8px;
   color: var(--lb-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .section-action {

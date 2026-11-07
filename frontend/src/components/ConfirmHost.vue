@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Close } from '@element-plus/icons-vue'
+import { X } from '@lucide/vue'
 import { closeConfirm, confirmState } from '@/composables/useConfirm'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
@@ -22,7 +22,7 @@ useFocusTrap(panelRef, () => confirmState.open)
         <header class="confirm-head">
           <h3>{{ confirmState.title }}</h3>
           <button type="button" aria-label="关闭" @click="closeConfirm(false)">
-            <el-icon><Close /></el-icon>
+            <X :size="16" />
           </button>
         </header>
         <p>{{ confirmState.message }}</p>

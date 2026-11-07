@@ -429,6 +429,12 @@ a {
   height: 1em;
 }
 
+/* Lucide ships a 2px stroke. The product uses 1.75 everywhere so line icons and
+   the remaining filled glyphs (titles, emoji) read at the same weight. */
+svg.lucide {
+  stroke-width: 1.75;
+}
+
 /* Shared side-panel chrome (inspector / history / trash / agent shell) */
 .lb-side-panel-header {
   min-height: var(--lb-panel-header-height);

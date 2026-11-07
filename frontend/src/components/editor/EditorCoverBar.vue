@@ -32,6 +32,7 @@ const emit = defineEmits<{
       >
         {{ pageCover ? '更换封面' : '添加封面' }}
       </button>
+      <slot name="actions" />
       <button
         v-if="pageCover"
         type="button"

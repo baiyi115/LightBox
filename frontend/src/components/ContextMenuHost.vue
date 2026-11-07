@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
           role="menuitem"
           @click="run(item)"
         >
-          <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
+          <component v-if="item.icon" :is="item.icon" :size="15" class="context-icon" />
           <span v-else class="context-icon-placeholder" />
           <span>
             <strong>{{ item.label }}</strong>
@@ -72,11 +72,11 @@ onBeforeUnmount(() => {
 .context-menu {
   position: fixed;
   z-index: var(--lb-z-popover);
-  width: 252px;
+  width: 240px;
   max-height: min(520px, calc(100vh - 24px));
   overflow-y: auto;
-  padding: 8px 8px 0;
-  border: 1px solid var(--lb-border-strong);
+  padding: 6px 6px 0;
+  border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-lg);
   background: var(--lb-surface);
   box-shadow: var(--lb-shadow-popover);
@@ -104,18 +104,23 @@ onBeforeUnmount(() => {
 
 .context-item {
   width: 100%;
-  min-height: 36px;
+  min-height: 30px;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text);
   text-align: left;
   cursor: pointer;
+}
+
+.context-icon {
+  justify-self: start;
+  color: var(--lb-text-muted);
 }
 
 .context-icon-placeholder {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus } from '@lucide/vue'
 
 const props = defineProps<{
   icon: string | null
@@ -107,7 +107,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
     >
       <span v-if="icon" class="page-icon__emoji">{{ icon }}</span>
       <span v-else class="page-icon__add">
-        <el-icon><Plus /></el-icon>
+        <Plus :size="14" />
         图标
       </span>
     </button>
@@ -174,6 +174,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .page-icon__trigger--empty {
+  height: 22px;
+  min-width: 0;
+  padding: 0 7px;
   opacity: 0.45;
 }
 

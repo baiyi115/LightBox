@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Document, FolderOpened } from '@element-plus/icons-vue'
+import { ArrowRight, FileText, FolderOpen } from '@lucide/vue'
 import type { NoteTreeNode } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
@@ -24,11 +24,12 @@ defineEmits<{
         <button type="button" class="page-directory__link" :disabled="disabled" @click="$emit('open', page.id)">
           <span class="page-directory__icon" aria-hidden="true">
             <span v-if="page.icon">{{ page.icon }}</span>
-            <el-icon v-else><FolderOpened v-if="page.children.length" /><Document v-else /></el-icon>
+            <FolderOpen v-if="page.children.length" :size="15" />
+            <FileText v-else :size="15" />
           </span>
           <span class="page-directory__title">{{ displayNoteTitle(page.title) }}</span>
           <span v-if="page.children.length" class="page-directory__count">{{ page.children.length }} 个子页面</span>
-          <el-icon class="page-directory__arrow" aria-hidden="true"><ArrowRight /></el-icon>
+          <ArrowRight class="page-directory__arrow" :size="14" aria-hidden="true" />
         </button>
       </li>
     </ul>

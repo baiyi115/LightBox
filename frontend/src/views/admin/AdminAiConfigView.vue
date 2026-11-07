@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import VectorIndexMaintenance from '@/components/VectorIndexMaintenance.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Check, Close, Cpu, Hide, Lightning, Refresh, Search, Timer, View } from '@element-plus/icons-vue'
+import { Check, Cpu, Eye, EyeOff, RefreshCw, Search, Timer, X, Zap } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { getAiConfig, testAiConfig, updateAiConfig } from '@/api/admin'
 import { isHandledError } from '@/utils/handledError'
@@ -212,11 +212,11 @@ async function handleTestEmbedding() {
       </div>
       <div class="admin-header__actions">
         <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || saving" @click="loadConfig">
-          <el-icon><Refresh /></el-icon>
+          <RefreshCw :size="15" />
           <span>重新加载</span>
         </button>
         <button type="button" class="admin-btn admin-btn--primary" :disabled="loading || saving" @click="handleSave">
-          <el-icon><Check /></el-icon>
+          <Check :size="15" />
           <span>{{ saving ? '保存中…' : '保存全部配置' }}</span>
         </button>
       </div>
@@ -232,7 +232,7 @@ async function handleTestEmbedding() {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">全站 AI 开关</span>
-            <el-icon class="admin-stat-card__icon"><Lightning /></el-icon>
+            <Zap class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             <span :class="currentConfig?.enabled ? 'text-green' : 'text-muted'">
@@ -245,7 +245,7 @@ async function handleTestEmbedding() {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">对话大模型</span>
-            <el-icon class="admin-stat-card__icon"><Cpu /></el-icon>
+            <Cpu class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             <span class="stat-text-truncate" :title="currentConfig?.model || ''">
@@ -258,7 +258,7 @@ async function handleTestEmbedding() {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">向量语义检索 (RAG)</span>
-            <el-icon class="admin-stat-card__icon"><Search /></el-icon>
+            <Search class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             <span :class="currentConfig?.vectorSearchEnabled ? 'text-green' : 'text-amber'">
@@ -271,7 +271,7 @@ async function handleTestEmbedding() {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">用户每日免费配额</span>
-            <el-icon class="admin-stat-card__icon"><Timer /></el-icon>
+            <Timer class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             {{ currentConfig?.dailyFreeQuota === 0 ? '无限制' : `${currentConfig?.dailyFreeQuota} 次/天` }}
@@ -336,7 +336,7 @@ async function handleTestEmbedding() {
           >
             <div class="test-result-header">
               <span class="test-title">
-                <el-icon><component :is="chatTestResult.success ? Check : Close" /></el-icon>
+                <component :is="chatTestResult.success ? Check : X" :size="14" />
                 {{ chatTestResult.success ? '对话连接测试成功' : '对话连接测试失败' }}
               </span>
               <span v-if="chatTestResult.latencyMs != null" class="test-latency">
@@ -353,7 +353,7 @@ async function handleTestEmbedding() {
               :disabled="testingChat"
               @click="handleTestChat"
             >
-              <el-icon><Lightning /></el-icon>
+              <Zap :size="15" />
               <span>{{ testingChat ? '正在测试对话连接…' : '测试对话模型连接' }}</span>
             </button>
           </div>
@@ -450,7 +450,7 @@ async function handleTestEmbedding() {
                   @click="showEmbeddingApiKey = !showEmbeddingApiKey"
                   :title="showEmbeddingApiKey ? '隐藏独立 Key' : '显示独立 Key'"
                 >
-                  <el-icon><component :is="showEmbeddingApiKey ? Hide : View" /></el-icon>
+                  <component :is="showEmbeddingApiKey ? EyeOff : Eye" :size="15" />
                 </button>
               </div>
               <span class="admin-hint">
@@ -467,7 +467,7 @@ async function handleTestEmbedding() {
           >
             <div class="test-result-header">
               <span class="test-title">
-                <el-icon><component :is="embeddingTestResult.success ? Check : Close" /></el-icon>
+                <component :is="embeddingTestResult.success ? Check : X" :size="14" />
                 {{ embeddingTestResult.success ? 'Embedding 向量测试通过' : 'Embedding 向量测试失败' }}
               </span>
               <div class="test-tags">
@@ -489,7 +489,7 @@ async function handleTestEmbedding() {
               :disabled="testingEmbedding"
               @click="handleTestEmbedding"
             >
-              <el-icon><Search /></el-icon>
+              <Search :size="15" />
               <span>{{ testingEmbedding ? '正在测试 Embedding…' : '测试 Embedding 端点连通性' }}</span>
             </button>
           </div>
@@ -536,7 +536,7 @@ async function handleTestEmbedding() {
 
           <div class="submit-footer">
             <button type="button" class="admin-btn admin-btn--primary" :disabled="saving" @click="handleSave">
-              <el-icon><Check /></el-icon>
+              <Check :size="15" />
               <span>{{ saving ? '正在保存全部配置…' : '保存全部配置' }}</span>
             </button>
           </div>
@@ -645,7 +645,7 @@ async function handleTestEmbedding() {
 
 .test-dim-tag,
 .test-latency {
-  font-size: 11.5px;
+  font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   background: rgba(0, 0, 0, 0.06);
   padding: 2px 6px;
@@ -654,7 +654,7 @@ async function handleTestEmbedding() {
 
 .test-msg {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
   word-break: break-all;
 }

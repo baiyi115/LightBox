@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Clock, Close, Delete, Document, MagicStick, Plus, Search, StarFilled } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Clock, FileText, Plus, Search, Sparkles, Star, Trash2, X } from '@lucide/vue'
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import type { NoteSearchItem, NoteSummary } from '@/types/api'
@@ -83,7 +83,18 @@ watch(keyword, (value) => {
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
   searchController?.abort()
+  window.removeEventListener('keydown', onWindowKeydown)
 })
+
+// Escape is handled at the window level: the dialog is teleported and the
+// focus trap can hand focus back to the trigger while the dialog is still open.
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !props.modelValue) return
+  event.stopPropagation()
+  close()
+}
+
+onMounted(() => window.addEventListener('keydown', onWindowKeydown))
 
 function close() {
   emit('update:modelValue', false)
@@ -214,7 +225,7 @@ function escapeHtml(value: string) {
 
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="search-mask" @click.self="close" @keydown.esc.stop.prevent="close">
+    <div v-if="visible" class="search-mask" @click.self="close">
       <section
         ref="dialogRef"
         class="search-dialog"
@@ -224,7 +235,7 @@ function escapeHtml(value: string) {
         tabindex="-1"
       >
         <header class="search-dialog__header">
-          <el-icon><Search /></el-icon>
+          <Search :size="16" />
           <input
             ref="inputRef"
             v-model="keyword"
@@ -237,7 +248,7 @@ function escapeHtml(value: string) {
           />
           <kbd>Enter</kbd>
           <button type="button" aria-label="关闭搜索" @click="close">
-            <el-icon><Close /></el-icon>
+            <X :size="16" />
           </button>
         </header>
 
@@ -245,7 +256,7 @@ function escapeHtml(value: string) {
           <!-- AI RAG Ask Card / Quick Trigger -->
           <div v-if="keyword.trim()" class="search-ai-container">
             <button type="button" class="ai-trigger-btn" @click="askAgent">
-              <el-icon class="ai-spark-icon"><MagicStick /></el-icon>
+              <Sparkles class="ai-spark-icon" :size="15" />
               <span class="ai-trigger-text">
                 向 AI 提问：“<strong>{{ keyword.trim() }}</strong
                 >”
@@ -279,7 +290,7 @@ function escapeHtml(value: string) {
                   >
                     <span class="search-result__mark" aria-hidden="true">
                       <span v-if="item.icon">{{ item.icon }}</span>
-                      <el-icon v-else><Document /></el-icon>
+                      <FileText v-else :size="15" />
                     </span>
                     <span class="search-result__body">
                       <span class="search-result__title" v-html="titleHighlightHtml(item.title)" />
@@ -302,23 +313,21 @@ function escapeHtml(value: string) {
             <section class="command-section">
               <div class="command-section__label">快速操作</div>
               <button type="button" @click="runCommand('new-note')">
-                <el-icon><Plus /></el-icon><span>新建页面</span><kbd>Ctrl N</kbd>
+                <Plus :size="15" /><span>新建页面</span><kbd>Ctrl N</kbd>
               </button>
               <button type="button" @click="runCommand('open-ai')">
-                <el-icon><MagicStick /></el-icon><span>打开 LightBox AI</span><kbd>Ctrl ⇧ A</kbd>
+                <Sparkles :size="15" /><span>打开 LightBox AI</span><kbd>Ctrl ⇧ A</kbd>
               </button>
               <button type="button" @click="runCommand('open-trash')">
-                <el-icon><Delete /></el-icon><span>打开回收站</span>
+                <Trash2 :size="15" /><span>打开回收站</span>
               </button>
             </section>
             <section v-if="recentNotes.length" class="command-section">
-              <div class="command-section__label">
-                <el-icon><Clock /></el-icon>最近页面
-              </div>
+              <div class="command-section__label"><Clock :size="15" />最近页面</div>
               <button v-for="note in recentNotes" :key="note.id" type="button" @click="openNote(note.id)">
                 <span class="search-result__mark" aria-hidden="true">
-                  <el-icon v-if="note.pinned"><StarFilled /></el-icon>
-                  <el-icon v-else><Clock /></el-icon>
+                  <Star v-if="note.pinned" :size="15" fill="currentColor" />
+                  <Clock v-else :size="15" />
                 </span>
                 <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>
                 <small>{{ formatShortTime(note.updatedAt) }}</small>
@@ -344,7 +353,7 @@ function escapeHtml(value: string) {
 }
 
 .search-dialog {
-  width: min(680px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
   max-height: min(620px, 72vh);
   display: flex;
   flex-direction: column;
@@ -374,6 +383,12 @@ function escapeHtml(value: string) {
   color: var(--lb-text-strong);
   font: inherit;
   font-size: 15px;
+}
+
+/* The dialog has its own close button; the native search clear icon would sit
+   next to it and read as a second, competing X. */
+.search-dialog__header input::-webkit-search-cancel-button {
+  display: none;
 }
 
 .search-dialog__header button {
@@ -429,7 +444,7 @@ kbd {
   border: 0;
   border-radius: var(--lb-radius-lg);
   background: transparent;
-  padding: 10px 12px;
+  padding: 8px 10px;
   text-align: left;
   cursor: pointer;
 }
@@ -465,8 +480,8 @@ kbd {
 
 .search-result__title {
   color: var(--lb-text-strong);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .search-result__meta {
@@ -515,20 +530,20 @@ kbd {
 }
 
 .command-section__label {
-  min-height: 28px;
+  min-height: 26px;
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
+  padding: 0 10px;
   color: var(--lb-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
 .command-section > button {
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
@@ -577,7 +592,7 @@ kbd {
   border-radius: var(--lb-radius-md);
   background: var(--lb-surface-subtle);
   color: var(--lb-text);
-  font-size: 13.5px;
+  font-size: 13px;
   cursor: pointer;
   text-align: left;
   transition:

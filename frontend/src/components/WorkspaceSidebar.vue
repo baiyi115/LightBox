@@ -2,17 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import {
-  ArrowDown,
-  CollectionTag,
-  Delete,
-  Fold,
-  MagicStick,
-  Moon,
-  Search,
-  Sunny,
-  SwitchButton,
-} from '@element-plus/icons-vue'
+import { ChevronDown, LogOut, MessageCircle, Moon, PanelLeftClose, Search, Sun, Tag, Trash2 } from '@lucide/vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
@@ -151,7 +141,7 @@ onBeforeUnmount(() => {
             <strong>LightBox</strong>
             <small>{{ auth.user?.username ?? '个人知识库' }}</small>
           </span>
-          <el-icon class="brand-mark__chevron"><ArrowDown /></el-icon>
+          <ChevronDown class="brand-mark__chevron" :size="15" />
         </button>
         <button
           type="button"
@@ -160,7 +150,7 @@ onBeforeUnmount(() => {
           title="收起侧栏"
           @click.stop="$emit('collapse')"
         >
-          <el-icon><Fold /></el-icon>
+          <PanelLeftClose :size="16" />
         </button>
       </div>
 
@@ -206,14 +196,14 @@ onBeforeUnmount(() => {
           导出工作区 ZIP
         </button>
         <button type="button" class="account-menu__item danger" @click="logout">
-          <el-icon><SwitchButton /></el-icon>
+          <LogOut :size="15" />
           {{ mode === 'DEMO' ? '结束演示' : mode === 'TEMPLATE' ? '退出模板' : '退出登录' }}
         </button>
       </div>
 
       <div class="quick-actions" aria-label="工作区快捷操作">
         <button type="button" class="quick-action" title="搜索" aria-label="搜索" @click="$emit('search')">
-          <el-icon><Search /></el-icon>
+          <Search :size="16" />
           <span>搜索</span>
         </button>
         <button
@@ -224,7 +214,7 @@ onBeforeUnmount(() => {
           :disabled="!canUseAgent"
           @click="$emit('ai')"
         >
-          <el-icon><MagicStick /></el-icon>
+          <MessageCircle :size="16" />
           <span>AI 问答</span>
         </button>
       </div>
@@ -254,7 +244,7 @@ onBeforeUnmount(() => {
           :class="{ 'nav-row--active': activeTagId === tag.id }"
           @click="selectTag(tag.id)"
         >
-          <el-icon :style="{ color: tag.color || undefined }"><CollectionTag /></el-icon>
+          <Tag :size="15" :style="{ color: tag.color || undefined }" />
           <span>{{ tag.name }}</span>
         </button>
         <p v-if="tags.length === 0" class="sidebar-empty">还没有标签</p>
@@ -269,7 +259,7 @@ onBeforeUnmount(() => {
         aria-label="回收站"
         @click="openTrash"
       >
-        <el-icon><Delete /></el-icon>
+        <Trash2 :size="16" />
         <span>回收站</span>
       </button>
       <button
@@ -280,7 +270,8 @@ onBeforeUnmount(() => {
         :title="isDark ? '浅色模式' : '夜间模式'"
         @click="toggleTheme"
       >
-        <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
+        <Sun v-if="isDark" :size="16" />
+        <Moon v-else :size="16" />
       </button>
     </div>
   </aside>
@@ -367,7 +358,7 @@ onBeforeUnmount(() => {
 
 .brand-mark__chevron {
   color: var(--lb-text-faint);
-  transition: transform 0.15s ease;
+  transition: transform var(--lb-motion-fast);
 }
 
 .brand-mark[aria-expanded='true'] .brand-mark__chevron {
@@ -452,16 +443,17 @@ onBeforeUnmount(() => {
 
 .account-menu__item {
   width: 100%;
-  min-height: 34px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 2px;
   border: 0;
   border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-muted);
   padding: 0 8px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -494,12 +486,12 @@ onBeforeUnmount(() => {
   color: var(--lb-text-muted);
   padding: 0 8px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    border-color var(--lb-motion-fast);
 }
 
 .quick-action:hover {
@@ -516,7 +508,7 @@ onBeforeUnmount(() => {
   color: var(--lb-text-strong);
 }
 
-.quick-action--ai :deep(.el-icon) {
+.quick-action--ai :deep(svg) {
   color: var(--lb-accent-strong);
 }
 
@@ -535,8 +527,8 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
 }
 
 .sidebar-scroll {

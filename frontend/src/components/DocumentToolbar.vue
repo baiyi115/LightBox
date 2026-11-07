@@ -2,18 +2,7 @@
 import { computed, ref } from 'vue'
 import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { storeToRefs } from 'pinia'
-import {
-  Clock,
-  CopyDocument,
-  Expand,
-  List,
-  Menu,
-  MoreFilled,
-  Operation,
-  Share,
-  Star,
-  StarFilled,
-} from '@element-plus/icons-vue'
+import { Copy, Ellipsis, History, List, Menu, PanelLeftOpen, Share2, SlidersHorizontal, Star } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
@@ -115,7 +104,7 @@ function copyShareLink() {
   <header class="document-toolbar">
     <div class="toolbar-left">
       <button type="button" class="toolbar-icon toolbar-mobile-menu" aria-label="打开工作区导航" @click="emit('menu')">
-        <el-icon><Menu /></el-icon>
+        <Menu :size="16" />
       </button>
       <button
         v-if="sidebarCollapsed"
@@ -125,10 +114,10 @@ function copyShareLink() {
         title="展开侧栏"
         @click="emit('toggleSidebar')"
       >
-        <el-icon><Expand /></el-icon>
+        <PanelLeftOpen :size="16" />
       </button>
       <button type="button" class="toolbar-icon toolbar-list-button" aria-label="打开笔记列表" @click="emit('notes')">
-        <el-icon><List /></el-icon>
+        <List :size="16" />
       </button>
       <nav v-if="parentCrumb" class="toolbar-path" aria-label="页面路径">
         <button type="button" class="toolbar-path__crumb" @click="openParentPage">{{ parentCrumb.label }}</button>
@@ -172,26 +161,26 @@ function copyShareLink() {
         :disabled="!activeNote || shareLoading"
         @click="emit('share')"
       >
-        <el-icon><Share /></el-icon>
+        <Share2 :size="16" />
         分享
       </button>
       <details ref="moreMenuRef" class="toolbar-more">
         <summary class="toolbar-icon" aria-label="更多页面操作" title="更多页面操作">
-          <el-icon><MoreFilled /></el-icon>
+          <Ellipsis :size="16" />
         </summary>
         <div class="toolbar-more__menu">
           <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(togglePin)">
-            <el-icon><StarFilled v-if="activeNote?.pinned" /><Star v-else /></el-icon>
+            <Star :size="15" :fill="activeNote?.pinned ? 'currentColor' : 'none'" />
             {{ activeNote?.pinned ? '取消收藏' : '收藏页面' }}
           </button>
           <button type="button" :disabled="!publicShareUrl" @click="runFromMoreMenu(copyShareLink)">
-            <el-icon><CopyDocument /></el-icon>复制分享链接
+            <Copy :size="15" />复制分享链接
           </button>
           <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(() => emit('inspector'))">
-            <el-icon><Operation /></el-icon>页面属性
+            <SlidersHorizontal :size="15" />页面属性
           </button>
           <button type="button" :disabled="!activeNote" @click="runFromMoreMenu(() => emit('history'))">
-            <el-icon><Clock /></el-icon>历史版本
+            <History :size="15" />历史版本
           </button>
         </div>
       </details>

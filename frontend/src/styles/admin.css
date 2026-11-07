@@ -16,10 +16,10 @@
 
 .admin-header__content h1 {
   margin: 0 0 6px;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
   color: var(--lb-text-strong);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .admin-header__content p {
@@ -67,12 +67,12 @@
   background: var(--lb-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+    border-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
 }
 
 .admin-stat-card:hover {
-  border-color: var(--lb-border-hover, #d0d5dd);
+  border-color: var(--lb-border-strong);
 }
 
 .admin-stat-card__head {
@@ -169,7 +169,7 @@
 }
 
 .admin-required {
-  color: var(--lb-danger, #ef4444);
+  color: var(--lb-danger);
   margin-left: 2px;
   font-style: normal;
 }
@@ -187,8 +187,8 @@
   font-size: 14px;
   font-family: inherit;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color var(--lb-motion-fast),
+    box-shadow var(--lb-motion-fast);
 }
 
 .admin-input {
@@ -205,8 +205,8 @@
 .admin-textarea:focus,
 .admin-select:focus {
   outline: none;
-  border-color: var(--lb-accent);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+  border-color: var(--lb-border-focus);
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
 }
 
 .admin-hint {
@@ -220,7 +220,7 @@
   border-radius: var(--lb-radius-sm);
   background: var(--lb-surface-hover);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 /* Checkbox and Toggle Cards */
@@ -234,18 +234,18 @@
   background: var(--lb-surface-subtle);
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    background-color 0.15s;
+    border-color var(--lb-motion-fast),
+    background-color var(--lb-motion-fast);
 }
 
 .admin-checkbox-card:hover {
-  border-color: var(--lb-border-hover, #d0d5dd);
+  border-color: var(--lb-border-strong);
   background: var(--lb-surface-hover);
 }
 
 .admin-checkbox-card.is-active {
-  border-color: rgba(16, 185, 129, 0.4);
-  background: rgba(16, 185, 129, 0.04);
+  border-color: color-mix(in srgb, var(--lb-green-text) 40%, transparent);
+  background: color-mix(in srgb, var(--lb-green-bg) 70%, transparent);
 }
 
 .admin-checkbox-card input[type='checkbox'] {
@@ -278,32 +278,36 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 16px;
+  height: 34px;
+  padding: 0 14px;
   border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-md);
   background: var(--lb-surface);
   color: var(--lb-text);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition:
+    background-color var(--lb-motion-fast),
+    border-color var(--lb-motion-fast),
+    color var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
 }
 
 .admin-btn:hover:not(:disabled) {
   background: var(--lb-surface-hover);
-  border-color: var(--lb-border-hover, #d0d5dd);
+  border-color: var(--lb-border-strong);
 }
 
 .admin-btn--primary {
   border-color: transparent;
-  background: var(--lb-accent);
-  color: #ffffff;
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
 }
 
 .admin-btn--primary:hover:not(:disabled) {
-  background: var(--lb-accent-strong);
+  background: color-mix(in srgb, var(--lb-inverse-bg) 86%, var(--lb-text-strong));
   border-color: transparent;
 }
 
@@ -312,14 +316,14 @@
 }
 
 .admin-btn--danger {
-  border-color: rgba(239, 68, 68, 0.3);
-  color: var(--lb-danger, #ef4444);
+  border-color: color-mix(in srgb, var(--lb-danger) 30%, transparent);
+  color: var(--lb-danger);
   background: var(--lb-surface);
 }
 
 .admin-btn--danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.08);
-  border-color: var(--lb-danger, #ef4444);
+  background: var(--lb-danger-soft);
+  border-color: var(--lb-danger);
 }
 
 .admin-btn--sm {
@@ -345,18 +349,18 @@
 }
 
 .admin-badge--success {
-  background: rgba(46, 125, 79, 0.12);
-  color: #2e7d4f;
+  background: var(--lb-green-bg);
+  color: var(--lb-green-text);
 }
 
 .admin-badge--warning {
-  background: rgba(217, 119, 6, 0.12);
-  color: #b45309;
+  background: var(--lb-yellow-bg);
+  color: var(--lb-yellow-text);
 }
 
 .admin-badge--danger {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: var(--lb-danger-soft);
+  color: var(--lb-danger);
 }
 
 .admin-badge--neutral {
@@ -415,13 +419,13 @@
   height: 100%;
   background: var(--lb-accent);
   border-radius: var(--lb-radius-sm);
-  transition: width 0.3s ease;
+  transition: width var(--lb-motion-panel);
 }
 
 .admin-progress__bar--warning {
-  background: #f59e0b;
+  background: var(--lb-warning);
 }
 
 .admin-progress__bar--danger {
-  background: #ef4444;
+  background: var(--lb-danger);
 }

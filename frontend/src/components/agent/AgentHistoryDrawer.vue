@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Close, Delete } from '@element-plus/icons-vue'
+import { Trash2, X } from '@lucide/vue'
 import type { AgentConversation } from '@/api/agent'
 import { formatShortTime } from '@/utils/formatTime'
 
@@ -31,7 +31,7 @@ const emit = defineEmits<{
           <small>{{ conversationTotal }} 个对话</small>
         </div>
         <button type="button" aria-label="关闭历史记录" @click="emit('close')">
-          <el-icon><Close /></el-icon>
+          <X :size="16" />
         </button>
       </header>
       <div class="history-list lb-scroll">
@@ -60,7 +60,7 @@ const emit = defineEmits<{
             aria-label="删除对话"
             @click="emit('remove', conversation)"
           >
-            <el-icon><Delete /></el-icon>
+            <Trash2 :size="15" />
           </button>
         </div>
         <button v-if="hasMore" type="button" class="history-more" :disabled="loading" @click="emit('load-more')">

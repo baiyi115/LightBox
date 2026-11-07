@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Delete, DocumentCopy, Odometer, Refresh, User, View } from '@element-plus/icons-vue'
+import { Eye, Files, Gauge, RefreshCw, Trash2, UserRound } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { getDemoMetrics, revokeAllDemoSessions } from '@/api/admin'
 import { confirmAction } from '@/composables/useConfirm'
@@ -113,7 +113,7 @@ const aiUsagePct = computed(() => {
           :disabled="loading || busy"
           @click="() => reload(false)"
         >
-          <el-icon><Refresh /></el-icon>
+          <RefreshCw :size="15" />
           <span>手动刷新</span>
         </button>
 
@@ -123,7 +123,7 @@ const aiUsagePct = computed(() => {
           :disabled="busy || !metrics?.activeSessions"
           @click="revokeAll"
         >
-          <el-icon><Delete /></el-icon>
+          <Trash2 :size="15" />
           <span>吊销全部会话</span>
         </button>
       </div>
@@ -140,7 +140,7 @@ const aiUsagePct = computed(() => {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">沙箱全局状态</span>
-            <el-icon class="admin-stat-card__icon"><Odometer /></el-icon>
+            <Gauge class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             <span :class="metrics.enabled ? 'text-green' : 'text-muted'">
@@ -154,7 +154,7 @@ const aiUsagePct = computed(() => {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">线上快照版本 ID</span>
-            <el-icon class="admin-stat-card__icon"><DocumentCopy /></el-icon>
+            <Files class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">
             {{ metrics.publishedReleaseId ? `Release #${metrics.publishedReleaseId}` : '未发布' }}
@@ -166,7 +166,7 @@ const aiUsagePct = computed(() => {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">公开匿名访客会话</span>
-            <el-icon class="admin-stat-card__icon"><User /></el-icon>
+            <UserRound class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">{{ metrics.publicSessions }}</div>
           <span class="admin-stat-card__desc">通过免登录入口进入</span>
@@ -176,7 +176,7 @@ const aiUsagePct = computed(() => {
         <article class="admin-stat-card">
           <div class="admin-stat-card__head">
             <span class="admin-stat-card__label">预览码授权会话</span>
-            <el-icon class="admin-stat-card__icon"><View /></el-icon>
+            <Eye class="admin-stat-card__icon" :size="16" />
           </div>
           <div class="admin-stat-card__value">{{ metrics.previewSessions }}</div>
           <span class="admin-stat-card__desc">使用管理员预览码进入</span>
@@ -310,7 +310,7 @@ const aiUsagePct = computed(() => {
   align-items: center;
   justify-content: space-between;
   margin-top: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 @media (max-width: 768px) {

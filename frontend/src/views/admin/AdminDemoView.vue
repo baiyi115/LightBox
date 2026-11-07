@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { Check, Lock, Refresh, Unlock } from '@element-plus/icons-vue'
+import { Check, Lock, LockOpen, RefreshCw } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import { getDemoConfig, getSiteConfig, updateDemoConfig, updateSiteConfig } from '@/api/admin'
 import { confirmAction } from '@/composables/useConfirm'
@@ -139,11 +139,11 @@ async function toggleRegistration() {
       </div>
       <div class="admin-header__actions">
         <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || saving" @click="reload">
-          <el-icon><Refresh /></el-icon>
+          <RefreshCw :size="15" />
           <span>刷新配置</span>
         </button>
         <button type="button" class="admin-btn admin-btn--primary" :disabled="loading || saving" @click="save">
-          <el-icon><Check /></el-icon>
+          <Check :size="15" />
           <span>{{ saving ? '保存中…' : '保存沙箱设置' }}</span>
         </button>
       </div>
@@ -170,7 +170,7 @@ async function toggleRegistration() {
             :disabled="togglingSite"
             @click="toggleRegistration"
           >
-            <el-icon><component :is="site?.registrationEnabled ? Lock : Unlock" /></el-icon>
+            <component :is="site?.registrationEnabled ? Lock : LockOpen" :size="15" />
             <span>{{ site?.registrationEnabled ? '关闭新用户注册' : '开启新用户注册' }}</span>
           </button>
         </div>
@@ -297,7 +297,7 @@ async function toggleRegistration() {
 
         <div class="submit-footer">
           <button type="button" class="admin-btn admin-btn--primary" :disabled="saving" @click="save">
-            <el-icon><Check /></el-icon>
+            <Check :size="15" />
             <span>{{ saving ? '正在保存…' : '保存沙箱设置' }}</span>
           </button>
         </div>

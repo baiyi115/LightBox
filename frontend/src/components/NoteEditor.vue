@@ -7,17 +7,17 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  ChatDotRound,
-  ChatLineRound,
-  CopyDocument,
-  Delete,
-  Document,
+  Copy,
+  FileText,
   Link,
-  MagicStick,
-  Memo,
-  Promotion,
-  Scissor,
-} from '@element-plus/icons-vue'
+  MessageCircle,
+  MessageSquareText,
+  Scissors,
+  Send,
+  Sparkles,
+  StickyNote,
+  Trash2,
+} from '@lucide/vue'
 // Vditor is ~294 kB (72 kB gzip). Import it lazily in initEditor so entering the
 // workspace without opening a note never downloads the editor bundle.
 import type Vditor from 'vditor'
@@ -2734,21 +2734,27 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
           @toggle-picker="toggleCoverPicker"
           @set="applyPageCover"
           @clear="applyPageCover(null)"
-        />
+        >
+          <!-- Empty state keeps the two "add" affordances on one row above the
+               title; a chosen icon gets its own larger slot above the title. -->
+          <template #actions>
+            <PageIconPicker v-if="!detail.icon" :icon="null" @select="applyPageIcon" />
+          </template>
+        </EditorCoverBar>
         <header class="editor-head">
-          <div class="title-row">
-            <PageIconPicker :icon="detail.icon ?? null" @select="applyPageIcon" />
-            <input
-              v-model="title"
-              class="title-input"
-              name="note-title"
-              aria-label="笔记标题"
-              autocomplete="off"
-              placeholder="未命名笔记"
-              @input="onTitleInput"
-              @blur="flushPendingSave(true)"
-            />
+          <div v-if="detail.icon" class="editor-head__icon">
+            <PageIconPicker :icon="detail.icon" @select="applyPageIcon" />
           </div>
+          <input
+            v-model="title"
+            class="title-input"
+            name="note-title"
+            aria-label="笔记标题"
+            autocomplete="off"
+            placeholder="未命名笔记"
+            @input="onTitleInput"
+            @blur="flushPendingSave(true)"
+          />
           <div class="editor-meta" aria-label="页面信息">
             <span v-if="detail.updatedAt" class="editor-meta__time"
               >更新于 {{ formatShortTime(detail.updatedAt) }}</span
@@ -2807,7 +2813,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
           <Teleport to="body">
             <div v-if="slashVisible" ref="slashMenuEl" class="slash-menu lb-scroll" :style="slashMenuStyle">
               <div class="slash-menu__search">
-                <el-icon><MagicStick /></el-icon>
+                <Sparkles :size="14" />
                 <span>{{ slashQuery ? `搜索 ${slashQuery}` : '输入 / 快速插入区块' }}</span>
               </div>
               <div v-for="group in slashCommandGroups" :key="group.label" class="slash-group">
@@ -2823,7 +2829,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                   @click="applySlashCommand(command)"
                 >
                   <span class="slash-command__mark" aria-hidden="true">
-                    <el-icon><component :is="command.icon" /></el-icon>
+                    <component :is="command.icon" :size="15" />
                   </span>
                   <span class="slash-command__body">
                     <strong>{{ command.label }}</strong>
@@ -2836,7 +2842,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
             <div v-if="wikiVisible" ref="wikiMenuEl" class="slash-menu wiki-page-menu lb-scroll" :style="wikiMenuStyle">
               <div class="slash-menu__search">
-                <el-icon><Link /></el-icon>
+                <Link :size="14" />
                 <span>{{ wikiQuery ? `搜索页面 ${wikiQuery}` : '输入 [[ 链接到页面' }}</span>
               </div>
               <button
@@ -2850,7 +2856,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 @click="applyWikiPage(page)"
               >
                 <span class="slash-command__mark" aria-hidden="true">
-                  <el-icon><Document /></el-icon>
+                  <FileText :size="15" />
                 </span>
                 <span class="slash-command__body">
                   <strong>{{ page.title || '未命名页面' }}</strong>
@@ -2877,7 +2883,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="AI 改写"
                 @click="applySelectionAction((range) => aiOperate('rewrite', selectedTextForToolbar, range))"
               >
-                <el-icon><MagicStick /></el-icon>
+                <Sparkles :size="14" />
                 <span>改写</span>
               </button>
               <button
@@ -2887,7 +2893,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="AI 总结"
                 @click="applySelectionAction((range) => aiOperate('summarize', selectedTextForToolbar, range))"
               >
-                <el-icon><ChatDotRound /></el-icon>
+                <MessageCircle :size="14" />
                 <span>总结</span>
               </button>
               <button
@@ -2897,7 +2903,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="AI 翻译"
                 @click="applySelectionAction((range) => aiOperate('translate', selectedTextForToolbar, range))"
               >
-                <el-icon><Promotion /></el-icon>
+                <Send :size="14" />
                 <span>翻译</span>
               </button>
               <span class="selection-toolbar__divider" />
@@ -2943,7 +2949,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 :disabled="isSelectionFormatDisabled('inline-code')"
                 @click="applySelectionAction((range) => toggleSelectionFormat('inline-code', range))"
               >
-                <el-icon><Memo /></el-icon>
+                <StickyNote :size="16" />
               </button>
               <button
                 type="button"
@@ -2954,7 +2960,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 :disabled="isSelectionFormatDisabled('quote')"
                 @click="applySelectionAction((range) => toggleSelectionFormat('quote', range))"
               >
-                <el-icon><ChatLineRound /></el-icon>
+                <MessageSquareText :size="16" />
               </button>
               <button
                 type="button"
@@ -2964,7 +2970,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 :disabled="isSelectionFormatDisabled('bold')"
                 @click="applySelectionAction((range) => toggleSelectionLink(range))"
               >
-                <el-icon><Link /></el-icon>
+                <Link :size="16" />
               </button>
               <span class="selection-toolbar__divider" />
               <button
@@ -2974,7 +2980,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="复制"
                 @click="applySelectionAction(() => copySelectedText(selectedTextForToolbar))"
               >
-                <el-icon><CopyDocument /></el-icon>
+                <Copy :size="14" />
                 <span>复制</span>
               </button>
               <button
@@ -2984,7 +2990,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="剪切"
                 @click="applySelectionAction((range) => cutSelectedText(selectedTextForToolbar, range))"
               >
-                <el-icon><Scissor /></el-icon>
+                <Scissors :size="14" />
                 <span>剪切</span>
               </button>
             </div>
@@ -3030,7 +3036,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 :disabled="activeTableRowIsHeader"
                 @click="runTableAction((cell) => insertTableRow(cell, 'above'))"
               >
-                <el-icon><ArrowUp /></el-icon>
+                <ArrowUp :size="16" />
               </button>
               <button
                 type="button"
@@ -3038,7 +3044,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="下方插入行"
                 @click="runTableAction((cell) => insertTableRow(cell, 'below'))"
               >
-                <el-icon><ArrowDown /></el-icon>
+                <ArrowDown :size="16" />
               </button>
               <span class="table-toolbar__divider" />
               <button
@@ -3047,7 +3053,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="左侧插入列"
                 @click="runTableAction((cell) => insertTableColumn(cell, 'left'))"
               >
-                <el-icon><ArrowLeft /></el-icon>
+                <ArrowLeft :size="16" />
               </button>
               <button
                 type="button"
@@ -3055,7 +3061,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="右侧插入列"
                 @click="runTableAction((cell) => insertTableColumn(cell, 'right'))"
               >
-                <el-icon><ArrowRight /></el-icon>
+                <ArrowRight :size="16" />
               </button>
               <span class="table-toolbar__divider" />
               <button
@@ -3065,7 +3071,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 :disabled="activeTableRowIsHeader"
                 @click="runTableAction(deleteTableRow)"
               >
-                <el-icon><Delete /></el-icon>
+                <Trash2 :size="16" />
               </button>
               <button
                 type="button"
@@ -3074,7 +3080,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
                 aria-label="删除列"
                 @click="runTableAction(deleteTableColumn)"
               >
-                <el-icon><Delete /></el-icon>
+                <Trash2 :size="16" />
               </button>
             </div>
           </Teleport>
@@ -3083,9 +3089,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
     </template>
 
     <div v-else class="empty-state lb-empty-state">
-      <span class="lb-empty-state__icon" aria-hidden="true"
-        ><el-icon><Document /></el-icon
-      ></span>
+      <span class="lb-empty-state__icon" aria-hidden="true"><FileText :size="20" /></span>
       <strong>开始记录</strong>
       <p>从左侧选择页面，或新建一篇笔记。</p>
       <button type="button" class="lb-empty-state__action" @click="createFirstPage">新建页面</button>
@@ -3136,7 +3140,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 .document-body {
   width: min(var(--lb-content-max-width), 100%);
   margin: 0 auto;
-  padding: 40px 48px 120px;
+  padding: 56px 48px 140px;
 }
 
 .editor-head {
@@ -3149,10 +3153,21 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
   transition: background-color var(--lb-motion-fast);
 }
 
-.title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+.editor-head__icon {
+  margin: 2px 0 6px;
+}
+
+.editor-head__icon :deep(.page-icon__trigger) {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 2px 6px 2px 0;
+  border-radius: var(--lb-radius-md);
+}
+
+.editor-head__icon :deep(.page-icon__emoji) {
+  font-size: 56px;
+  line-height: 1.1;
 }
 
 .title-input {
@@ -3164,10 +3179,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
   outline: none;
   background: transparent;
   color: var(--lb-text-strong);
-  font-size: 36px;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .title-input::placeholder {
@@ -3188,7 +3203,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
   margin-top: 6px;
   margin-bottom: 2px;
   color: var(--lb-text-faint);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .editor-meta__time {
@@ -3584,10 +3599,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
   font-weight: 560;
 }
 
-.selection-toolbar__action--label .el-icon {
-  font-size: 14px;
-}
-
 .selection-toolbar button:hover:not(:disabled),
 .selection-toolbar button.active {
   background: var(--lb-inverse-hover);
@@ -3660,6 +3671,16 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 :deep(.vditor-ir) {
   background: transparent;
+}
+
+/* Vditor paints the editable pre with its own light --panel-background-color and
+   --textarea-background-color (the latter only swapped under .vditor--dark, which
+   this app never adds), so the whole editor stays white at night. Let the page
+   surface show through instead. The extra `.vditor` step out-specifies Vditor's
+   own rule including its `:focus` variant, without !important; scoped to the
+   direct child so code blocks keep their own fill. */
+:deep(.vditor .vditor-ir > pre.vditor-reset) {
+  background-color: transparent;
 }
 
 :deep(.vditor-reset) {
@@ -4053,6 +4074,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
   .title-input {
     font-size: 30px;
+  }
+
+  .editor-head__icon :deep(.page-icon__emoji) {
+    font-size: 44px;
   }
 }
 </style>

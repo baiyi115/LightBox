@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, CopyDocument, EditPen, Key, Promotion, Refresh, RefreshRight } from '@element-plus/icons-vue'
+import { Check, Copy, KeyRound, Pencil, RefreshCw, RotateCw, Send } from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import {
   createPreviewCode,
@@ -141,7 +141,7 @@ async function copyChecksum(hash: string) {
       </div>
       <div class="admin-header__actions">
         <button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || busy" @click="reload">
-          <el-icon><Refresh /></el-icon>
+          <RefreshCw :size="15" />
           <span>刷新历史</span>
         </button>
       </div>
@@ -155,15 +155,15 @@ async function copyChecksum(hash: string) {
       </div>
       <div class="toolbar-buttons">
         <button type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="openTemplate">
-          <el-icon><EditPen /></el-icon>
+          <Pencil :size="15" />
           <span>打开模板工作区</span>
         </button>
         <button type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="makePreviewCode">
-          <el-icon><Key /></el-icon>
+          <KeyRound :size="15" />
           <span>生成管理预览码</span>
         </button>
         <button type="button" class="admin-btn admin-btn--primary" :disabled="busy" @click="publish">
-          <el-icon><Promotion /></el-icon>
+          <Send :size="15" />
           <span>发布当前模板为新版本</span>
         </button>
       </div>
@@ -188,7 +188,7 @@ async function copyChecksum(hash: string) {
           <span class="preview-label">快速访问链接:</span>
           <span class="preview-url">{{ previewUrl }}</span>
           <button type="button" class="admin-btn admin-btn--sm" @click="copyPreviewUrl">
-            <el-icon><CopyDocument /></el-icon>
+            <Copy :size="15" />
             <span>复制链接</span>
           </button>
         </div>
@@ -229,7 +229,7 @@ async function copyChecksum(hash: string) {
                   class="admin-badge"
                   :class="item.status === 'PUBLISHED' ? 'admin-badge--success' : 'admin-badge--neutral'"
                 >
-                  <el-icon v-if="item.status === 'PUBLISHED'"><Check /></el-icon>
+                  <Check v-if="item.status === 'PUBLISHED'" :size="14" />
                   {{ item.status === 'PUBLISHED' ? '当前线上生效' : '历史存档' }}
                 </span>
               </td>
@@ -242,7 +242,7 @@ async function copyChecksum(hash: string) {
                     title="复制完整快照校验和"
                     @click="item.checksum && copyChecksum(item.checksum)"
                   >
-                    <el-icon :size="13"><CopyDocument /></el-icon>
+                    <Copy :size="13" />
                   </button>
                 </div>
               </td>
@@ -259,7 +259,7 @@ async function copyChecksum(hash: string) {
                   :disabled="busy"
                   @click="rollback(item)"
                 >
-                  <el-icon><RefreshRight /></el-icon>
+                  <RotateCw :size="14" />
                   <span>回滚到此版</span>
                 </button>
                 <span v-else class="active-pill">服务中</span>
@@ -284,7 +284,7 @@ async function copyChecksum(hash: string) {
   justify-content: center;
   padding: 40px;
   color: var(--lb-text-muted);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .action-toolbar {
@@ -317,7 +317,7 @@ async function copyChecksum(hash: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .preview-label {
@@ -344,7 +344,7 @@ async function copyChecksum(hash: string) {
 
 .preview-url {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--lb-text-strong);
   word-break: break-all;
 }
@@ -382,7 +382,7 @@ async function copyChecksum(hash: string) {
 }
 
 .time-cell {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--lb-text-muted);
 }
 

@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  ChatDotRound,
+  ArrowRight,
   Clock,
-  Close,
-  CopyDocument,
-  Delete,
-  EditPen,
-  FullScreen,
-  MoreFilled,
+  Copy,
+  Ellipsis,
+  Maximize2,
+  MessageCircle,
+  Pencil,
   Plus,
-  Refresh,
-} from '@element-plus/icons-vue'
+  RefreshCw,
+  Trash2,
+  X,
+} from '@lucide/vue'
 import { toast } from '@/utils/toast'
 import {
   approveAgentAction,
@@ -959,7 +960,7 @@ function regenerate(messageIndex: number) {
   <section v-if="modelValue" class="agent-panel" aria-label="LightBox AI 助手">
     <header class="agent-header lb-side-panel-header">
       <div class="agent-header__identity">
-        <el-icon class="agent-mark"><ChatDotRound /></el-icon>
+        <MessageCircle class="agent-mark" :size="18" />
         <div class="agent-title-wrap">
           <input
             v-if="renaming"
@@ -977,21 +978,21 @@ function regenerate(messageIndex: number) {
       </div>
       <div class="agent-header__actions lb-side-panel-actions">
         <button type="button" title="历史记录" aria-label="历史记录" @click="historyOpen = !historyOpen">
-          <el-icon><Clock /></el-icon>
+          <Clock :size="16" />
         </button>
         <button type="button" title="新对话" aria-label="新对话" @click="createConversation">
-          <el-icon><Plus /></el-icon>
+          <Plus :size="16" />
         </button>
         <details ref="moreMenuRef" class="agent-more-menu">
           <summary title="更多" aria-label="更多对话操作">
-            <el-icon><MoreFilled /></el-icon>
+            <Ellipsis :size="16" />
           </summary>
           <div>
             <button type="button" :disabled="!currentConversation" @click="runFromMoreMenu(startRename)">
-              <el-icon><EditPen /></el-icon>重命名
+              <Pencil :size="15" />重命名
             </button>
             <button type="button" @click="runFromMoreMenu(() => emit('toggle-fullscreen'))">
-              <el-icon><FullScreen /></el-icon>切换全屏
+              <Maximize2 :size="15" />切换全屏
             </button>
             <button
               type="button"
@@ -999,12 +1000,12 @@ function regenerate(messageIndex: number) {
               :disabled="!currentConversation"
               @click="runFromMoreMenu(() => currentConversation && removeConversation(currentConversation))"
             >
-              <el-icon><Delete /></el-icon>删除对话
+              <Trash2 :size="15" />删除对话
             </button>
           </div>
         </details>
         <button type="button" title="收起" aria-label="收起 Agent" @click="emit('update:modelValue', false)">
-          <el-icon><Close /></el-icon>
+          <X :size="16" />
         </button>
       </div>
     </header>
@@ -1057,12 +1058,15 @@ function regenerate(messageIndex: number) {
       </div>
 
       <div v-else-if="!messages.length" class="agent-empty">
-        <el-icon class="agent-empty__mark"><ChatDotRound /></el-icon>
-        <h2>从你的知识库开始</h2>
-        <p>我会先检索和读取笔记，再给出带来源的回答；写入操作始终需要你确认。</p>
+        <div class="agent-empty__intro">
+          <MessageCircle class="agent-empty__mark" :size="20" />
+          <h2>从你的知识库开始</h2>
+          <p>我会先检索和读取笔记，再给出带来源的回答；写入操作始终需要你确认。</p>
+        </div>
         <div class="agent-suggestions">
           <button v-for="suggestion in suggestions" :key="suggestion" type="button" @click="sendMessage(suggestion)">
             <span>{{ suggestion }}</span>
+            <ArrowRight class="agent-suggestions__go" :size="13" />
           </button>
         </div>
       </div>
@@ -1077,7 +1081,7 @@ function regenerate(messageIndex: number) {
           <div v-if="message.role === 'user'" class="user-message">{{ message.content }}</div>
           <template v-else>
             <div class="assistant-heading">
-              <el-icon><ChatDotRound /></el-icon>
+              <MessageCircle :size="14" />
               <strong>LightBox AI</strong>
               <small v-if="message.status === 'generating'">正在生成</small>
               <small v-else-if="message.status === 'failed'">生成失败</small>
@@ -1224,7 +1228,7 @@ function regenerate(messageIndex: number) {
     <div v-if="errorMessage" class="agent-error" role="status">
       <span>{{ errorMessage }}</span>
       <button type="button" aria-label="关闭错误" @click="errorMessage = ''">
-        <el-icon><Close /></el-icon>
+        <X :size="16" />
       </button>
     </div>
 
@@ -1300,7 +1304,6 @@ function regenerate(messageIndex: number) {
   height: 18px;
   flex-shrink: 0;
   color: var(--lb-text-muted);
-  font-size: 18px;
 }
 
 .agent-title-wrap {
@@ -1344,12 +1347,12 @@ function regenerate(messageIndex: number) {
 .agent-header__actions button,
 .agent-more-menu summary,
 .agent-error button {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: var(--lb-radius-md);
+  border-radius: var(--lb-radius-sm);
   background: transparent;
   color: var(--lb-text-muted);
   cursor: pointer;
@@ -1382,7 +1385,7 @@ function regenerate(messageIndex: number) {
 .agent-more-menu > div {
   position: absolute;
   z-index: 4;
-  top: 34px;
+  top: 30px;
   right: 0;
   width: 144px;
   display: grid;
@@ -1437,65 +1440,105 @@ function regenerate(messageIndex: number) {
   min-height: 160px;
 }
 
+/* The empty state sits in the middle of the reading column instead of hugging
+   the header: a top-anchored block leaves a long dead gap above the composer. */
 .agent-empty {
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  padding: 24px 4px 72px;
+}
+
+.agent-empty__intro {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  justify-content: flex-start;
-  padding: 48px 2px 24px;
 }
 
 .agent-empty__mark {
-  width: 22px;
-  height: 22px;
-  margin-bottom: 14px;
-  color: var(--lb-text-muted);
-  font-size: 22px;
+  width: 20px;
+  height: 20px;
+  margin-bottom: 12px;
+  color: var(--lb-text-faint);
 }
 
 .agent-empty h2 {
   margin: 0;
   color: var(--lb-text-strong);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
-.agent-empty > p {
-  max-width: 340px;
-  margin: 7px 0 18px;
+.agent-empty__intro p {
+  max-width: 320px;
+  margin: 6px 0 0;
   color: var(--lb-text-muted);
   font-size: 12px;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
+/* Suggestions read as a short menu of things you can ask, not as a stack of
+   form fields: no borders, hover fill and a trailing arrow carry the affordance. */
 .agent-suggestions {
-  width: 100%;
   display: grid;
-  gap: 0;
+  gap: 2px;
+  margin: 0 -6px;
 }
 
 .agent-suggestions button {
   min-height: 38px;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
+  gap: 9px;
   border: 0;
-  border-bottom: 1px solid var(--lb-border-light);
-  border-radius: 0;
+  border-radius: var(--lb-radius-md);
   background: transparent;
-  padding: 0 4px;
+  padding: 0 6px;
   color: var(--lb-text);
-  font-size: 12px;
+  font: inherit;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    color var(--lb-motion-fast);
 }
 
-.agent-suggestions button:hover {
+.agent-suggestions button:hover,
+.agent-suggestions button:focus-visible {
+  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
+}
+
+/* A resting arrow keeps the rows readable as actions; the sparkle icon repeated
+   on every line read as decoration. It strengthens on hover. */
+.agent-suggestions__go {
+  color: var(--lb-text-faint);
+  opacity: 0.5;
+  transform: translateX(-2px);
+  transition:
+    opacity var(--lb-motion-fast),
+    transform var(--lb-motion-fast);
+}
+
+.agent-suggestions button:hover .agent-suggestions__go,
+.agent-suggestions button:focus-visible .agent-suggestions__go {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* A short panel clips the top of a centered block inside a scroll container. */
+@media (max-height: 560px) {
+  .agent-empty {
+    justify-content: flex-start;
+    padding-top: 32px;
+    padding-bottom: 24px;
+  }
 }
 
 .message-list {
@@ -1520,7 +1563,7 @@ function regenerate(messageIndex: number) {
   border: 1px solid var(--lb-border-soft);
   padding: 10px 13px;
   color: var(--lb-text-strong);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1535,7 +1578,7 @@ function regenerate(messageIndex: number) {
   font-size: 11px;
 }
 
-.assistant-heading > .el-icon {
+.assistant-heading > svg {
   color: var(--lb-text-muted);
   font-size: 14px;
 }
@@ -1555,7 +1598,7 @@ function regenerate(messageIndex: number) {
 
 .assistant-content {
   color: var(--lb-text-strong);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.8;
   word-break: break-word;
 }

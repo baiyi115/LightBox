@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
-import { Delete, Document, Plus, Star, StarFilled } from '@element-plus/icons-vue'
+import { FileText, Plus, Star, Trash2 } from '@lucide/vue'
 import { showUndoToast } from '@/composables/useUndoToast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
@@ -71,7 +71,7 @@ function loadMore() {
         <p>{{ noteTotal }} 个页面</p>
       </div>
       <button type="button" class="switcher-create" aria-label="新建笔记" @click="createNote">
-        <el-icon><Plus /></el-icon>
+        <Plus :size="16" />
       </button>
     </header>
 
@@ -90,7 +90,7 @@ function loadMore() {
       >
         <span class="switcher-row__icon" aria-hidden="true">
           <span v-if="note.icon">{{ note.icon }}</span>
-          <el-icon v-else><Document /></el-icon>
+          <FileText v-else :size="15" />
         </span>
         <div class="switcher-row__main">
           <h3 class="note-title">{{ noteDisplayTitle(note.title) }}</h3>
@@ -102,13 +102,10 @@ function loadMore() {
           :aria-label="note.pinned ? '取消置顶' : '置顶'"
           @click="togglePin(note, $event)"
         >
-          <el-icon>
-            <StarFilled v-if="note.pinned" />
-            <Star v-else />
-          </el-icon>
+          <Star :size="15" :fill="note.pinned ? 'currentColor' : 'none'" />
         </button>
         <button type="button" class="switcher-row__trash" aria-label="移入回收站" @click="moveToTrash(note, $event)">
-          <el-icon><Delete /></el-icon>
+          <Trash2 :size="16" />
         </button>
       </article>
 

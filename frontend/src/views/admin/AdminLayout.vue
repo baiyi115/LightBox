@@ -3,17 +3,7 @@
 import '@/styles/admin.css'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Back,
-  Cpu,
-  DataAnalysis,
-  DocumentCopy,
-  FolderOpened,
-  Menu,
-  Operation,
-  SwitchButton,
-  UserFilled,
-} from '@element-plus/icons-vue'
+import { ArrowLeft, ChartColumn, Cpu, Files, FolderOpen, LogOut, Menu, SlidersHorizontal, UserRound } from '@lucide/vue'
 import { useAuthStore } from '@/stores/auth'
 import { confirmAction } from '@/composables/useConfirm'
 
@@ -48,17 +38,17 @@ const navGroups: NavGroup[] = [
       {
         name: 'admin-demo-metrics',
         label: '运行概览与指标',
-        icon: DataAnalysis,
+        icon: ChartColumn,
       },
       {
         name: 'admin-demo',
         label: '基础设置与能力',
-        icon: Operation,
+        icon: SlidersHorizontal,
       },
       {
         name: 'admin-demo-content',
         label: '内容版本与发布',
-        icon: DocumentCopy,
+        icon: Files,
       },
     ],
   },
@@ -73,7 +63,7 @@ const currentNav = computed(() => {
       return { group: group.title, item }
     }
   }
-  return { group: '管理后台', item: { label: '控制面板', icon: Operation } }
+  return { group: '管理后台', item: { label: '控制面板', icon: SlidersHorizontal } }
 })
 
 function goWorkspace() {
@@ -99,7 +89,7 @@ async function handleLogout() {
     <aside class="admin-sidebar" :class="{ 'is-mobile-open': mobileMenuOpen }">
       <div class="admin-brand">
         <div class="brand-badge">
-          <el-icon :size="18"><FolderOpened /></el-icon>
+          <FolderOpen :size="18" />
         </div>
         <div class="brand-text">
           <strong>LightBox</strong>
@@ -119,9 +109,8 @@ async function handleLogout() {
               :class="{ active: activeName === item.name }"
               @click="mobileMenuOpen = false"
             >
-              <el-icon class="menu-icon" :size="16">
-                <component :is="item.icon" />
-              </el-icon>
+              <component :is="item.icon" class="menu-icon" :size="16" />
+
               <div class="menu-info">
                 <span class="menu-label">{{ item.label }}</span>
               </div>
@@ -132,7 +121,7 @@ async function handleLogout() {
 
       <div class="admin-user-card">
         <div class="user-avatar">
-          <el-icon :size="14"><UserFilled /></el-icon>
+          <UserRound :size="14" />
         </div>
         <div class="user-meta">
           <strong class="user-name">{{ auth.user?.username || '管理员' }}</strong>
@@ -154,7 +143,7 @@ async function handleLogout() {
             aria-label="Toggle Menu"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
-            <el-icon :size="18"><Menu /></el-icon>
+            <Menu :size="18" />
           </button>
           <div class="topbar-breadcrumbs">
             <span class="crumb-group">{{ currentNav.group }}</span>
@@ -165,11 +154,11 @@ async function handleLogout() {
 
         <div class="topbar-right">
           <button type="button" class="admin-btn admin-btn--sm topbar-btn" @click="goWorkspace">
-            <el-icon><Back /></el-icon>
+            <ArrowLeft :size="15" />
             <span>返回工作区</span>
           </button>
           <button type="button" class="admin-btn admin-btn--sm admin-btn--danger topbar-btn" @click="handleLogout">
-            <el-icon><SwitchButton /></el-icon>
+            <LogOut :size="15" />
             <span>退出</span>
           </button>
         </div>
@@ -236,7 +225,7 @@ async function handleLogout() {
 }
 
 .brand-text span {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--lb-text-muted);
 }
 
@@ -278,7 +267,7 @@ async function handleLogout() {
   border-radius: var(--lb-radius-md);
   color: var(--lb-text);
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: 13px;
   transition:
     background-color 0.15s,
     color 0.15s;
@@ -387,7 +376,7 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .crumb-group {
@@ -409,7 +398,7 @@ async function handleLogout() {
 }
 
 .topbar-btn {
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .admin-main {

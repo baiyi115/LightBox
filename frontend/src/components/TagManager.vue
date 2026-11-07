@@ -1,8 +1,8 @@
 ﻿<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
-import { Check, Close, CollectionTag, Delete, EditPen, MagicStick } from '@element-plus/icons-vue'
+import { Check, Pencil, Sparkles, Tags, Trash2, X } from '@lucide/vue'
 import { createTag, deleteTags, deleteUnusedTags, updateTag } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -43,6 +43,20 @@ watch(
 function close() {
   emit('update:modelValue', false)
 }
+
+// Escape leaves edit mode first, then closes the panel — same order as the
+// search dialog, so a half-typed tag rename is never lost to a stray keypress.
+function onKeydown(event: KeyboardEvent) {
+  if (!props.modelValue || event.key !== 'Escape') return
+  if (editingId.value !== null) {
+    editingId.value = null
+    return
+  }
+  close()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 function toggleAll() {
   selectedIds.value = allSelected.value ? new Set() : new Set(tags.value.map((tag) => tag.id))
@@ -152,12 +166,13 @@ async function cleanUnusedTags() {
   <Teleport to="body">
     <div v-if="modelValue" class="tag-mask" @click.self="close">
       <aside ref="panelRef" class="tag-panel" role="dialog" aria-modal="true" aria-label="标签管理" tabindex="-1">
-        <header class="tag-head">
+        <header class="tag-head lb-side-panel-header">
           <div>
             <h2>标签管理</h2>
+            <p>{{ tags.length }} 个标签</p>
           </div>
           <button type="button" class="icon-action" aria-label="关闭标签管理" @click="close">
-            <el-icon><Close /></el-icon>
+            <X :size="16" />
           </button>
         </header>
 
@@ -184,11 +199,11 @@ async function cleanUnusedTags() {
             :disabled="selectedCount === 0 || busy"
             @click="removeSelectedTags"
           >
-            <el-icon><Delete /></el-icon>
+            <Trash2 :size="15" />
             删除 {{ selectedCount || '' }}
           </button>
           <button type="button" class="plain" :disabled="busy" @click="cleanUnusedTags">
-            <el-icon><MagicStick /></el-icon>
+            <Sparkles :size="15" />
             清理未使用
           </button>
         </div>
@@ -223,7 +238,7 @@ async function cleanUnusedTags() {
               />
               <input v-model="draftColor" class="tag-color-input" type="color" name="tag-color" aria-label="标签颜色" />
               <button type="button" class="icon-action" :disabled="busy" aria-label="保存标签" @click="saveEdit(tag)">
-                <el-icon><Check /></el-icon>
+                <Check :size="15" />
               </button>
             </template>
 
@@ -234,14 +249,14 @@ async function cleanUnusedTags() {
                 <small>#{{ tag.id }}</small>
               </div>
               <button type="button" class="icon-action" aria-label="编辑标签" @click="startEdit(tag)">
-                <el-icon><EditPen /></el-icon>
+                <Pencil :size="15" />
               </button>
             </template>
           </article>
         </div>
 
         <footer class="tag-foot">
-          <el-icon><CollectionTag /></el-icon>
+          <Tags :size="15" />
           <span>AI 自动标签已默认关闭，建议标签需要你手动确认后再保留。</span>
         </footer>
       </aside>
@@ -259,10 +274,10 @@ async function cleanUnusedTags() {
 
 .tag-panel {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
-  width: 420px;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: 400px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lb-border-strong);
@@ -276,25 +291,12 @@ async function cleanUnusedTags() {
 }
 
 .tag-head {
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--lb-border-soft);
-}
-
-.tag-head h2 {
-  margin: 0;
-  color: var(--lb-text-strong);
-  font-size: 16px;
-  font-weight: 600;
+  padding: 0 12px;
 }
 
 .icon-action {
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -313,20 +315,22 @@ async function cleanUnusedTags() {
 .tag-create,
 .tag-toolbar {
   display: flex;
-  gap: 8px;
-  margin: 14px 14px 0;
+  gap: 6px;
+  margin: 12px 12px 0;
 }
 
 .tag-create input,
 .tag-name-input {
   min-width: 0;
   flex: 1;
-  height: 36px;
+  height: 32px;
   border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-sm);
   background: var(--lb-floating-bg);
   color: var(--lb-text);
-  padding: 0 10px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
   outline: none;
 }
 
@@ -337,7 +341,7 @@ async function cleanUnusedTags() {
 
 .tag-create button,
 .plain {
-  min-height: 40px;
+  min-height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -345,8 +349,14 @@ async function cleanUnusedTags() {
   border-radius: var(--lb-radius-sm);
   background: var(--lb-inverse-bg);
   color: var(--lb-inverse-text);
-  padding: 0 12px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color var(--lb-motion-fast),
+    opacity var(--lb-motion-fast);
 }
 
 .plain {
@@ -358,6 +368,10 @@ async function cleanUnusedTags() {
   color: var(--lb-danger);
 }
 
+.plain.danger:not(:disabled):hover {
+  background: var(--lb-danger-soft);
+}
+
 .tag-create button:disabled,
 .plain:disabled {
   opacity: 0.45;
@@ -367,22 +381,22 @@ async function cleanUnusedTags() {
 .tag-list {
   flex: 1;
   min-height: 0;
-  margin: 14px 12px 0;
+  margin: 12px 8px 0;
   padding-right: 2px;
 }
 
 .tag-row {
-  min-height: 44px;
+  min-height: 36px;
   display: grid;
-  grid-template-columns: 24px 16px minmax(0, 1fr) 32px;
+  grid-template-columns: 16px 12px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 8px;
-  padding: 6px 4px;
+  padding: 4px 6px;
   border-radius: var(--lb-radius-sm);
 }
 
 .tag-row--editing {
-  grid-template-columns: 24px minmax(0, 1fr) 36px 32px;
+  grid-template-columns: 16px minmax(0, 1fr) 32px 28px;
 }
 
 .tag-row:hover {
@@ -448,8 +462,8 @@ async function cleanUnusedTags() {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 12px 14px 14px;
-  padding: 10px;
+  margin: 8px 12px 12px;
+  padding: 8px 10px;
   border-radius: var(--lb-radius-md);
   background: var(--lb-surface-hover);
   line-height: 1.5;

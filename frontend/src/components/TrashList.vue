@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
-import { Close, Delete, RefreshLeft } from '@element-plus/icons-vue'
+import { RotateCcw, Trash2, X } from '@lucide/vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
@@ -48,7 +48,7 @@ function loadMore() {
         <p>{{ trashTotal }} 个已删除页面</p>
       </div>
       <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭回收站" @click="emit('close')">
-        <el-icon><Close /></el-icon>
+        <X :size="16" />
       </button>
     </header>
 
@@ -64,11 +64,11 @@ function loadMore() {
         </div>
         <div class="trash-card__actions">
           <button type="button" class="plain-action" @click="restore(note)">
-            <el-icon><RefreshLeft /></el-icon>
+            <RotateCcw :size="15" />
             恢复
           </button>
           <button type="button" class="plain-action plain-action--danger" @click="purge(note)">
-            <el-icon><Delete /></el-icon>
+            <Trash2 :size="15" />
             彻底删除
           </button>
         </div>
@@ -94,25 +94,11 @@ function loadMore() {
 }
 
 .trash-list__header {
-  min-height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--lb-border-soft);
-}
-
-.trash-list__header h2 {
-  margin: 0;
-  color: var(--lb-text-strong);
-  font-size: 16px;
+  padding: 0 12px;
 }
 
 .trash-list__header p {
-  margin: 4px 0 0;
-  color: var(--lb-text-muted);
-  font-size: 12px;
+  margin: 2px 0 0;
 }
 
 .icon-action {
@@ -171,11 +157,12 @@ function loadMore() {
 .trash-card__main h3 {
   margin: 0;
   color: var(--lb-text-strong);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 550;
 }
 
 .trash-card__main p {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--lb-text-muted);
   font-size: 12px;
 }
@@ -245,10 +232,6 @@ function loadMore() {
     background-color var(--lb-motion-fast),
     color var(--lb-motion-fast),
     transform var(--lb-motion-fast);
-}
-
-.plain-action .el-icon {
-  font-size: 15px;
 }
 
 .plain-action:hover {

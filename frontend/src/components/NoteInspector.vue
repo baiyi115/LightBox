@@ -2,18 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
-import {
-  Calendar,
-  Clock,
-  CollectionTag,
-  CopyDocument,
-  Document,
-  Download,
-  Close,
-  ArrowRight,
-  Star,
-  StarFilled,
-} from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Clock, Copy, Download, FileText, Star, Tags, X } from '@lucide/vue'
 import NoteAiStatus from './NoteAiStatus.vue'
 import { exportNoteMarkdown, listNoteBacklinks } from '@/api/note'
 import { bindNoteTags } from '@/api/tag'
@@ -317,10 +306,7 @@ function copyShareLink() {
           :aria-label="activeNote.pinned ? '取消置顶' : '置顶'"
           @click="togglePin"
         >
-          <el-icon>
-            <StarFilled v-if="activeNote.pinned" />
-            <Star v-else />
-          </el-icon>
+          <Star :size="16" :fill="activeNote.pinned ? 'currentColor' : 'none'" />
         </button>
         <button
           v-if="activeNote"
@@ -330,10 +316,10 @@ function copyShareLink() {
           title="导出 Markdown"
           @click="exportMarkdown"
         >
-          <el-icon><Download /></el-icon>
+          <Download :size="16" />
         </button>
         <button type="button" class="icon-action lb-side-panel-icon" aria-label="关闭页面属性" @click="emit('close')">
-          <el-icon><Close /></el-icon>
+          <X :size="16" />
         </button>
       </div>
     </header>
@@ -349,12 +335,12 @@ function copyShareLink() {
             @click="toggleLocationPicker"
           >
             <span class="property-label">
-              <el-icon><Document /></el-icon>
+              <FileText :size="15" />
               位置
             </span>
             <span class="property-value">
               {{ locationPath }}
-              <el-icon><ArrowRight /></el-icon>
+              <ArrowRight :size="15" />
             </span>
           </button>
           <div v-if="locationPickerOpen" class="location-picker">
@@ -367,7 +353,7 @@ function copyShareLink() {
               :style="{ paddingLeft: `${10 + option.depth * 14}px` }"
               @click="selectLocation(option.id)"
             >
-              <el-icon><Document /></el-icon>
+              <FileText :size="14" />
               <span>{{ option.title }}</span>
             </button>
           </div>
@@ -378,12 +364,12 @@ function copyShareLink() {
             @click="toggleTagPicker"
           >
             <span class="property-label">
-              <el-icon><CollectionTag /></el-icon>
+              <Tags :size="15" />
               标签
             </span>
             <span class="property-value">
               {{ activeNote.tags.length ? activeNote.tags.map((tag) => tag.name).join('、') : '添加标签' }}
-              <el-icon><ArrowRight /></el-icon>
+              <ArrowRight :size="15" />
             </span>
           </button>
           <div v-if="tagPickerOpen" class="tag-picker">
@@ -435,7 +421,7 @@ function copyShareLink() {
               class="backlink-row"
               @click="workspace.selectNote(backlink.id)"
             >
-              <el-icon><Document /></el-icon>
+              <FileText :size="14" />
               <span>{{ backlink.title || '未命名页面' }}</span>
               <small>{{ formatTime(backlink.updatedAt) }}</small>
             </button>
@@ -447,14 +433,14 @@ function copyShareLink() {
           <h3>时间信息</h3>
           <div class="property-row property-row--readonly">
             <span class="property-label">
-              <el-icon><Calendar /></el-icon>
+              <Calendar :size="15" />
               创建时间
             </span>
             <span class="property-value property-value--muted">{{ formatTime(activeNote.createdAt) }}</span>
           </div>
           <div class="property-row property-row--readonly">
             <span class="property-label">
-              <el-icon><Clock /></el-icon>
+              <Clock :size="15" />
               更新时间
             </span>
             <span class="property-value property-value--muted">{{ formatTime(activeNote.updatedAt) }}</span>
@@ -527,7 +513,7 @@ function copyShareLink() {
               </div>
               <div class="share-actions">
                 <button type="button" @click="copyShareLink">
-                  <el-icon><CopyDocument /></el-icon>
+                  <Copy :size="14" />
                   复制链接
                 </button>
               </div>
@@ -546,7 +532,7 @@ function copyShareLink() {
               <strong>查看历史版本</strong>
               <small>查看和恢复此页面的历史编辑记录</small>
             </span>
-            <el-icon><ArrowRight /></el-icon>
+            <ArrowRight :size="14" />
           </button>
         </section>
       </template>
@@ -694,12 +680,6 @@ function copyShareLink() {
 
 .property-label {
   color: var(--lb-text-muted);
-}
-
-.property-label .el-icon,
-.property-value .el-icon,
-.property-section h3 .el-icon {
-  font-size: 15px;
 }
 
 .property-value {
@@ -1068,10 +1048,6 @@ function copyShareLink() {
     transform var(--lb-motion-fast);
 }
 
-.share-actions button .el-icon {
-  font-size: 14px;
-}
-
 .share-actions button:active,
 .share-danger .danger:active {
   transform: scale(0.97);
@@ -1145,10 +1121,6 @@ function copyShareLink() {
 .history-entry small {
   color: var(--lb-text-muted);
   font-size: 12px;
-}
-
-.history-entry > .el-icon {
-  font-size: 14px;
 }
 
 .inspector-empty {
