@@ -75,9 +75,10 @@ class NoteLinkServiceTest {
 
     @Test
     void rebuildForUserShouldReplaceEveryEdgeForTheWorkspace() {
-        NoteEntity note = note(1L);
-        note.setContentMd("See /notes/2");
-        when(noteMapper.selectList(any())).thenReturn(List.of(note), List.of(note(2L)));
+        NoteEntity source = note(1L);
+        source.setContentMd("See /notes/2");
+        NoteEntity target = note(2L);
+        when(noteMapper.selectList(any())).thenReturn(List.of(source, target));
 
         noteLinkService.rebuildForUser(7L);
 

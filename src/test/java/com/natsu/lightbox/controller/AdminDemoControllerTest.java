@@ -49,6 +49,9 @@ class AdminDemoControllerTest {
     private DemoMetricsService metricsService;
 
     @Mock
+    private com.natsu.lightbox.service.demo.DemoWorkspacePoolService poolService;
+
+    @Mock
     private SiteConfigService siteConfigService;
 
     @Test
@@ -113,6 +116,7 @@ class AdminDemoControllerTest {
                 previewCodeService,
                 lifecycleService,
                 metricsService,
+                poolService,
                 siteConfigService);
     }
 

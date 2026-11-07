@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
+import com.natsu.lightbox.service.demo.DemoWorkspacePoolService;
 import com.natsu.lightbox.vo.DemoConfigResponse;
 import com.natsu.lightbox.vo.DemoSessionResponse;
 import java.time.LocalDateTime;
@@ -28,6 +29,9 @@ class PublicDemoControllerTest {
 
     @Mock
     private DemoPreviewCodeService previewCodeService;
+
+    @Mock
+    private DemoWorkspacePoolService poolService;
 
     @Test
     void statusShouldNotExposeInternalTemplateOrReleaseIds() {
@@ -85,6 +89,7 @@ class PublicDemoControllerTest {
                 demoConfigService,
                 demoSessionService,
                 previewCodeService,
+                poolService,
                 new com.natsu.lightbox.common.ClientIpResolver(new com.natsu.lightbox.security.ClientIpProperties()));
     }
 }

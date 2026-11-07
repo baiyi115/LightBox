@@ -50,6 +50,9 @@ class DemoSessionServiceTest {
     private DemoWorkspaceCloner workspaceCloner;
 
     @Mock
+    private DemoWorkspacePoolService poolService;
+
+    @Mock
     private DemoSnapshotAssembler snapshotAssembler;
 
     private ObjectMapper objectMapper;
@@ -70,6 +73,7 @@ class DemoSessionServiceTest {
                 demoSessionMapper,
                 userMapper,
                 workspaceCloner,
+                poolService,
                 snapshotAssembler,
                 snapshotCodec,
                 objectMapper,
@@ -183,6 +187,52 @@ class DemoSessionServiceTest {
         JwtTokenProvider.TokenContext token = jwtTokenProvider.getTokenContext(response.accessToken());
         assertThat(token.actorUserId()).isEqualTo(7L);
         assertThat(token.tokenType()).isEqualTo(AuthTokenType.DEMO);
+    }
+
+    @Test
+    void createPublicSessionShouldClaimWarmWorkspaceWithoutCloning() {
+        DemoConfigEntity config = config(true, 5L);
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(poolService.isEnabled()).thenReturn(true);
+        when(demoSessionMapper.selectCount(any())).thenReturn(0L);
+        DemoSessionEntity ready = new DemoSessionEntity();
+        ready.setId("warm-session");
+        ready.setUserId(100L);
+        ready.setReleaseId(5L);
+        ready.setType("PUBLIC");
+        ready.setStatus("READY");
+        ready.setDefaultNoteId(200L);
+        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any())).thenReturn(ready);
+        UserEntity user = new UserEntity();
+        user.setId(100L);
+        user.setUsername("demo_user");
+        user.setRole("DEMO");
+        user.setAccountType(UserAccountType.DEMO_SESSION.name());
+        user.setStatus("ACTIVE");
+        when(userMapper.selectById(100L)).thenReturn(user);
+
+        DemoSessionResponse response = demoSessionService.createPublicSession("127.0.0.1");
+
+        assertThat(response.sessionId()).isEqualTo("warm-session");
+        assertThat(response.defaultNoteId()).isEqualTo(200L);
+        verify(workspaceCloner, org.mockito.Mockito.never()).clone(any(), any());
+        verify(demoSessionMapper).updateById(ready);
+        verify(poolService).warmAfterCommit();
+        JwtTokenProvider.TokenContext token = jwtTokenProvider.getTokenContext(response.accessToken());
+        assertThat(token.demoSessionId()).isEqualTo("warm-session");
+    }
+
+    @Test
+    void createPublicSessionShouldReturnServiceUnavailableWhenPoolIsEmpty() {
+        DemoConfigEntity config = config(true, 5L);
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(poolService.isEnabled()).thenReturn(true);
+        when(demoSessionMapper.selectCount(any())).thenReturn(0L);
+        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any())).thenReturn(null);
+
+        assertThatThrownBy(() -> demoSessionService.createPublicSession("127.0.0.1"))
+                .isInstanceOf(BusinessException.class);
+        verify(poolService).ensureWarmAsync();
     }
 
     private DemoConfigEntity config(boolean enabled, Long releaseId) {

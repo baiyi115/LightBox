@@ -36,6 +36,9 @@ class DemoReleaseServiceTest {
     @Mock
     private DemoResources resources;
 
+    @Mock
+    private DemoWorkspacePoolService poolService;
+
     private DemoReleaseService demoReleaseService;
 
     @BeforeEach
@@ -45,7 +48,8 @@ class DemoReleaseServiceTest {
                 demoReleaseMapper,
                 snapshotAssembler,
                 new DemoSnapshotCodec(new ObjectMapper().findAndRegisterModules()),
-                resources);
+                resources,
+                poolService);
     }
 
     @Test

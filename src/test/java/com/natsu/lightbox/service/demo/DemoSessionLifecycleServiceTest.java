@@ -26,10 +26,7 @@ class DemoSessionLifecycleServiceTest {
     private DemoSessionMapper demoSessionMapper;
 
     @Mock
-    private DemoWorkspaceDataCleaner dataCleaner;
-
-    @Mock
-    private DemoWorkspaceResourceCleaner resourceCleaner;
+    private DemoWorkspacePoolService poolService;
 
     private DemoSessionLifecycleService lifecycleService;
 
@@ -38,8 +35,7 @@ class DemoSessionLifecycleServiceTest {
         lifecycleService = new DemoSessionLifecycleService(
                 accessPolicy,
                 demoSessionMapper,
-                dataCleaner,
-                resourceCleaner,
+                poolService,
                 new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
@@ -59,33 +55,28 @@ class DemoSessionLifecycleServiceTest {
     }
 
     @Test
-    void closeShouldClaimAndCleanCurrentSession() {
+    void closeShouldClaimAndHandTheWorkspaceBackToThePool() {
         DemoSessionEntity session = session("session-1");
-        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L);
         when(accessPolicy.requireActiveSession()).thenReturn(session);
         when(demoSessionMapper.claimForCleanup("session-1")).thenReturn(1);
-        when(dataCleaner.deleteSession("session-1")).thenReturn(target);
 
         lifecycleService.close();
 
-        verify(dataCleaner).deleteSession("session-1");
-        verify(resourceCleaner).cleanup(target);
+        verify(poolService).scheduleRecycle("session-1");
     }
 
     @Test
-    void cleanupExpiredShouldOnlyCleanSessionsClaimedByThisInstance() {
+    void cleanupExpiredShouldRecycleSessionsClaimedByThisInstance() {
         DemoSessionEntity first = session("session-1");
         DemoSessionEntity second = session("session-2");
         when(demoSessionMapper.selectList(any())).thenReturn(List.of(first, second));
         when(demoSessionMapper.claimForCleanup("session-1")).thenReturn(1);
         when(demoSessionMapper.claimForCleanup("session-2")).thenReturn(0);
-        DemoCleanupTarget target = new DemoCleanupTarget("session-1", 10L);
-        when(dataCleaner.deleteSession("session-1")).thenReturn(target);
 
         lifecycleService.cleanupExpired();
 
-        verify(resourceCleaner).cleanup(target);
-        verify(dataCleaner, never()).deleteSession("session-2");
+        verify(poolService).scheduleRecycle("session-1");
+        verify(poolService, never()).scheduleRecycle("session-2");
     }
 
     private DemoSessionEntity session(String id) {
