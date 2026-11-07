@@ -422,10 +422,14 @@ public class NoteService {
 
     /**
      * Stamp that changes whenever anything visible in the tree changes, used as
-     * the tree endpoint's ETag. Null means "cannot tell": callers send a full body.
+     * the tree endpoint's ETag. The user id is part of it so a client that
+     * switches accounts can never revalidate against another user's tree
+     * version. Null means "cannot tell": callers send a full body.
      */
     public String treeVersion() {
-        return cacheService.currentListVersion(SecurityUtils.getCurrentUserId());
+        Long userId = SecurityUtils.getCurrentUserId();
+        String version = cacheService.currentListVersion(userId);
+        return version == null ? null : userId + "-" + version;
     }
 
     private List<NoteTreeNodeResponse> buildNoteTree(Long userId) {

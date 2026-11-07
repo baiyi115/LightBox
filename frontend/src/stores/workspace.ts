@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { getToken } from '@/api/http'
 import type { NoteDetail, NoteShareResponse, NoteSummary, NoteTreeNode, PageResponse, TagResponse } from '@/types/api'
 import {
   createNote as createNoteApi,
@@ -29,9 +30,48 @@ interface LoadOptions {
   activate?: boolean
 }
 
+const TREE_CACHE_KEY = 'lightbox_tree_cache'
+
+interface TreeCacheEntry {
+  token: string
+  etag: string | null
+  tree: NoteTreeNode[]
+}
+
+/**
+ * The page tree is the largest response on the workspace load path (one row per
+ * note). Keeping the last copy in sessionStorage lets a reload paint the sidebar
+ * before the network answers; the revalidation that follows is usually a 304.
+ * The entry is tied to the access token, so a different account in the same tab
+ * can never hydrate someone else's tree.
+ */
+function readTreeCache(): TreeCacheEntry | null {
+  try {
+    const token = getToken()
+    const raw = sessionStorage.getItem(TREE_CACHE_KEY)
+    if (!token || !raw) return null
+    const entry = JSON.parse(raw) as TreeCacheEntry
+    return entry.token === token && Array.isArray(entry.tree) ? entry : null
+  } catch {
+    return null
+  }
+}
+
+function writeTreeCache(etag: string | null, tree: NoteTreeNode[]) {
+  const token = getToken()
+  if (!token) return
+  try {
+    sessionStorage.setItem(TREE_CACHE_KEY, JSON.stringify({ token, etag, tree } satisfies TreeCacheEntry))
+  } catch {
+    // Storage full or disabled: the cache is an optimization only.
+  }
+}
+
 export const useWorkspaceStore = defineStore('workspace', () => {
+  const cachedTree = readTreeCache()
   const tags = ref<TagResponse[]>([])
-  const noteTree = ref<NoteTreeNode[]>([])
+  // Paint the previous tree immediately on reload; loadNoteTree revalidates it.
+  const noteTree = ref<NoteTreeNode[]>(cachedTree?.tree ?? [])
 
   const notes = ref<NoteSummary[]>([])
   const noteTotal = ref(0)
@@ -62,6 +102,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let shareRequestSeq = 0
   let notesListSeq = 0
   let trashListSeq = 0
+  /** Last tree version seen; sent back as If-None-Match so an unchanged tree is a 304. */
+  let noteTreeEtag: string | null = cachedTree?.etag ?? null
 
   async function loadTags() {
     try {
@@ -76,11 +118,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function loadNoteTree() {
     treeLoading.value = true
     try {
-      noteTree.value = await listNoteTree()
+      const result = await listNoteTree(noteTreeEtag)
+      if (!result.notModified) {
+        noteTree.value = result.tree ?? []
+        noteTreeEtag = result.etag
+        writeTreeCache(noteTreeEtag, noteTree.value)
+      }
       clearLoadError()
     } catch (error) {
       rememberLoadError(error, '页面树加载失败')
-      noteTree.value = []
     } finally {
       treeLoading.value = false
     }

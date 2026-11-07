@@ -1,5 +1,6 @@
 import http, { request } from './http'
 import type {
+  ApiResponse,
   CreateNoteRequest,
   MoveNoteRequest,
   NoteDetail,
@@ -46,8 +47,31 @@ export function listTrash(params: NoteQuery) {
   return request<PageResponse<NoteSummary>>({ url: '/notes/trash', method: 'get', params })
 }
 
-export function listNoteTree() {
-  return request<NoteTreeNode[]>({ url: '/notes/tree', method: 'get' })
+export interface NoteTreeResult {
+  /** Null on 304: the caller keeps the tree it already holds. */
+  tree: NoteTreeNode[] | null
+  etag: string | null
+  notModified: boolean
+}
+
+/**
+ * The page tree carries a version ETag. Browsers do not revalidate authorized
+ * XHR responses on their own, so the caller passes the previous ETag back and
+ * gets a 304 (no body) when the tree has not changed.
+ */
+export async function listNoteTree(etag?: string | null): Promise<NoteTreeResult> {
+  const response = await http.get<ApiResponse<NoteTreeNode[]>>('/notes/tree', {
+    headers: etag ? { 'If-None-Match': etag } : undefined,
+    validateStatus: (status) => status === 200 || status === 304,
+  })
+  if (response.status === 304) {
+    return { tree: null, etag: etag ?? null, notModified: true }
+  }
+  return {
+    tree: response.data.data ?? [],
+    etag: response.headers.etag ?? null,
+    notModified: false,
+  }
 }
 
 /** Drag-and-drop path: changes the tree position without bumping the content version. */
