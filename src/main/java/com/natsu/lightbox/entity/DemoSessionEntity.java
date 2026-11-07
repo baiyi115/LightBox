@@ -40,4 +40,15 @@ public class DemoSessionEntity {
 
     @TableField("ip_hash")
     private String ipHash;
+
+    /** Template page key to cloned note id, kept so a reused workspace can be restored. */
+    @TableField("baseline_json")
+    private String baselineJson;
+
+    @TableField("default_note_id")
+    private Long defaultNoteId;
+
+    /** When the workspace was cloned; revisions created after this are visitor edits. */
+    @TableField("prepared_at")
+    private LocalDateTime preparedAt;
 }
