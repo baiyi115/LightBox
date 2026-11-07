@@ -1,0 +1,93 @@
+/*
+ * Tailwind v4 entry.
+ *
+ * Preflight is deliberately omitted: the app already ships its own base layer
+ * in global.css, and Tailwind's reset would undo it. Utilities live in the
+ * `utilities` layer, so unlayered app styles still win where both apply.
+ *
+ * The shadcn-vue variables below are aliases of the existing --lb-* design
+ * tokens: every shadcn component inherits the Notion-style palette and follows
+ * the data-theme switch without a second theme definition.
+ */
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source('../');
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  :root {
+    --background: var(--lb-app-bg);
+    --foreground: var(--lb-text);
+    --card: var(--lb-surface);
+    --card-foreground: var(--lb-text-strong);
+    --popover: var(--lb-floating-bg);
+    --popover-foreground: var(--lb-text-strong);
+    --primary: var(--lb-inverse-bg);
+    --primary-foreground: var(--lb-inverse-text);
+    --secondary: var(--lb-surface-hover);
+    --secondary-foreground: var(--lb-text-strong);
+    --muted: var(--lb-surface-subtle);
+    --muted-foreground: var(--lb-text-muted);
+    --accent: var(--lb-surface-hover);
+    --accent-foreground: var(--lb-text-strong);
+    --destructive: var(--lb-danger);
+    --destructive-foreground: #ffffff;
+    --border: var(--lb-border);
+    --input: var(--lb-border);
+    --ring: var(--lb-accent);
+    --radius: var(--lb-radius-md);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* App palette, exposed as utilities (bg-surface, text-muted, border-strong…) */
+  --color-app: var(--lb-app-bg);
+  --color-surface: var(--lb-surface);
+  --color-surface-subtle: var(--lb-surface-subtle);
+  --color-surface-hover: var(--lb-surface-hover);
+  --color-surface-active: var(--lb-surface-active);
+  --color-surface-pressed: var(--lb-surface-pressed);
+  --color-text-strong: var(--lb-text-strong);
+  --color-text: var(--lb-text);
+  --color-text-muted: var(--lb-text-muted);
+  --color-text-faint: var(--lb-text-faint);
+  --color-accent-brand: var(--lb-accent);
+  --color-accent-brand-strong: var(--lb-accent-strong);
+  --color-accent-brand-soft: var(--lb-accent-soft);
+  --color-border-strong: var(--lb-border-strong);
+  --color-border-soft: var(--lb-border-soft);
+  --color-danger-soft: var(--lb-danger-soft);
+
+  --radius-sm: var(--lb-radius-sm);
+  --radius-md: var(--lb-radius-md);
+  --radius-lg: var(--lb-radius-lg);
+  --radius-xl: var(--lb-radius-xl);
+
+  --shadow-soft: var(--lb-shadow-soft);
+  --shadow-lg: var(--lb-shadow-lg);
+  --shadow-popover: var(--lb-shadow-popover);
+
+  --ease-notion: cubic-bezier(0.2, 0, 0, 1);
+}

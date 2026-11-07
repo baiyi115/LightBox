@@ -19,6 +19,14 @@ export default tseslint.config(
     },
   },
   {
+    // shadcn-vue ships single-word component names (Button, Input, Card…).
+    // Renaming them would break the CLI's path-based updates.
+    files: ['src/components/ui/**/*.vue'],
+    rules: {
+      'vue/multi-word-component-names': 'off',
+    },
+  },
+  {
     rules: {
       // TypeScript already resolves identifiers; no-undef cannot see Vue macros.
       'no-undef': 'off',

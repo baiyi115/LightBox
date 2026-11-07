@@ -3,6 +3,7 @@ import { extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
 
 const vditorDist = fileURLToPath(new URL('./node_modules/vditor/dist', import.meta.url))
 const vditorVersion: string = JSON.parse(
@@ -74,7 +75,7 @@ function vditorAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue(), vditorAssets()],
+  plugins: [tailwindcss(), vue(), vditorAssets()],
   define: {
     __VDITOR_CDN__: JSON.stringify(`/${vditorPath}`),
   },
