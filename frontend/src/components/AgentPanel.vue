@@ -121,6 +121,8 @@ function runFromMoreMenu(action: () => void) {
   action()
 }
 const expandedSources = ref<Set<string>>(new Set())
+/** Tool traces start collapsed: a run can log 150+ steps and a full list buries the answer. */
+const expandedTraces = ref<Set<string>>(new Set())
 const includeCurrentNote = ref(true)
 const renameValue = ref('')
 const composerComponentRef = ref<{ focus: () => void; resizeComposer: () => void } | null>(null)
@@ -313,6 +315,7 @@ async function loadMessages(conversationId: number, reset: boolean) {
     messagesError.value = ''
     messagePage.value = 1
     messages.value = []
+    expandedTraces.value = new Set()
   } else {
     loadingOlder.value = true
     messagesError.value = ''
@@ -831,10 +834,51 @@ function unmatchedActions(message: ChatMessage) {
 }
 
 function toolTraceLabel(message: ChatMessage) {
-  if (message.tools.some((step) => step.status === 'running')) return 'Agent 正在执行'
   if (message.tools.some((step) => step.status === 'waiting_confirmation')) return '等待你的确认'
+  if (message.tools.some((step) => step.status === 'running')) return 'Agent 正在执行'
+  // Between tool rounds the run is still alive even though no step is running.
+  if (message.status === 'generating') return 'Agent 正在执行'
   if (message.tools.some((step) => step.status === 'failed')) return '部分步骤失败'
   return '执行过程'
+}
+
+function stepCount(message: ChatMessage) {
+  return message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length
+}
+
+/**
+ * The one step worth showing collapsed. Prefers what the agent is doing right
+ * now; a finished run shows nothing until the user expands the trace.
+ */
+function currentStep(message: ChatMessage): ToolStep | null {
+  const running = [...message.tools].reverse().find((step) => step.status === 'running')
+  if (running) return running
+  const waiting = [...message.tools].reverse().find((step) => step.status === 'waiting_confirmation')
+  if (waiting) return waiting
+  if (message.status === 'failed') {
+    const failed = [...message.tools].reverse().find((step) => step.status === 'failed')
+    return failed ?? message.tools[message.tools.length - 1] ?? null
+  }
+  if (message.status === 'generating') return message.tools[message.tools.length - 1] ?? null
+  return null
+}
+
+/**
+ * Collapsed renders the step in flight, never the whole log. Confirmation steps
+ * stay visible too: their approval cards live inside the row, and a multi-action
+ * run can be waiting on more than one.
+ */
+function visibleSteps(message: ChatMessage) {
+  if (expandedTraces.value.has(message.id)) return message.tools
+  const current = currentStep(message)
+  return message.tools.filter((step) => step.status === 'waiting_confirmation' || step === current)
+}
+
+function toggleTrace(messageId: string) {
+  const next = new Set(expandedTraces.value)
+  if (next.has(messageId)) next.delete(messageId)
+  else next.add(messageId)
+  expandedTraces.value = next
 }
 
 function visibleSources(message: ChatMessage) {
@@ -1041,14 +1085,14 @@ function regenerate(messageIndex: number) {
             </div>
 
             <section v-if="message.tools.length" class="tool-trace" aria-label="Agent 执行过程">
-              <details
-                class="tool-trace__shell"
-                :open="
-                  message.status === 'generating' ||
-                  message.tools.some((s) => s.status === 'running' || s.status === 'waiting_confirmation')
-                "
-              >
-                <summary class="tool-trace__header">
+              <div class="tool-trace__shell" :class="{ 'is-expanded': expandedTraces.has(message.id) }">
+                <button
+                  type="button"
+                  class="tool-trace__header"
+                  :aria-expanded="expandedTraces.has(message.id)"
+                  :title="expandedTraces.has(message.id) ? '收起执行步骤' : '查看全部执行步骤'"
+                  @click="toggleTrace(message.id)"
+                >
                   <span class="tool-trace__title">
                     <span
                       class="tool-trace__pulse"
@@ -1057,16 +1101,15 @@ function regenerate(messageIndex: number) {
                     />
                     <strong>{{ toolTraceLabel(message) }}</strong>
                   </span>
-                  <small
-                    >{{
-                      message.tools.filter((step) => step.name !== 'thinking').length || message.tools.length
-                    }}
-                    步</small
-                  >
-                </summary>
-                <ol class="tool-trace__list">
+                  <small>{{ stepCount(message) }} 步</small>
+                </button>
+                <ol
+                  v-if="visibleSteps(message).length"
+                  class="tool-trace__list"
+                  :class="{ 'tool-trace__list--scroll': expandedTraces.has(message.id) }"
+                >
                   <li
-                    v-for="step in message.tools"
+                    v-for="step in visibleSteps(message)"
                     :key="step.id"
                     class="tool-step"
                     :class="`tool-step--${step.status}`"
@@ -1105,7 +1148,7 @@ function regenerate(messageIndex: number) {
                     </div>
                   </li>
                 </ol>
-              </details>
+              </div>
             </section>
 
             <div class="assistant-content">
@@ -1572,18 +1615,23 @@ function regenerate(messageIndex: number) {
 }
 
 .tool-trace__header {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  list-style: none;
+  border: 0;
+  background: transparent;
   padding: 8px 10px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   user-select: none;
 }
 
-.tool-trace__header::-webkit-details-marker {
-  display: none;
+.tool-trace__header:hover {
+  background: var(--lb-surface-hover);
 }
 
 .tool-trace__header::after {
@@ -1598,7 +1646,7 @@ function regenerate(messageIndex: number) {
   opacity: 0.75;
 }
 
-.tool-trace__shell[open] > .tool-trace__header::after {
+.tool-trace__shell.is-expanded > .tool-trace__header::after {
   transform: rotate(225deg);
   margin-top: 3px;
 }
@@ -1640,6 +1688,13 @@ function regenerate(messageIndex: number) {
   padding: 0 10px 10px;
   list-style: none;
   border-top: 1px solid var(--lb-border-soft);
+}
+
+/* Even opted-in, a 150-step run gets its own scroll area instead of pushing the answer away. */
+.tool-trace__list--scroll {
+  max-height: min(360px, 46vh);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .tool-step {
