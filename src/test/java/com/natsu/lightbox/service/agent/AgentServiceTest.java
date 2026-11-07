@@ -185,6 +185,45 @@ class AgentServiceTest {
     }
 
     @Test
+    void readOnlyBatchShouldKeepRequestOrder() throws Exception {
+        stubChatStream(
+                toolCalls(List.of(
+                        List.of("call-a", "get_note_content", "{\"note_id\":100}"),
+                        List.of("call-b", "get_note_content", "{\"note_id\":101}"))),
+                "done");
+        when(noteService.getFreshNoteDetail(100L))
+                .thenReturn(NoteDetailResponse.builder()
+                        .id(100L)
+                        .title("A")
+                        .contentMd("alpha")
+                        .tags(List.of())
+                        .build());
+        when(noteService.getFreshNoteDetail(101L))
+                .thenReturn(NoteDetailResponse.builder()
+                        .id(101L)
+                        .title("B")
+                        .contentMd("beta")
+                        .tags(List.of())
+                        .build());
+
+        agentService.execute(1L, "read both", null, event -> {});
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AgentMessage>> messagesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(aiClient, times(2)).chatStream(messagesCaptor.capture(), any(), any());
+        List<AgentMessage> toolMessages = messagesCaptor.getAllValues().get(1).stream()
+                .filter(message -> "tool".equals(message.getRole()))
+                .toList();
+        // Both reads ran, and the ledger keeps the order the model asked for even
+        // though a pool decided which finished first.
+        assertThat(toolMessages).hasSize(2);
+        assertThat(toolMessages.get(0).getToolCallId()).isEqualTo("call-a");
+        assertThat(toolMessages.get(0).getContent()).contains("alpha");
+        assertThat(toolMessages.get(1).getToolCallId()).isEqualTo("call-b");
+        assertThat(toolMessages.get(1).getContent()).contains("beta");
+    }
+
+    @Test
     void executeShouldLimitToolResultBeforeNextChatRound() throws Exception {
         aiProperties.getContext().setMaxToolResultTokens(128);
         when(aiClient.chatStream(any(), any(), any()))
@@ -649,6 +688,23 @@ class AgentServiceTest {
                             java.util.Map.of(
                                     "name", name,
                                     "arguments", arguments)))));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** Each entry is {id, name, arguments}; the model may ask for several in one message. */
+    private String toolCalls(List<List<String>> calls) {
+        List<Map<String, Object>> payload = new ArrayList<>();
+        for (List<String> call : calls) {
+            payload.add(java.util.Map.of(
+                    "id",
+                    call.get(0),
+                    "function",
+                    java.util.Map.of("name", call.get(1), "arguments", call.get(2))));
+        }
+        try {
+            return objectMapper.writeValueAsString(java.util.Map.of("tool_calls", payload));
         } catch (Exception ex) {
             throw new IllegalStateException(ex);
         }

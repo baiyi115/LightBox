@@ -36,7 +36,12 @@ public class AgentContextBudget {
             AgentMessage workingMemory) {
         if (workingMemory != null) {
             messages = new ArrayList<>(messages);
-            messages.add(1, workingMemory);
+            // Working memory is rebuilt after every tool round, so it must not sit
+            // near the front: providers cache a request by its longest unchanged
+            // prefix, and an early-changing message would invalidate every token
+            // after it on each round. Appended last, the whole conversation prefix
+            // stays byte-identical and only the memory tail is re-billed.
+            messages.add(workingMemory);
         }
         int requestBudget = Math.max(MIN_REQUEST_TOKEN_BUDGET, contextConfig().getMaxRequestTokens());
         int messageBudget = Math.max(1024, requestBudget - TOOL_SCHEMA_TOKEN_RESERVE);
@@ -50,11 +55,19 @@ public class AgentContextBudget {
             requiredMessages.add(currentNoteMessage);
         }
 
+        // The newest tool exchange is the evidence this round is built on. It is
+        // normally the last group, but working memory sits behind it, so match the
+        // newest exchange itself rather than "whatever comes last".
+        int newestToolExchange = -1;
+        for (int index = 0; index < groups.size(); index++) {
+            if (groups.get(index).toolExchange()) newestToolExchange = index;
+        }
+
         int usedTokens = 0;
         for (int index = 0; index < groups.size(); index++) {
             MessageGroup group = groups.get(index);
             boolean required = group.messages().stream().anyMatch(requiredMessages::contains)
-                    || (index == groups.size() - 1 && group.toolExchange());
+                    || index == newestToolExchange;
             if (required) {
                 selected.add(index);
                 usedTokens += estimateGroupTokens(group);

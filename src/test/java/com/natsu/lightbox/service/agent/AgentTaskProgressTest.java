@@ -69,6 +69,55 @@ class AgentTaskProgressTest {
     }
 
     @Test
+    void workingMemoryShouldTrailTheRequestSoRoundsShareOneCacheablePrefix() {
+        AgentRunMetadata metadata = new AgentRunMetadata();
+        AgentMessage question = AgentMessage.user("summarize");
+        AgentMessage toolCall = AgentMessage.assistantWithToolCalls(
+                List.of(AgentToolCall.request("c1", "get_note_content", "{\"note_id\":1}")));
+        AgentMessage toolResult = AgentMessage.tool("c1", "get_note_content", "Note [1] body");
+        List<AgentMessage> messages =
+                new ArrayList<>(List.of(AgentMessage.system("system"), question, toolCall, toolResult));
+        metadata.addToolStep("c1", "get_note_content", "{\"note_id\":1}", "Note [1] body");
+
+        List<AgentMessage> withoutMemory = budget.fitRequestBudget(messages, question, null, null);
+        List<AgentMessage> withMemory =
+                budget.fitRequestBudget(messages, question, null, metadata.workingMemory(budget));
+
+        assertThat(withMemory.get(withMemory.size() - 1).getContent()).startsWith("Task working memory");
+        // Providers cache by unchanged prefix: everything before the memory must be
+        // byte-identical to the previous round's request.
+        assertThat(withMemory.subList(0, withoutMemory.size())).containsExactlyElementsOf(withoutMemory);
+    }
+
+    @Test
+    void workingMemoryShouldNotDisplaceTheNewestToolExchangeWhenBudgetIsTight() {
+        AgentRunMetadata metadata = new AgentRunMetadata();
+        AgentMessage question = AgentMessage.user("summarize");
+        List<AgentMessage> messages = new ArrayList<>(List.of(AgentMessage.system("system"), question));
+        List<AgentToolCall> calls = new ArrayList<>();
+        for (int i = 1; i <= 6; i++)
+            calls.add(AgentToolCall.request("c" + i, "get_note_content", "{\"note_id\":" + i + "}"));
+        messages.add(AgentMessage.assistantWithToolCalls(calls));
+        for (int i = 1; i <= 6; i++) {
+            String body = "older evidence " + "x".repeat(14000);
+            messages.add(AgentMessage.tool("c" + i, "get_note_content", body));
+            metadata.addToolStep("c" + i, "get_note_content", "{}", body);
+        }
+        messages.add(AgentMessage.assistantWithToolCalls(
+                List.of(AgentToolCall.request("latest", "get_note_content", "{\"note_id\":9}"))));
+        messages.add(AgentMessage.tool("latest", "get_note_content", "newest evidence"));
+
+        List<AgentMessage> fitted = budget.fitRequestBudget(messages, question, null, metadata.workingMemory(budget));
+
+        assertThat(fitted.stream().map(AgentMessage::getContent)).contains("newest evidence");
+        assertThat(fitted.get(fitted.size() - 1).getContent()).startsWith("Task working memory");
+        assertThat(fitted.get(fitted.size() - 2).getContent()).isEqualTo("newest evidence");
+        assertThat(fitted.stream().filter(message -> "tool".equals(message.getRole())).count())
+                .isLessThan(7);
+    }
+
+
+    @Test
     void automaticLedgerShouldTrackUniqueListingsAndActualContiguousReadCoverage() {
         AgentRunMetadata metadata = new AgentRunMetadata();
         metadata.listed("meetings", List.of(7L, 8L), true, "next");

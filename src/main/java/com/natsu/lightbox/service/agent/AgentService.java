@@ -7,12 +7,19 @@ import com.natsu.lightbox.entity.AgentConversationEntity;
 import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.service.ai.AiClient;
 import com.natsu.lightbox.vo.AgentActionApproveResponse;
+import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +64,14 @@ public class AgentService {
     private final AgentContextBudget contextBudget;
     private final ObjectMapper objectMapper;
     private final AgentRunService agentRunService;
+    /**
+     * Tools that only read can overlap: a model that asks for four notes in one
+     * message currently waits for four round trips. Writes stay on the caller
+     * thread because they reserve ids and create pending actions in order.
+     */
+    private static final Set<String> READ_ONLY_TOOLS = Set.of("search_notes", "get_note_content", "list_notes");
+
+    private final ExecutorService readToolPool;
 
     public AgentService(
             AiClient aiClient,
@@ -73,6 +88,19 @@ public class AgentService {
         this.contextBudget = contextBudget;
         this.objectMapper = objectMapper;
         this.agentRunService = agentRunService;
+        // Tools resolve the caller through SecurityUtils, so the request's security
+        // context has to travel with the task. The pool is separate from the AI
+        // task pool: agent turns are long, and sharing one would starve the batch.
+        this.readToolPool = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(4, task -> {
+            Thread thread = new Thread(task, "agent-read-tool");
+            thread.setDaemon(true);
+            return thread;
+        }));
+    }
+
+    @PreDestroy
+    void shutdownToolPool() {
+        readToolPool.shutdownNow();
     }
 
     public void execute(
@@ -174,11 +202,16 @@ public class AgentService {
                     if (toolCalls != null && !toolCalls.isEmpty()) {
                         List<AgentToolCall> completedToolCalls = new ArrayList<>(toolCalls.size());
                         for (AgentToolCall tc : toolCalls) {
-                            ensureNotCancelled(cancelled);
                             recordingConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
+                        }
+                        List<String> results =
+                                executeToolRound(toolCalls, userId, recordingConsumer, runMetadata, turn, runId, cancelled);
+                        for (int index = 0; index < toolCalls.size(); index++) {
+                            AgentToolCall tc = toolCalls.get(index);
+                            // Results land in request order no matter which thread produced
+                            // them, so the step ledger (and get_task_result) stays stable.
                             String result =
-                                    toolExecutor.executeTool(tc, userId, recordingConsumer, runMetadata, turn, runId);
-                            result = contextBudget.limitToTokenBudget(result, contextBudget.maxToolResultTokens());
+                                    contextBudget.limitToTokenBudget(results.get(index), contextBudget.maxToolResultTokens());
                             AgentToolCall completedToolCall = tc.withResult(result);
                             completedToolCalls.add(completedToolCall);
                             runMetadata.addToolStep(
@@ -279,6 +312,75 @@ public class AgentService {
     private void ensureNotCancelled(AtomicBoolean cancelled) {
         if (cancelled != null && cancelled.get()) {
             throw new CancellationException("Client disconnected");
+        }
+    }
+
+    /**
+     * Runs one round's tool calls. A batch made only of reads goes out together;
+     * anything else (writes, confirmations, mixed batches) keeps strict order.
+     */
+    private List<String> executeToolRound(
+            List<AgentToolCall> toolCalls,
+            Long userId,
+            Consumer<AgentEvent> eventConsumer,
+            AgentRunMetadata runMetadata,
+            AgentConversationService.AgentTurn turn,
+            Long runId,
+            AtomicBoolean cancelled) {
+        List<String> results = new ArrayList<>(toolCalls.size());
+        boolean parallel = toolCalls.size() > 1
+                && toolCalls.stream().allMatch(call -> READ_ONLY_TOOLS.contains(call.name()));
+        if (parallel) {
+            List<Future<String>> futures = new ArrayList<>(toolCalls.size());
+            for (AgentToolCall toolCall : toolCalls) {
+                futures.add(readToolPool.submit(
+                        () -> runSingleTool(toolCall, userId, eventConsumer, runMetadata, turn, runId, cancelled)));
+            }
+            try {
+                for (Future<String> future : futures) {
+                    results.add(awaitTool(future));
+                }
+            } catch (RuntimeException ex) {
+                // One cancelled read should stop the rest of the batch instead of
+                // letting them run on for a request nobody is listening to.
+                futures.forEach(future -> future.cancel(true));
+                throw ex;
+            }
+            return results;
+        }
+        for (AgentToolCall toolCall : toolCalls) {
+            results.add(runSingleTool(toolCall, userId, eventConsumer, runMetadata, turn, runId, cancelled));
+        }
+        return results;
+    }
+
+    private String runSingleTool(
+            AgentToolCall toolCall,
+            Long userId,
+            Consumer<AgentEvent> eventConsumer,
+            AgentRunMetadata runMetadata,
+            AgentConversationService.AgentTurn turn,
+            Long runId,
+            AtomicBoolean cancelled) {
+        ensureNotCancelled(cancelled);
+        return toolExecutor.executeTool(toolCall, userId, eventConsumer, runMetadata, turn, runId);
+    }
+
+    private static String awaitTool(Future<String> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("Interrupted");
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof CancellationException cancellation) {
+                throw cancellation;
+            }
+            // executeTool already turns its own failures into text; this only
+            // covers something that escaped it, and must not abort the whole round.
+            log.warn("Parallel tool task failed", cause);
+            return "Tool execution error: " + cause.getMessage();
         }
     }
 

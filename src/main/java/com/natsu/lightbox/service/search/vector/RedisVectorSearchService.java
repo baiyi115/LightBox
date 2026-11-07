@@ -1,11 +1,16 @@
 package com.natsu.lightbox.service.search.vector;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ContentFingerprint;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.service.ai.EmbeddingClient;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,6 +38,9 @@ import org.springframework.util.StringUtils;
 public class RedisVectorSearchService implements VectorSearchService {
 
     private static final String USERS = "lightbox:vec:user_notes:";
+    private static final String QUERY_VECTORS = "lightbox:vec:query:";
+    /** Embeddings are deterministic per model, so the TTL only bounds memory. */
+    private static final Duration QUERY_VECTOR_TTL = Duration.ofHours(1);
     private static final int RECALL_BATCH_SIZE = 128;
     private static final Comparator<RankedResult> WORST_FIRST = Comparator.comparingDouble(
                     (RankedResult ranked) -> ranked.result().getScore())
@@ -76,6 +84,48 @@ public class RedisVectorSearchService implements VectorSearchService {
 
     private String key(Long user, Long note, String model) {
         return "lightbox:vec:snapshot:" + user + ":" + note + ":" + model;
+    }
+
+    /**
+     * Query embeddings are an outbound call on a hot path, and agents re-search
+     * with near-identical wording. The cache is keyed by model and a digest of the
+     * query, so no note or query text is stored in a key name.
+     */
+    private List<Float> queryVector(String model, String query) {
+        String text = query.trim();
+        String cacheKey = QUERY_VECTORS + model + ":" + digest(text);
+        try {
+            String cached = redis.opsForValue().get(cacheKey);
+            if (cached != null) {
+                List<Float> vector = json.readValue(cached, new TypeReference<List<Float>>() {});
+                if (vector != null && !vector.isEmpty()) return vector;
+            }
+        } catch (Exception ex) {
+            log.warn("Query embedding cache read failed", ex);
+        }
+        List<Float> vector = embeddings.embed(text);
+        if (vector != null && !vector.isEmpty()) {
+            try {
+                redis.opsForValue().set(cacheKey, json.writeValueAsString(vector), QUERY_VECTOR_TTL);
+            } catch (Exception ex) {
+                log.warn("Query embedding cache write failed", ex);
+            }
+        }
+        return vector;
+    }
+
+    private static String digest(String value) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException ex) {
+            // SHA-256 is mandatory in every JRE; the hash is only a cache key.
+            throw new IllegalStateException(ex);
+        }
     }
 
     private boolean matches(NoteEntity note, Long user, String fingerprint) {
@@ -158,8 +208,8 @@ public class RedisVectorSearchService implements VectorSearchService {
         if (user == null || !StringUtils.hasText(query) || limit <= 0 || !isAvailable()) return List.of();
         try {
             String model = embeddings.indexSignature();
-            List<Float> vector = embeddings.embed(query);
-            if (vector.isEmpty()) return List.of();
+            List<Float> vector = queryVector(model, query);
+            if (vector == null || vector.isEmpty()) return List.of();
             Set<String> ids = redis.opsForSet().members(USERS + user);
             if (ids == null || ids.isEmpty()) return List.of();
 
