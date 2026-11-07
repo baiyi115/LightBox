@@ -61,7 +61,11 @@ public class DemoWorkspaceCloner {
     }
 
     public DemoCloneResult clone(DemoWorkspaceSnapshot snapshot, Long userId) {
-        snapshot = resources.prepare(snapshot, userId, false);
+        return clonePrepared(resources.prepare(snapshot, userId, false), userId);
+    }
+
+    /** Clones a snapshot whose image paths already point at this workspace. */
+    public DemoCloneResult clonePrepared(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> folderIds = insertLegacyFolderPages(snapshot, userId);
         Map<String, Long> tagIds = insertTags(snapshot, userId);
         Map<String, Long> noteIds = insertNotes(snapshot, userId);

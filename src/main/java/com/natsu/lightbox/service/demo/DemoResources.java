@@ -19,11 +19,36 @@ public class DemoResources {
         manifests.queue(userId, images.listByPrefixStrict(images.imagePrefix() + "/" + userId + "/"));
     }
 
+    /**
+     * Uploads made by a visitor land directly under their user prefix. The pages
+     * cloned from the release keep their images under workspaces/ or releases/,
+     * which are rewritten copies and must survive a workspace recycle.
+     */
+    public void queueSessionUploads(Long userId) {
+        String root = images.imagePrefix() + "/" + userId + "/";
+        var uploads = images.listByPrefixStrict(root).stream()
+                .filter(key -> !key.contains("/workspaces/")
+                        && !key.contains("/releases/")
+                        && !key.contains("/imports/"))
+                .toList();
+        manifests.queue(userId, uploads);
+    }
+
     public DemoWorkspaceSnapshot prepare(DemoWorkspaceSnapshot snapshot, Long userId, boolean release) {
+        return prepareWorkspace(snapshot, userId, release).snapshot();
+    }
+
+    /**
+     * Copies the snapshot's images under a fixed workspace prefix and returns the
+     * rewritten snapshot together with the key mapping. The mapping is stored with
+     * the Demo baseline so a later restore can regenerate the same content without
+     * copying the images again.
+     */
+    public PreparedWorkspace prepareWorkspace(DemoWorkspaceSnapshot snapshot, Long userId, boolean release) {
         JsonNode tree = json.valueToTree(snapshot);
         Set<String> sourceKeys = new LinkedHashSet<>();
         collect(tree, sourceKeys);
-        if (sourceKeys.isEmpty()) return snapshot;
+        if (sourceKeys.isEmpty()) return new PreparedWorkspace(snapshot, Map.of());
         String prefix = images.imagePrefix()
                 + "/"
                 + userId
@@ -41,11 +66,71 @@ public class DemoResources {
         try {
             DemoWorkspaceSnapshot result = json.treeToValue(tree, DemoWorkspaceSnapshot.class);
             manifests.activate(manifest);
-            return result;
+            return new PreparedWorkspace(result, Map.copyOf(replacements));
         } catch (Exception ex) {
             throw new IllegalStateException("Cannot rewrite resource snapshot", ex);
         }
     }
+
+    /** Re-applies the workspace image mapping recorded by {@link #prepareWorkspace}. */
+    public DemoWorkspaceSnapshot applyReplacements(DemoWorkspaceSnapshot snapshot, Map<String, String> replacements) {
+        if (replacements == null || replacements.isEmpty()) return snapshot;
+        return new DemoWorkspaceSnapshot(
+                snapshot.schemaVersion(),
+                snapshot.folders(),
+                snapshot.tags(),
+                snapshot.notes().stream()
+                        .map(note -> new DemoWorkspaceSnapshot.NoteItem(
+                                note.key(),
+                                note.title(),
+                                replace(note.contentMd(), replacements),
+                                replace(note.contentPlain(), replacements),
+                                note.folderKey(),
+                                note.parentKey(),
+                                note.sortOrder(),
+                                note.pinned(),
+                                note.summary(),
+                                note.createdAt(),
+                                note.updatedAt(),
+                                note.icon(),
+                                note.cover()))
+                        .toList(),
+                snapshot.noteTags(),
+                snapshot.revisions().stream()
+                        .map(revision -> new DemoWorkspaceSnapshot.RevisionItem(
+                                revision.noteKey(),
+                                revision.versionNo(),
+                                revision.title(),
+                                replace(revision.contentMd(), replacements),
+                                replace(revision.contentPlain(), replacements),
+                                revision.folderKey(),
+                                revision.parentKey(),
+                                revision.sortOrder(),
+                                revision.pinned(),
+                                revision.createdAt()))
+                        .toList(),
+                snapshot.shares(),
+                snapshot.conversations(),
+                snapshot.messages().stream()
+                        .map(message -> new DemoWorkspaceSnapshot.MessageItem(
+                                message.conversationKey(),
+                                message.role(),
+                                replace(message.content(), replacements),
+                                message.status(),
+                                message.toolName(),
+                                replace(message.metadataJson(), replacements),
+                                message.createdAt(),
+                                message.updatedAt()))
+                        .toList());
+    }
+
+    private String replace(String text, Map<String, String> replacements) {
+        if (text == null || text.isEmpty()) return text;
+        for (var entry : replacements.entrySet()) text = text.replace(entry.getKey(), entry.getValue());
+        return text;
+    }
+
+    public record PreparedWorkspace(DemoWorkspaceSnapshot snapshot, Map<String, String> imageReplacements) {}
 
     private void collect(JsonNode node, Set<String> keys) {
         if (node.isTextual()) keys.addAll(images.extractImageObjectKeys(node.asText()));
@@ -68,10 +153,5 @@ public class DemoResources {
                 else rewrite(array.get(i), replacements);
             }
         }
-    }
-
-    private String replace(String text, Map<String, String> replacements) {
-        for (var entry : replacements.entrySet()) text = text.replace(entry.getKey(), entry.getValue());
-        return text;
     }
 }
