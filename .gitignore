@@ -45,6 +45,12 @@ frontend/vite.config.js
 frontend/vite.config.d.ts
 frontend/*.tsbuildinfo
 
+# 前端构建结果只在该次打包里使用：Dockerfile 会把 frontend/dist 拷到这里再打 jar
+/src/main/resources/static/
+
+### 本地工具配置（启动参数等，每人一份） ###
+/.claude/
+
 ### 改进过程产物（本地保留，不进远端） ###
 /metrics.md
 /docs/recon.md
