@@ -118,7 +118,7 @@ async function runSearch(rawQuery?: string) {
   try {
     const page = await searchNotes(
       { keyword: query, pageNum: 1, pageSize: 20, includeTotal: false },
-      searchController.signal
+      searchController.signal,
     )
     if (sequence === searchSequence) searchResults.value = page.records
   } catch (error) {

@@ -15,10 +15,7 @@ import {
   restoreNote as restoreNoteApi,
   updateNote as updateNoteApi,
 } from '@/api/note'
-import {
-  disableNoteShare as disableNoteShareApi,
-  enableNoteShare as enableNoteShareApi,
-} from '@/api/share'
+import { disableNoteShare as disableNoteShareApi, enableNoteShare as enableNoteShareApi } from '@/api/share'
 import { listTags } from '@/api/tag'
 
 const DEFAULT_NOTE_TITLE = '未命名笔记'
@@ -43,9 +40,7 @@ async function fetchListWindow(
     return load(1, size)
   }
   const pages = Math.ceil(size / MAX_LIST_PAGE_SIZE)
-  const responses = await Promise.all(
-    Array.from({ length: pages }, (_, index) => load(index + 1, MAX_LIST_PAGE_SIZE)),
-  )
+  const responses = await Promise.all(Array.from({ length: pages }, (_, index) => load(index + 1, MAX_LIST_PAGE_SIZE)))
   return {
     pageNum: 1,
     pageSize: size,
