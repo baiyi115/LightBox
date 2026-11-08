@@ -18,20 +18,17 @@ public interface DemoSessionMapper extends BaseMapper<DemoSessionEntity> {
     int claimReadyForCleanup(@Param("id") String id);
 
     /** Expired or superseded warm workspaces; a claim keeps two sweepers apart. */
-    @Update(
-            "UPDATE demo_session SET status = 'CLEANING', cleaning_until=DATE_ADD(NOW(3), INTERVAL 5 MINUTE) "
-                    + "WHERE status = 'READY' AND (expires_at <= #{now} OR (release_id IS NOT NULL AND release_id <> #{releaseId})) "
-                    + "ORDER BY created_at LIMIT #{limit}")
-    int claimStaleReady(
-            @Param("releaseId") Long releaseId, @Param("now") LocalDateTime now, @Param("limit") int limit);
+    @Update("UPDATE demo_session SET status = 'CLEANING', cleaning_until=DATE_ADD(NOW(3), INTERVAL 5 MINUTE) "
+            + "WHERE status = 'READY' AND (expires_at <= #{now} OR (release_id IS NOT NULL AND release_id <> #{releaseId})) "
+            + "ORDER BY created_at LIMIT #{limit}")
+    int claimStaleReady(@Param("releaseId") Long releaseId, @Param("now") LocalDateTime now, @Param("limit") int limit);
 
     /**
      * Takes one warm workspace for the published release. SKIP LOCKED lets two
      * visitors claim different rows instead of waiting for each other.
      */
-    @Select(
-            "SELECT * FROM demo_session WHERE status = 'READY' AND release_id = #{releaseId} AND expires_at > #{now} "
-                    + "ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED")
+    @Select("SELECT * FROM demo_session WHERE status = 'READY' AND release_id = #{releaseId} AND expires_at > #{now} "
+            + "ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED")
     DemoSessionEntity claimReady(@Param("releaseId") Long releaseId, @Param("now") LocalDateTime now);
 
     @Select(

@@ -112,10 +112,11 @@ class AgentTaskProgressTest {
         assertThat(fitted.stream().map(AgentMessage::getContent)).contains("newest evidence");
         assertThat(fitted.get(fitted.size() - 1).getContent()).startsWith("Task working memory");
         assertThat(fitted.get(fitted.size() - 2).getContent()).isEqualTo("newest evidence");
-        assertThat(fitted.stream().filter(message -> "tool".equals(message.getRole())).count())
+        assertThat(fitted.stream()
+                        .filter(message -> "tool".equals(message.getRole()))
+                        .count())
                 .isLessThan(7);
     }
-
 
     @Test
     void automaticLedgerShouldTrackUniqueListingsAndActualContiguousReadCoverage() {

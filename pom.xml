@@ -170,8 +170,19 @@
                 <artifactId>spotless-maven-plugin</artifactId>
                 <version>2.44.3</version>
                 <configuration>
+                    <!-- Formatting must not depend on where the build runs. Without
+                         an explicit line ending, Spotless follows the platform: a
+                         Windows checkout demands CRLF while CI's Linux checkout
+                         demands LF, so the same tree passes locally and fails on
+                         CI. The palantir version is pinned for the same reason —
+                         an unversioned <palantirJavaFormat/> follows whatever the
+                         plugin resolves, so a release changes the expected output
+                         without a single source file changing. -->
+                    <lineEndings>UNIX</lineEndings>
                     <java>
-                        <palantirJavaFormat/>
+                        <palantirJavaFormat>
+                            <version>2.39.0</version>
+                        </palantirJavaFormat>
                         <removeUnusedImports/>
                         <trimTrailingWhitespace/>
                         <endWithNewline/>

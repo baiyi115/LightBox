@@ -65,8 +65,8 @@ class DemoPreviewCodeServiceTest {
 
     @Test
     void exchangeShouldQueuePreparationAndRememberTheAdmin() {
-        DemoPreviewSessionResponse preparing =
-                DemoPreviewSessionResponse.preparing("session-1", LocalDateTime.now().plusMinutes(30));
+        DemoPreviewSessionResponse preparing = DemoPreviewSessionResponse.preparing(
+                "session-1", LocalDateTime.now().plusMinutes(30));
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of("lightbox:demo:preview:code"))))
                 .thenReturn("7");
         when(poolService.schedulePreview("127.0.0.1")).thenReturn(preparing);
@@ -74,8 +74,7 @@ class DemoPreviewCodeServiceTest {
 
         assertThat(previewCodeService.exchange("code", "127.0.0.1")).isSameAs(preparing);
 
-        verify(valueOperations)
-                .set(eq("lightbox:demo:preview:session:session-1"), eq("7"), any(Duration.class));
+        verify(valueOperations).set(eq("lightbox:demo:preview:session:session-1"), eq("7"), any(Duration.class));
     }
 
     @Test

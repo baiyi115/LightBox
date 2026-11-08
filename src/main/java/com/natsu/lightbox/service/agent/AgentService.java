@@ -19,10 +19,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -204,14 +204,14 @@ public class AgentService {
                         for (AgentToolCall tc : toolCalls) {
                             recordingConsumer.accept(AgentEvent.toolCall(tc.id(), tc.name(), tc.arguments()));
                         }
-                        List<String> results =
-                                executeToolRound(toolCalls, userId, recordingConsumer, runMetadata, turn, runId, cancelled);
+                        List<String> results = executeToolRound(
+                                toolCalls, userId, recordingConsumer, runMetadata, turn, runId, cancelled);
                         for (int index = 0; index < toolCalls.size(); index++) {
                             AgentToolCall tc = toolCalls.get(index);
                             // Results land in request order no matter which thread produced
                             // them, so the step ledger (and get_task_result) stays stable.
-                            String result =
-                                    contextBudget.limitToTokenBudget(results.get(index), contextBudget.maxToolResultTokens());
+                            String result = contextBudget.limitToTokenBudget(
+                                    results.get(index), contextBudget.maxToolResultTokens());
                             AgentToolCall completedToolCall = tc.withResult(result);
                             completedToolCalls.add(completedToolCall);
                             runMetadata.addToolStep(
@@ -328,8 +328,8 @@ public class AgentService {
             Long runId,
             AtomicBoolean cancelled) {
         List<String> results = new ArrayList<>(toolCalls.size());
-        boolean parallel = toolCalls.size() > 1
-                && toolCalls.stream().allMatch(call -> READ_ONLY_TOOLS.contains(call.name()));
+        boolean parallel =
+                toolCalls.size() > 1 && toolCalls.stream().allMatch(call -> READ_ONLY_TOOLS.contains(call.name()));
         if (parallel) {
             List<Future<String>> futures = new ArrayList<>(toolCalls.size());
             for (AgentToolCall toolCall : toolCalls) {

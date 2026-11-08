@@ -23,7 +23,6 @@ public record DemoPreviewSessionResponse(
     public static final String ACTIVE = "ACTIVE";
 
     public static DemoPreviewSessionResponse preparing(String sessionId, LocalDateTime expiresAt) {
-        return new DemoPreviewSessionResponse(
-                sessionId, PREPARING, expiresAt, null, null, null, null, Map.of());
+        return new DemoPreviewSessionResponse(sessionId, PREPARING, expiresAt, null, null, null, null, Map.of());
     }
 }

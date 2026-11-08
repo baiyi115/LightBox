@@ -93,9 +93,8 @@ public class DemoWorkspaceResetter {
 
         // The workspace holds thousands of LONGTEXT pages and the JVM heap is
         // small, so ids are read first and page bodies are compared in batches.
-        List<NoteEntity> storedIds = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                .select(NoteEntity::getId)
-                .eq(NoteEntity::getUserId, userId));
+        List<NoteEntity> storedIds = noteMapper.selectList(
+                new LambdaQueryWrapper<NoteEntity>().select(NoteEntity::getId).eq(NoteEntity::getUserId, userId));
         Set<Long> present = new HashSet<>(storedIds.size() * 2);
         int touched = 0;
         for (NoteEntity note : storedIds) {
@@ -111,8 +110,8 @@ public class DemoWorkspaceResetter {
         List<Long> existing = new ArrayList<>(present);
         for (int from = 0; from < existing.size(); from += BATCH_SIZE) {
             List<Long> chunk = existing.subList(from, Math.min(from + BATCH_SIZE, existing.size()));
-            for (NoteEntity current : noteMapper.selectList(
-                    new LambdaQueryWrapper<NoteEntity>().in(NoteEntity::getId, chunk))) {
+            for (NoteEntity current :
+                    noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>().in(NoteEntity::getId, chunk))) {
                 ExpectedPage page = expected.get(current.getId());
                 if (page != null && differs(current, page)) {
                     noteMapper.restoreFromBaseline(toEntity(userId, page));

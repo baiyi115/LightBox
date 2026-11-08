@@ -217,7 +217,8 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     void getNoteTreeShouldReturnNodesAndTags() throws Exception {
         when(noteService.getNoteTree())
                 .thenReturn(new NoteTreeResponse(
-                        List.of(), List.of(TagResponse.builder().id(3L).name("demo").build())));
+                        List.of(),
+                        List.of(TagResponse.builder().id(3L).name("demo").build())));
 
         mockMvc.perform(get("/api/notes/tree").header("Authorization", authHeader()))
                 .andExpect(status().isOk())

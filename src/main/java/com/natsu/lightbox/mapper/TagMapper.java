@@ -11,7 +11,10 @@ public interface TagMapper extends BaseMapper<TagEntity> {
 
     /** Keeps the cloned tag ids stable so the stored workspace baseline stays valid. */
     @Insert("INSERT INTO tag (id, user_id, name, color) VALUES (#{id}, #{userId}, #{name}, #{color})")
-    int insertWithId(@Param("id") Long id, @Param("userId") Long userId, @Param("name") String name,
+    int insertWithId(
+            @Param("id") Long id,
+            @Param("userId") Long userId,
+            @Param("name") String name,
             @Param("color") String color);
 
     /** Demo clone: one statement instead of one insert per tag; ids come back in order. */

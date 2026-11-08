@@ -698,10 +698,7 @@ class AgentServiceTest {
         List<Map<String, Object>> payload = new ArrayList<>();
         for (List<String> call : calls) {
             payload.add(java.util.Map.of(
-                    "id",
-                    call.get(0),
-                    "function",
-                    java.util.Map.of("name", call.get(1), "arguments", call.get(2))));
+                    "id", call.get(0), "function", java.util.Map.of("name", call.get(1), "arguments", call.get(2))));
         }
         try {
             return objectMapper.writeValueAsString(java.util.Map.of("tool_calls", payload));

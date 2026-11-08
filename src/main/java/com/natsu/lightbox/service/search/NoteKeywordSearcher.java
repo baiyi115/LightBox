@@ -40,15 +40,13 @@ public class NoteKeywordSearcher {
     static final int MIN_FULLTEXT_KEYWORD_LENGTH = 2;
     static final int SNIPPET_LENGTH = 140;
     private static final int MAX_PATH_DEPTH = 32;
-    private static final TypeReference<PageResponse<NoteSearchResponse>> SEARCH_PAGE_TYPE =
-            new TypeReference<>() {};
+    private static final TypeReference<PageResponse<NoteSearchResponse>> SEARCH_PAGE_TYPE = new TypeReference<>() {};
 
     private final NoteMapper noteMapper;
     private final LightboxMetrics metrics;
     private final NoteCacheService cacheService;
 
-    public NoteKeywordSearcher(
-            NoteMapper noteMapper, LightboxMetrics metrics, NoteCacheService cacheService) {
+    public NoteKeywordSearcher(NoteMapper noteMapper, LightboxMetrics metrics, NoteCacheService cacheService) {
         this.noteMapper = noteMapper;
         this.metrics = metrics;
         this.cacheService = cacheService;

@@ -67,11 +67,7 @@ public class NoteLinkService {
     @Transactional(rollbackFor = Exception.class)
     public void rebuildForUser(Long userId) {
         List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                .select(
-                        NoteEntity::getId,
-                        NoteEntity::getTitle,
-                        NoteEntity::getContentMd,
-                        NoteEntity::getUpdatedAt)
+                .select(NoteEntity::getId, NoteEntity::getTitle, NoteEntity::getContentMd, NoteEntity::getUpdatedAt)
                 .eq(NoteEntity::getUserId, userId)
                 .isNull(NoteEntity::getDeletedAt)
                 .orderByDesc(NoteEntity::getUpdatedAt)

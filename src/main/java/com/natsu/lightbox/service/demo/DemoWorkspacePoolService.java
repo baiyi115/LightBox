@@ -31,12 +31,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * Keeps a small number of fully cloned Demo workspaces ready, so entering the
@@ -87,13 +87,8 @@ public class DemoWorkspacePoolService {
     // what previously saturated MySQL. A priority queue keeps a recycle - a few
     // seconds of diff - ahead of the multi-minute clone that would otherwise
     // strand a workspace in CLEANING behind it.
-    private final ExecutorService worker = new ThreadPoolExecutor(
-            1,
-            1,
-            0L,
-            TimeUnit.MILLISECONDS,
-            new PriorityBlockingQueue<>(),
-            runnable -> {
+    private final ExecutorService worker =
+            new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new PriorityBlockingQueue<>(), runnable -> {
                 Thread thread = new Thread(runnable, "demo-workspace-pool");
                 thread.setDaemon(true);
                 return thread;
@@ -166,8 +161,8 @@ public class DemoWorkspacePoolService {
         DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
         Long releaseId = config == null ? null : config.getPublishedReleaseId();
         long ready = releaseId == null ? 0 : demoSessionMapper.countReady(releaseId, LocalDateTime.now());
-        long preparing = demoSessionMapper.selectCount(new LambdaQueryWrapper<DemoSessionEntity>()
-                .eq(DemoSessionEntity::getStatus, PREPARING));
+        long preparing = demoSessionMapper.selectCount(
+                new LambdaQueryWrapper<DemoSessionEntity>().eq(DemoSessionEntity::getStatus, PREPARING));
         return new DemoPoolStatusResponse(enabled, targetSize, ready, preparing, warming.get(), releaseId);
     }
 
@@ -309,9 +304,7 @@ public class DemoWorkspacePoolService {
         LambdaQueryWrapper<DemoSessionEntity> ready = new LambdaQueryWrapper<DemoSessionEntity>()
                 .eq(DemoSessionEntity::getStatus, READY)
                 .and(w -> {
-                    w.le(DemoSessionEntity::getExpiresAt, now)
-                            .or()
-                            .isNull(DemoSessionEntity::getReleaseId);
+                    w.le(DemoSessionEntity::getExpiresAt, now).or().isNull(DemoSessionEntity::getReleaseId);
                     if (releaseId != null) {
                         w.or().ne(DemoSessionEntity::getReleaseId, releaseId);
                     }
@@ -486,8 +479,7 @@ public class DemoWorkspacePoolService {
 
             int touched;
             try {
-                touched = workspaceResetter.restore(
-                        session.getUserId(), snapshot, baseline, session.getPreparedAt());
+                touched = workspaceResetter.restore(session.getUserId(), snapshot, baseline, session.getPreparedAt());
             } catch (RuntimeException ex) {
                 log.warn("Demo workspace restore failed, discarding {}", sessionId, ex);
                 discard(sessionId);

@@ -124,12 +124,10 @@ class NoteServiceTest {
                     Supplier<?> loader = invocation.getArgument(4);
                     return loader.get();
                 });
-        lenient()
-                .when(cacheService.getOrLoadNoteTree(any(), any(), any()))
-                .thenAnswer(invocation -> {
-                    Supplier<?> loader = invocation.getArgument(2);
-                    return loader.get();
-                });
+        lenient().when(cacheService.getOrLoadNoteTree(any(), any(), any())).thenAnswer(invocation -> {
+            Supplier<?> loader = invocation.getArgument(2);
+            return loader.get();
+        });
         lenient().when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
 
         UserEntity user = new UserEntity();
@@ -617,7 +615,8 @@ class NoteServiceTest {
 
         when(noteMapper.selectList(any())).thenReturn(List.of(parent, child));
         when(tagService.listTags(1L))
-                .thenReturn(List.of(TagResponse.builder().id(7L).name("demo").color("#fff").build()));
+                .thenReturn(List.of(
+                        TagResponse.builder().id(7L).name("demo").color("#fff").build()));
 
         NoteTreeResponse tree = noteService.getNoteTree();
 

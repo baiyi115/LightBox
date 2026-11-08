@@ -66,8 +66,8 @@ public class AgentContextBudget {
         int usedTokens = 0;
         for (int index = 0; index < groups.size(); index++) {
             MessageGroup group = groups.get(index);
-            boolean required = group.messages().stream().anyMatch(requiredMessages::contains)
-                    || index == newestToolExchange;
+            boolean required =
+                    group.messages().stream().anyMatch(requiredMessages::contains) || index == newestToolExchange;
             if (required) {
                 selected.add(index);
                 usedTokens += estimateGroupTokens(group);

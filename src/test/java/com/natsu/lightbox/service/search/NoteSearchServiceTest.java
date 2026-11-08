@@ -60,10 +60,12 @@ class NoteSearchServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
+        lenient()
+                .when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
                         any(), any(), anyInt(), anyInt(), anyBoolean(), any(), any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(6)).get());
-        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(noteMapper, new LightboxMetrics(null), cacheService);
+        NoteKeywordSearcher keywordSearcher =
+                new NoteKeywordSearcher(noteMapper, new LightboxMetrics(null), cacheService);
         noteSearchService = new NoteSearchService(keywordSearcher, noteMapper, vectorSearchService);
         UserEntity user = new UserEntity();
         user.setId(1L);

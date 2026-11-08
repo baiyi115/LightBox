@@ -54,7 +54,8 @@ class NoteKeywordSearcherTest {
     /** Runs the search loader, i.e. behaves like a cache miss. */
     @BeforeEach
     void passThroughCache() {
-        lenient().when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
+        lenient()
+                .when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
                         any(), any(), anyInt(), anyInt(), anyBoolean(), any(), any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(6)).get());
     }

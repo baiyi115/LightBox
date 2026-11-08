@@ -28,6 +28,7 @@ public class NoteDetailResponse {
     private List<TagResponse> tags;
     /** Embedded so opening a note needs one request rather than two. */
     private NoteShareResponse share;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;

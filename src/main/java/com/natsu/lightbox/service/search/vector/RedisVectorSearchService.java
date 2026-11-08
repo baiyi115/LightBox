@@ -41,6 +41,7 @@ public class RedisVectorSearchService implements VectorSearchService {
     private static final String QUERY_VECTORS = "lightbox:vec:query:";
     /** Embeddings are deterministic per model, so the TTL only bounds memory. */
     private static final Duration QUERY_VECTOR_TTL = Duration.ofHours(1);
+
     private static final int RECALL_BATCH_SIZE = 128;
     private static final Comparator<RankedResult> WORST_FIRST = Comparator.comparingDouble(
                     (RankedResult ranked) -> ranked.result().getScore())

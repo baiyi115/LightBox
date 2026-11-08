@@ -20,20 +20,18 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
      * their note ids across visitors, so a purged page must come back under the
      * old id or every /notes/ link and backlink pointing at it breaks.
      */
-    @Insert(
-            "INSERT INTO note (id, user_id, title, icon, cover, content_md, content_plain, parent_id, sort_order, "
-                    + "is_pinned, version, summary, created_at, updated_at) VALUES (#{id}, #{userId}, #{title}, #{icon}, "
-                    + "#{cover}, #{contentMd}, #{contentPlain}, #{parentId}, #{sortOrder}, #{pinned}, 0, #{summary}, "
-                    + "#{createdAt}, #{updatedAt})")
+    @Insert("INSERT INTO note (id, user_id, title, icon, cover, content_md, content_plain, parent_id, sort_order, "
+            + "is_pinned, version, summary, created_at, updated_at) VALUES (#{id}, #{userId}, #{title}, #{icon}, "
+            + "#{cover}, #{contentMd}, #{contentPlain}, #{parentId}, #{sortOrder}, #{pinned}, 0, #{summary}, "
+            + "#{createdAt}, #{updatedAt})")
     int insertWithId(NoteEntity note);
 
     /** Restores the stored template state of a page that a visitor changed or trashed. */
-    @Update(
-            "UPDATE note SET title=#{title}, icon=#{icon}, cover=#{cover}, content_md=#{contentMd}, "
-                    + "content_plain=#{contentPlain}, parent_id=#{parentId}, sort_order=#{sortOrder}, "
-                    + "is_pinned=#{pinned}, summary=#{summary}, summary_fingerprint=NULL, "
-                    + "summary_generated_at=NULL, deleted_at=NULL, updated_at=#{updatedAt}, "
-                    + "version=version+1 WHERE id=#{id} AND user_id=#{userId}")
+    @Update("UPDATE note SET title=#{title}, icon=#{icon}, cover=#{cover}, content_md=#{contentMd}, "
+            + "content_plain=#{contentPlain}, parent_id=#{parentId}, sort_order=#{sortOrder}, "
+            + "is_pinned=#{pinned}, summary=#{summary}, summary_fingerprint=NULL, "
+            + "summary_generated_at=NULL, deleted_at=NULL, updated_at=#{updatedAt}, "
+            + "version=version+1 WHERE id=#{id} AND user_id=#{userId}")
     int restoreFromBaseline(NoteEntity note);
 
     /**
@@ -42,14 +40,13 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
      * no second round trip per page. Parent and rewritten body are filled by
      * {@link #updateCloneHierarchy} once every id is known.
      */
-    @Insert(
-            "<script>INSERT INTO note (user_id, title, icon, cover, content_md, content_plain, sort_order, "
-                    + "is_pinned, summary, created_at, updated_at) VALUES "
-                    + "<foreach item='n' collection='notes' separator=','>"
-                    + "(#{n.userId}, #{n.title}, #{n.icon,jdbcType=VARCHAR}, #{n.cover,jdbcType=VARCHAR}, "
-                    + "#{n.contentMd}, #{n.contentPlain}, #{n.sortOrder}, #{n.pinned}, "
-                    + "#{n.summary,jdbcType=VARCHAR}, #{n.createdAt}, #{n.updatedAt})"
-                    + "</foreach></script>")
+    @Insert("<script>INSERT INTO note (user_id, title, icon, cover, content_md, content_plain, sort_order, "
+            + "is_pinned, summary, created_at, updated_at) VALUES "
+            + "<foreach item='n' collection='notes' separator=','>"
+            + "(#{n.userId}, #{n.title}, #{n.icon,jdbcType=VARCHAR}, #{n.cover,jdbcType=VARCHAR}, "
+            + "#{n.contentMd}, #{n.contentPlain}, #{n.sortOrder}, #{n.pinned}, "
+            + "#{n.summary,jdbcType=VARCHAR}, #{n.createdAt}, #{n.updatedAt})"
+            + "</foreach></script>")
     @Options(useGeneratedKeys = true, keyProperty = "notes.id")
     int insertCloneBatch(@Param("notes") List<NoteEntity> notes);
 
@@ -57,17 +54,16 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
      * Second pass of a clone: parent and the wiki-link-rewritten body of pages that
      * were already inserted. One statement per chunk replaces one UPDATE per page.
      */
-    @Update(
-            "<script>UPDATE note SET "
-                    + "parent_id = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
-                    + "#{n.parentId,jdbcType=BIGINT} </foreach>END, "
-                    + "content_md = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
-                    + "#{n.contentMd} </foreach>END, "
-                    + "content_plain = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
-                    + "#{n.contentPlain} </foreach>END "
-                    + "WHERE user_id = #{userId} AND id IN "
-                    + "<foreach item='n' collection='notes' open='(' separator=',' close=')'>#{n.id}</foreach>"
-                    + "</script>")
+    @Update("<script>UPDATE note SET "
+            + "parent_id = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+            + "#{n.parentId,jdbcType=BIGINT} </foreach>END, "
+            + "content_md = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+            + "#{n.contentMd} </foreach>END, "
+            + "content_plain = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+            + "#{n.contentPlain} </foreach>END "
+            + "WHERE user_id = #{userId} AND id IN "
+            + "<foreach item='n' collection='notes' open='(' separator=',' close=')'>#{n.id}</foreach>"
+            + "</script>")
     int updateCloneHierarchy(@Param("notes") List<NoteEntity> notes, @Param("userId") Long userId);
 
     @Select(
@@ -113,16 +109,15 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
      * level by level costs one round trip per level, and a page of search hits
      * routinely spans three or four of them.
      */
-    @Select(
-            "<script>WITH RECURSIVE ancestors (id, parent_id, title, lvl) AS ("
-                    + "SELECT id, parent_id, title, 0 FROM note WHERE user_id = #{userId} "
-                    + "AND deleted_at IS NULL AND id IN "
-                    + "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>"
-                    + " UNION ALL "
-                    + "SELECT n.id, n.parent_id, n.title, a.lvl + 1 FROM note n "
-                    + "JOIN ancestors a ON n.id = a.parent_id "
-                    + "WHERE n.user_id = #{userId} AND n.deleted_at IS NULL AND a.lvl &lt; #{maxDepth}"
-                    + ") SELECT id, parent_id, title FROM ancestors</script>")
+    @Select("<script>WITH RECURSIVE ancestors (id, parent_id, title, lvl) AS ("
+            + "SELECT id, parent_id, title, 0 FROM note WHERE user_id = #{userId} "
+            + "AND deleted_at IS NULL AND id IN "
+            + "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " UNION ALL "
+            + "SELECT n.id, n.parent_id, n.title, a.lvl + 1 FROM note n "
+            + "JOIN ancestors a ON n.id = a.parent_id "
+            + "WHERE n.user_id = #{userId} AND n.deleted_at IS NULL AND a.lvl &lt; #{maxDepth}"
+            + ") SELECT id, parent_id, title FROM ancestors</script>")
     List<NoteEntity> selectAncestors(
             @Param("userId") Long userId, @Param("ids") Collection<Long> ids, @Param("maxDepth") int maxDepth);
 

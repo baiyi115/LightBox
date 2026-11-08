@@ -86,8 +86,7 @@ public class DemoSessionService {
             if (ready == null) {
                 // This transaction rolls back, so an afterCommit hook would never run.
                 poolService.ensureWarmAsync();
-                throw new BusinessException(
-                        ResultCode.SERVICE_UNAVAILABLE, "演示环境正在准备中，请稍后再试");
+                throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "演示环境正在准备中，请稍后再试");
             }
             return activateReady(ready, config, now, clientIp);
         }
@@ -122,11 +121,7 @@ public class DemoSessionService {
         demoSessionMapper.updateById(session);
 
         String token = jwtTokenProvider.generateToken(
-                new LoginUser(user),
-                AuthTokenType.DEMO,
-                Duration.ofMinutes(ttlMinutes),
-                user.getId(),
-                session.getId());
+                new LoginUser(user), AuthTokenType.DEMO, Duration.ofMinutes(ttlMinutes), user.getId(), session.getId());
         // Refill behind the visitor instead of making the next one wait for a clone.
         poolService.warmAfterCommit();
         return new DemoSessionResponse(

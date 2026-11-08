@@ -27,9 +27,8 @@ public class DemoResources {
     public void queueSessionUploads(Long userId) {
         String root = images.imagePrefix() + "/" + userId + "/";
         var uploads = images.listByPrefixStrict(root).stream()
-                .filter(key -> !key.contains("/workspaces/")
-                        && !key.contains("/releases/")
-                        && !key.contains("/imports/"))
+                .filter(key ->
+                        !key.contains("/workspaces/") && !key.contains("/releases/") && !key.contains("/imports/"))
                 .toList();
         manifests.queue(userId, uploads);
     }

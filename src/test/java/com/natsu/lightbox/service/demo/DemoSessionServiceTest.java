@@ -214,7 +214,8 @@ class DemoSessionServiceTest {
         ready.setType("PUBLIC");
         ready.setStatus("READY");
         ready.setDefaultNoteId(200L);
-        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any())).thenReturn(ready);
+        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any()))
+                .thenReturn(ready);
         UserEntity user = new UserEntity();
         user.setId(100L);
         user.setUsername("demo_user");
@@ -240,7 +241,8 @@ class DemoSessionServiceTest {
         when(demoConfigMapper.selectById(1L)).thenReturn(config);
         when(poolService.isEnabled()).thenReturn(true);
         when(demoSessionMapper.selectCount(any())).thenReturn(0L);
-        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any())).thenReturn(null);
+        when(demoSessionMapper.claimReady(org.mockito.ArgumentMatchers.eq(5L), any()))
+                .thenReturn(null);
 
         assertThatThrownBy(() -> demoSessionService.createPublicSession("127.0.0.1"))
                 .isInstanceOf(BusinessException.class);

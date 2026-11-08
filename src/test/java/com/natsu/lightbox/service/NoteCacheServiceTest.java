@@ -139,8 +139,10 @@ class NoteCacheServiceTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("lightbox:note:list-version:1")).thenReturn("7");
         when(valueOperations.get("lightbox:note:tree:1:v7"))
-                .thenReturn(objectMapper.writeValueAsString(
-                        List.of(NoteTreeNodeResponse.builder().id(1L).title("Cached page").build())));
+                .thenReturn(objectMapper.writeValueAsString(List.of(NoteTreeNodeResponse.builder()
+                        .id(1L)
+                        .title("Cached page")
+                        .build())));
 
         var tree = cache.getOrLoadNoteTree(1L, TREE, () -> {
             throw new AssertionError("cache hit must not run the loader");
@@ -154,11 +156,11 @@ class NoteCacheServiceTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         AtomicInteger loads = new AtomicInteger();
 
-        var tree = cache.getOrLoadNoteTree(
-                1L, TREE, () -> {
-                    loads.incrementAndGet();
-                    return List.of(NoteTreeNodeResponse.builder().id(2L).title("Loaded page").build());
-                });
+        var tree = cache.getOrLoadNoteTree(1L, TREE, () -> {
+            loads.incrementAndGet();
+            return List.of(
+                    NoteTreeNodeResponse.builder().id(2L).title("Loaded page").build());
+        });
 
         assertThat(tree).extracting(NoteTreeNodeResponse::getTitle).containsExactly("Loaded page");
         assertThat(loads).hasValue(1);
