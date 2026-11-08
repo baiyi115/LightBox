@@ -70,7 +70,7 @@ worker 是优先级队列，回收排在补货之前；补货一次只加一个�
 
 还原只处理差异：按 `baseline_json` 记录的页面 id 比对标题、正文、父级、排序、置顶、图标、封面、摘要和删除状态，只写回有差异的页面。访客新建的页面删除；被彻底删除的页面用原 id 重建，所以 `/notes/{id}` 链接和反向链接不会失效；出链只为被改写的页面重算。标签、分享（token 重新生成）和 Agent 会话整体重建，`prepared_at` 之后的版本记录删除。
 
-池大小由 `LIGHTBOX_DEMO_POOL_SIZE`（默认 2）控制，`LIGHTBOX_DEMO_POOL_ENABLED=false` 回退到同步克隆。池中没有 READY 工作区时创建接口返回 503，`/api/public/demo/status` 的 `warmingUp` 置为 true，前端据此轮询；管理端 `GET /api/admin/demo/pool` 查看数量，`POST /api/admin/demo/pool/warm` 手动补池。
+池大小由 `LIGHTBOX_DEMO_POOL_SIZE`（默认 2）控制，`LIGHTBOX_DEMO_POOL_ENABLED=false` 回退到同步克隆。Compose 只会透传显式列出的变量，这三个池参数现在已在 `docker-compose.yml` 中列出（`ENABLED` / `SIZE` / `IDLE_MINUTES`），写进 `.env` 才会生效。1 vCPU 的部署建议用 `SIZE=1`：每多一份常驻副本就多一次完整克隆，而单核 worker 克隆时会和请求线程抢 CPU。池中没有 READY 工作区时创建接口返回 503，`/api/public/demo/status` 的 `warmingUp` 置为 true，前端据此轮询；管理端 `GET /api/admin/demo/pool` 查看数量，`POST /api/admin/demo/pool/warm` 手动补池。
 
 2026-11-07 实测（1 vCPU / 957 MB VPS，2,021 页模板，发布快照 17.1 MB，宿主机 swap 已被其他常驻服务占用）：
 

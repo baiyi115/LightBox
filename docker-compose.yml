@@ -47,6 +47,15 @@ services:
       JAVA_OPTS: ${JAVA_OPTS:--Xms64m -Xmx160m -Xss384k -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=24m -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom}
       # Cache kill switch used for A/B load testing; default keeps caching on.
       LIGHTBOX_CACHE_ENABLED: ${LIGHTBOX_CACHE_ENABLED:-true}
+      # Warm Demo pool. Compose only forwards variables listed here, so setting
+      # them in .env without these lines would silently do nothing. A 1-vCPU host
+      # should run size 1: every extra idle workspace is another full clone of the
+      # template, and the single pool worker competes with request threads for the
+      # one core. Turning the pool off (enabled=false) is not a lighter mode — it
+      # falls back to cloning the whole template inside the visitor's request.
+      LIGHTBOX_DEMO_POOL_ENABLED: ${LIGHTBOX_DEMO_POOL_ENABLED:-true}
+      LIGHTBOX_DEMO_POOL_SIZE: ${LIGHTBOX_DEMO_POOL_SIZE:-2}
+      LIGHTBOX_DEMO_POOL_IDLE_MINUTES: ${LIGHTBOX_DEMO_POOL_IDLE_MINUTES:-720}
       # Async-task MQ bridge (T3): notification-driven outbox consumption.
       # Off by default, matching the "mq" profile: enable both together or the
       # app fails to start against a name server that was never launched.
