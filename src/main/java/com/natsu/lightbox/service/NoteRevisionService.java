@@ -1,6 +1,7 @@
 package com.natsu.lightbox.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.ResultCode;
@@ -155,17 +156,29 @@ public class NoteRevisionService {
         NoteRevisionEntity revisionEntity = getRevisionByUser(noteId, revisionId, userId);
 
         NoteEntity preRestoreState = copyPreUpdateState(noteEntity);
+        Long currentParentId = noteEntity.getParentId();
+        Long restoredParentId = resolveRestoredParentId(revisionEntity.getParentId(), noteId, userId);
 
         noteEntity.setTitle(revisionEntity.getTitle());
         noteEntity.setContentMd(revisionEntity.getContentMd());
         noteEntity.setContentPlain(revisionEntity.getContentPlain());
-        noteEntity.setParentId(resolveRestoredParentId(revisionEntity.getParentId(), noteId, userId));
+        noteEntity.setParentId(restoredParentId);
         noteEntity.setSortOrder(revisionEntity.getSortOrder());
         noteEntity.setPinned(revisionEntity.getPinned());
         noteEntity.setUpdatedAt(LocalDateTime.now());
         if (noteMapper.updateById(noteEntity) == 0) {
             throw new BusinessException(
                     ResultCode.CONFLICT, "Note has been modified concurrently, please reload and retry");
+        }
+        if (restoredParentId == null && currentParentId != null) {
+            // updateById skips null fields, so a restore that brings the page back
+            // to the root level has to clear the old parent explicitly.
+            noteMapper.update(
+                    null,
+                    new LambdaUpdateWrapper<NoteEntity>()
+                            .eq(NoteEntity::getId, noteId)
+                            .eq(NoteEntity::getUserId, userId)
+                            .set(NoteEntity::getParentId, null));
         }
         noteLinkService.replaceLinks(noteId, userId, revisionEntity.getContentMd());
         saveSnapshot(preRestoreState);

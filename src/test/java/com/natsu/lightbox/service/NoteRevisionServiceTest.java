@@ -2,6 +2,7 @@ package com.natsu.lightbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,8 +41,9 @@ class NoteRevisionServiceTest {
 
     @BeforeAll
     static void initTableInfo() {
-        TableInfoHelper.initTableInfo(
-                new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteRevisionEntity.class);
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, NoteRevisionEntity.class);
+        TableInfoHelper.initTableInfo(assistant, NoteEntity.class);
     }
 
     @Mock
@@ -192,8 +194,9 @@ class NoteRevisionServiceTest {
     }
 
     @Test
-    void restoreRevisionShouldDropMissingParent() {
+    void restoreRevisionShouldClearTheParentWhenTheRevisionFallsBackToTheRoot() {
         NoteEntity currentNote = buildCurrentNote();
+        currentNote.setParentId(55L);
         when(noteMapper.selectOne(any())).thenReturn(currentNote).thenReturn(null);
 
         NoteRevisionEntity revisionEntity = new NoteRevisionEntity();
@@ -220,6 +223,8 @@ class NoteRevisionServiceTest {
         verify(noteMapper).updateById(noteCaptor.capture());
         assertThat(noteCaptor.getValue().getParentId()).isNull();
         assertThat(noteCaptor.getValue().getSortOrder()).isEqualTo(3);
+        // updateById skips null fields, so the old parent has to be cleared explicitly.
+        verify(noteMapper).update(isNull(), any());
     }
 
     @Test
