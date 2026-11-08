@@ -12,8 +12,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -53,7 +51,24 @@ public class NoteCacheService {
     private final AfterCommitExecutor afterCommitExecutor;
     private final LightboxMetrics metrics;
     private final boolean cacheEnabled;
-    private final ConcurrentMap<String, ReentrantLock> keyLocks = new ConcurrentHashMap<>();
+    /**
+     * Fixed stripes rather than a map keyed by cache key. Removing a map entry
+     * after unlock can hand a waiter the old lock while a third thread creates a
+     * fresh one, letting two loaders run for the same key; stripes have no
+     * removal, and their size does not grow with user-controlled keys (search
+     * keywords, page numbers).
+     */
+    private static final int LOCK_STRIPES = 256;
+
+    private final ReentrantLock[] keyLocks = createLocks();
+
+    private static ReentrantLock[] createLocks() {
+        ReentrantLock[] locks = new ReentrantLock[LOCK_STRIPES];
+        for (int i = 0; i < LOCK_STRIPES; i++) {
+            locks[i] = new ReentrantLock();
+        }
+        return locks;
+    }
 
     public NoteCacheService(
             StringRedisTemplate redisTemplate,
@@ -152,7 +167,7 @@ public class NoteCacheService {
         if (hit != null) {
             return hit;
         }
-        ReentrantLock lock = keyLocks.computeIfAbsent(key, k -> new ReentrantLock());
+        ReentrantLock lock = keyLocks[Math.floorMod(key.hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
             T hitAfterLock = read(key, typeRef, tag);
@@ -164,7 +179,6 @@ public class NoteCacheService {
             return value;
         } finally {
             lock.unlock();
-            keyLocks.remove(key, lock);
         }
     }
 
