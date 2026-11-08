@@ -488,10 +488,13 @@ class NoteServiceTest {
         when(noteRevisionService.findRevisionContents(100L)).thenReturn(List.of());
         when(imageService.extractImageObjectKeys(any()))
                 .thenReturn(new java.util.LinkedHashSet<>(List.of("note-images/1/a.png", "note-images/1/b.png")));
-        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/a.png"))
-                .thenReturn(2L);
-        when(noteMapper.countOtherImageReferences(1L, 100L, "note-images/1/b.png"))
-                .thenReturn(0L);
+        com.natsu.lightbox.mapper.ImageReferenceCount shared = new com.natsu.lightbox.mapper.ImageReferenceCount();
+        shared.setObjectKey("note-images/1/a.png");
+        shared.setRefCount(2);
+        com.natsu.lightbox.mapper.ImageReferenceCount orphan = new com.natsu.lightbox.mapper.ImageReferenceCount();
+        orphan.setObjectKey("note-images/1/b.png");
+        orphan.setRefCount(0);
+        when(noteMapper.countOtherImageReferencesBatch(eq(1L), eq(100L), any())).thenReturn(List.of(shared, orphan));
 
         when(imageService.ownedDeletableKeys(eq(1L), any()))
                 .thenAnswer(invocation -> List.copyOf(invocation.getArgument(1)));

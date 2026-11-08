@@ -330,10 +330,14 @@ public class NoteService {
         for (String revisionContent : noteRevisionService.findRevisionContents(noteId)) {
             imageKeys.addAll(imageService.extractImageObjectKeys(revisionContent));
         }
-        java.util.LinkedHashSet<String> orphanKeys = new java.util.LinkedHashSet<>();
-        for (String key : imageKeys) {
-            if (noteMapper.countOtherImageReferences(userId, noteId, key) == 0) {
-                orphanKeys.add(key);
+        java.util.LinkedHashSet<String> orphanKeys = new java.util.LinkedHashSet<>(imageKeys);
+        if (!imageKeys.isEmpty()) {
+            // One query for every image of this page instead of one per image.
+            for (com.natsu.lightbox.mapper.ImageReferenceCount row :
+                    noteMapper.countOtherImageReferencesBatch(userId, noteId, imageKeys)) {
+                if (row.getRefCount() > 0) {
+                    orphanKeys.remove(row.getObjectKey());
+                }
             }
         }
 

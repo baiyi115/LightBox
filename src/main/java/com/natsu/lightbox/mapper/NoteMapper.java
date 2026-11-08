@@ -97,4 +97,18 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
             + "WHERE user_id = #{userId} AND note_id != #{noteId} AND content_md LIKE CONCAT('%', #{objectKey}, '%'))")
     long countOtherImageReferences(
             @Param("userId") Long userId, @Param("noteId") Long noteId, @Param("objectKey") String objectKey);
+
+    /**
+     * The same count for every image of one page in a single round trip. Deleting
+     * a page used to issue one LIKE scan per embedded image.
+     */
+    @Select("<script>SELECT k.object_key AS objectKey, "
+            + "(SELECT COUNT(*) FROM note n WHERE n.user_id = #{userId} AND n.id != #{noteId} "
+            + "AND n.content_md LIKE CONCAT('%', k.object_key, '%')) "
+            + "+ (SELECT COUNT(*) FROM note_revision r WHERE r.user_id = #{userId} AND r.note_id != #{noteId} "
+            + "AND r.content_md LIKE CONCAT('%', k.object_key, '%')) AS refCount "
+            + "FROM (<foreach collection='keys' item='key' separator=' UNION ALL '>"
+            + "SELECT #{key} AS object_key</foreach>) k</script>")
+    List<ImageReferenceCount> countOtherImageReferencesBatch(
+            @Param("userId") Long userId, @Param("noteId") Long noteId, @Param("keys") Collection<String> keys);
 }
