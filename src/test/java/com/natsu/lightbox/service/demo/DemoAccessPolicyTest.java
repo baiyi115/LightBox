@@ -2,6 +2,7 @@ package com.natsu.lightbox.service.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,6 +20,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @ExtendWith(MockitoExtension.class)
 class DemoAccessPolicyTest {
@@ -29,6 +33,7 @@ class DemoAccessPolicyTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+        RequestContextHolder.resetRequestAttributes();
     }
 
     @Test
@@ -73,6 +78,18 @@ class DemoAccessPolicyTest {
         assertThatThrownBy(() -> policy.require(DemoCapability.NOTE_EDIT))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("Demo session has expired");
+    }
+
+    @Test
+    void demoWriteShouldReuseTheSessionTheFilterAlreadyLoaded() {
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+        authenticate("DEMO_SESSION", AuthTokenType.DEMO, "session-1");
+        DemoSessionRequestScope.remember(activeSession("{\"NOTE_EDIT\":true}"));
+        DemoAccessPolicy policy = new DemoAccessPolicy(demoSessionMapper, new ObjectMapper());
+
+        policy.require(DemoCapability.NOTE_EDIT);
+
+        verifyNoInteractions(demoSessionMapper);
     }
 
     private void authenticate(String accountType, AuthTokenType tokenType, String sessionId) {

@@ -58,7 +58,11 @@ public class DemoAccessPolicy {
                 || loginUser.getDemoSessionId().isBlank()) {
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Invalid Demo session");
         }
-        DemoSessionEntity session = demoSessionMapper.selectById(loginUser.getDemoSessionId());
+        DemoSessionEntity session = DemoSessionRequestScope.find();
+        if (session == null) {
+            session = demoSessionMapper.selectById(loginUser.getDemoSessionId());
+            DemoSessionRequestScope.remember(session);
+        }
         if (session == null || !"ACTIVE".equals(session.getStatus())) {
             throw new BusinessException(ResultCode.UNAUTHORIZED, "Demo session is no longer active");
         }
