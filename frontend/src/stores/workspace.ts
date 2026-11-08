@@ -24,6 +24,36 @@ import { listTags } from '@/api/tag'
 const DEFAULT_NOTE_TITLE = '未命名笔记'
 const DEFAULT_NOTE_CONTENT = ''
 
+/** Server-side upper bound for one list page (`NoteQueryRequest` @Max(100)). */
+const MAX_LIST_PAGE_SIZE = 100
+
+/**
+ * Loads the first `size` notes of the current filter as one window. The list is
+ * refreshed as a window ("everything the user has paged through") so a pin,
+ * move or delete cannot truncate an appended list. Once the window has grown
+ * past the server's per-request cap, ask for aligned pages of 100 and stitch
+ * them together; sending one oversized request is rejected with 400 and the
+ * catch branch would then empty the list.
+ */
+async function fetchListWindow(
+  size: number,
+  load: (pageNum: number, pageSize: number) => Promise<PageResponse<NoteSummary>>,
+): Promise<PageResponse<NoteSummary>> {
+  if (size <= MAX_LIST_PAGE_SIZE) {
+    return load(1, size)
+  }
+  const pages = Math.ceil(size / MAX_LIST_PAGE_SIZE)
+  const responses = await Promise.all(
+    Array.from({ length: pages }, (_, index) => load(index + 1, MAX_LIST_PAGE_SIZE)),
+  )
+  return {
+    pageNum: 1,
+    pageSize: size,
+    total: responses[0]?.total ?? 0,
+    records: responses.flatMap((page) => page.records).slice(0, size),
+  }
+}
+
 export type WorkspaceSurface = 'notes' | 'trash'
 
 interface LoadOptions {
@@ -142,14 +172,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const seq = ++notesListSeq
     notesLoading.value = true
     try {
-      // One request returns the whole window the user has paged through. Asking
-      // for "page N" alone would truncate an already appended list on every
-      // refresh (pin toggle, rename...), which looked like notes disappearing.
-      const page: PageResponse<NoteSummary> = await listNotes({
-        pageNum: 1,
-        pageSize: pageSize.value * pageNum.value,
-        tagId: activeTagId.value ?? undefined,
-      })
+      // The whole window the user has paged through, not "page N": asking for a
+      // single page would truncate an already appended list on every refresh
+      // (pin toggle, rename...), which looked like notes disappearing.
+      const page: PageResponse<NoteSummary> = await fetchListWindow(
+        pageSize.value * pageNum.value,
+        (targetPage, targetSize) =>
+          listNotes({
+            pageNum: targetPage,
+            pageSize: targetSize,
+            tagId: activeTagId.value ?? undefined,
+          }),
+      )
       if (seq === notesListSeq) {
         notes.value = page.records
         noteTotal.value = page.total
@@ -204,10 +238,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const seq = ++trashListSeq
     trashLoading.value = true
     try {
-      const page = await listTrash({
-        pageNum: 1,
-        pageSize: trashPageSize.value * trashPageNum.value,
-      })
+      const page = await fetchListWindow(trashPageSize.value * trashPageNum.value, (targetPage, targetSize) =>
+        listTrash({ pageNum: targetPage, pageSize: targetSize }),
+      )
       if (seq === trashListSeq) {
         trashNotes.value = page.records
         trashTotal.value = page.total
