@@ -122,7 +122,12 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
-    mem_limit: 256m
+    # 256m was not enough once the demo pool started cloning: reading a 2k-page
+    # release and writing the clone's baseline_json puts mysqld right at the cap,
+    # and the cgroup OOM killer takes the whole database down (observed
+    # 2026-11-08: anon 249 MB, mysqld killed, every query 500 for ~40 s).
+    # The extra headroom costs nothing while idle; the limit only bounds the peak.
+    mem_limit: 320m
 
   redis:
     image: redis:7.2.5-alpine

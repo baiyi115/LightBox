@@ -134,6 +134,8 @@ bash scripts/backup/restore.sh /absolute/path/to/backup --empty-target
 
 合计 424 MB，容器 `mem_limit: 512m` 留出线程栈和 JVM 自身开销。改动其中任何一项都要同时核对 `mem_limit`：容器上限低于 JVM 各上限之和时，进程会在写 metaspace 时被 cgroup 杀掉（SIGKILL，没有 Java 日志），比 OOM 更难排查。
 
+MySQL 侧有同样的问题，只是触发者是演示克隆：2026-11-08 一次池内补货时，mysqld 的 anon 内存达到 249 MB，被 256 MB 的 cgroup 上限杀掉，容器重启期间的每次查询都返回 500，前端表现为「笔记详情加载失败」、侧栏空白。现在 `mem_limit` 为 320m，`--innodb-buffer-pool-size=96M` 不变。上限只是封顶，空闲时并不占用；不要为了给别的服务腾内存把它压回 256m。
+
 启动时间：1 vCPU 上只开 C1（`-XX:TieredStopAtLevel=1`）实测冷启动约 50 秒（宿主机负载高时接近 60 秒），默认 C2 为 74 秒，崩溃重启的不可用窗口就是这个时长，所以默认保留 C1；CPU 富余、更看重峰值吞吐的部署再移除。
 
 观测：
