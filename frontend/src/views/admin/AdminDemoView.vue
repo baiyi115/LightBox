@@ -201,12 +201,8 @@ async function toggleRegistration() {
             </div>
             <div class="admin-form-group">
               <label><span>默认笔记 Key (Default Note Key)</span></label>
-              <input
-                v-model="form.defaultNoteKey"
-                type="text"
-                class="admin-input"
-                placeholder="例如: welcome 或 product-tour"
-              />
+              <input v-model="form.defaultNoteKey" type="text" class="admin-input" placeholder="例如: note-26" />
+              <span class="admin-hint">访客进入沙箱后默认打开这篇笔记，格式为 note-&lt;模板笔记 ID&gt;。</span>
             </div>
           </div>
 
