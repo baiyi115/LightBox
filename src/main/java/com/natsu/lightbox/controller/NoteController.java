@@ -24,6 +24,7 @@ import com.natsu.lightbox.vo.NoteVersionResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -208,7 +209,9 @@ public class NoteController {
             @PathVariable Long id,
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "Page number must be greater than 0")
                     long pageNum,
-            @RequestParam(defaultValue = "10") @Min(value = 1, message = "Page size must be greater than 0")
+            @RequestParam(defaultValue = "10")
+                    @Min(value = 1, message = "Page size must be greater than 0")
+                    @Max(value = 100, message = "Page size must not exceed 100")
                     long pageSize) {
         return ApiResponse.success(noteRevisionService.listRevisions(id, pageNum, pageSize));
     }

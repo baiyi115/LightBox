@@ -173,6 +173,47 @@ class NoteKeywordSearcherTest {
         assertThat(NoteKeywordSearcher.escapeLike("100%_a\\b")).isEqualTo("100\\%\\_a\\\\b");
     }
 
+    @Test
+    void oversizedPageNumberShouldBeClampedBeforeTheOffsetIsComputed() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("a"); // shorter than the FULLTEXT minimum -> LIKE path
+        request.setPageNum(Integer.MAX_VALUE);
+        request.setPageSize(10);
+        request.setIncludeTotal(false);
+        // Clamped to MAX_PAGE_NUM, so the offset is (1000 - 1) * 10 instead of
+        // overflowing into a negative LIMIT value.
+        when(noteMapper.searchByLike(eq(7L), any(), eq(10), eq(9990))).thenReturn(List.of());
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
+        }
+
+        assertThat(response.getPageNum()).isEqualTo(NoteKeywordSearcher.MAX_PAGE_NUM);
+        verify(cacheService)
+                .getOrLoadNoteSearch(
+                        eq(7L), any(), eq(NoteKeywordSearcher.MAX_PAGE_NUM), eq(10), eq(false), any(), any());
+    }
+
+    @Test
+    void oversizedPageSizeShouldBeClampedToTheSearchCap() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("a");
+        request.setPageSize(Integer.MAX_VALUE);
+        request.setIncludeTotal(false);
+        when(noteMapper.searchByLike(eq(7L), any(), eq(NoteKeywordSearcher.DB_LIKE_FALLBACK_MAX_PAGE_SIZE), eq(0)))
+                .thenReturn(List.of());
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
+        }
+
+        assertThat(response.getPageSize()).isEqualTo(NoteKeywordSearcher.DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+    }
+
     private static NoteEntity note(Long id, String title, Long parentId) {
         NoteEntity note = new NoteEntity();
         note.setId(id);

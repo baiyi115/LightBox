@@ -28,6 +28,13 @@ import org.springframework.util.StringUtils;
 public class NoteKeywordSearcher {
 
     static final int DB_LIKE_FALLBACK_MAX_PAGE_SIZE = 50;
+    /**
+     * Mirrors {@code NoteSearchRequest.pageNum}'s @Max. The service clamps again
+     * because the offset is derived from it: an int near {@code Integer.MAX_VALUE}
+     * would overflow into a negative OFFSET, and an unbounded page number would
+     * also create a cache entry that is never read twice.
+     */
+    static final int MAX_PAGE_NUM = 1000;
     // The ngram parser cannot match keywords shorter than its token size (2);
     // those queries go straight to LIKE instead of an empty FULLTEXT result.
     static final int MIN_FULLTEXT_KEYWORD_LENGTH = 2;
@@ -52,54 +59,69 @@ public class NoteKeywordSearcher {
         Long userId = SecurityUtils.getCurrentUserId();
         String keyword =
                 request.getKeyword() == null ? "" : request.getKeyword().trim();
-        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+        int pageNum = Math.min(Math.max(request.getPageNum(), 1), MAX_PAGE_NUM);
+        int pageSize = Math.min(Math.max(request.getPageSize(), 1), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+        boolean includeTotal = request.isIncludeTotal();
 
         PageResponse<NoteSearchResponse> response = cacheService.getOrLoadNoteSearch(
                 userId,
                 keyword,
-                request.getPageNum(),
+                pageNum,
                 pageSize,
-                request.isIncludeTotal(),
+                includeTotal,
                 SEARCH_PAGE_TYPE,
-                () -> runSearch(userId, request, keyword));
+                () -> runSearch(userId, keyword, pageNum, pageSize, includeTotal));
         metrics.recordSearchQueryTime(Duration.ofNanos(System.nanoTime() - startNanos));
         return response;
     }
 
-    private PageResponse<NoteSearchResponse> runSearch(Long userId, NoteSearchRequest request, String keyword) {
+    private PageResponse<NoteSearchResponse> runSearch(
+            Long userId, String keyword, int pageNum, int pageSize, boolean includeTotal) {
         if (keyword.length() < MIN_FULLTEXT_KEYWORD_LENGTH) {
-            return searchByDbLike(userId, request, keyword);
+            return searchByDbLike(userId, keyword, pageNum, pageSize, includeTotal);
         }
         try {
-            return searchByFulltext(userId, request, keyword);
+            return searchByFulltext(userId, keyword, pageNum, pageSize, includeTotal);
         } catch (Exception ex) {
             log.warn("FULLTEXT search unavailable, falling back to LIKE", ex);
-            return searchByDbLike(userId, request, keyword);
+            return searchByDbLike(userId, keyword, pageNum, pageSize, includeTotal);
         }
     }
 
-    private PageResponse<NoteSearchResponse> searchByFulltext(Long userId, NoteSearchRequest request, String keyword) {
-        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
-        int offset = (request.getPageNum() - 1) * pageSize;
+    private PageResponse<NoteSearchResponse> searchByFulltext(
+            Long userId, String keyword, int pageNum, int pageSize, boolean includeTotal) {
+        int offset = offsetOf(pageNum, pageSize);
         List<NoteEntity> entities = noteMapper.searchByFulltext(userId, keyword, pageSize, offset);
         return PageResponse.<NoteSearchResponse>builder()
-                .pageNum(request.getPageNum())
+                .pageNum(pageNum)
                 .pageSize(pageSize)
-                .total(totalOf(request, entities, () -> noteMapper.countByFulltext(userId, keyword)))
+                .total(totalOf(
+                        pageNum, pageSize, entities, includeTotal, () -> noteMapper.countByFulltext(userId, keyword)))
                 .records(toResponses(userId, entities, keyword))
                 .build();
     }
 
-    private PageResponse<NoteSearchResponse> searchByDbLike(Long userId, NoteSearchRequest request, String keyword) {
-        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
-        int offset = (request.getPageNum() - 1) * pageSize;
+    private PageResponse<NoteSearchResponse> searchByDbLike(
+            Long userId, String keyword, int pageNum, int pageSize, boolean includeTotal) {
+        int offset = offsetOf(pageNum, pageSize);
         List<NoteEntity> entities = noteMapper.searchByLike(userId, escapeLike(keyword), pageSize, offset);
         return PageResponse.<NoteSearchResponse>builder()
-                .pageNum(request.getPageNum())
+                .pageNum(pageNum)
                 .pageSize(pageSize)
-                .total(totalOf(request, entities, () -> noteMapper.countByLike(userId, escapeLike(keyword))))
+                .total(totalOf(
+                        pageNum,
+                        pageSize,
+                        entities,
+                        includeTotal,
+                        () -> noteMapper.countByLike(userId, escapeLike(keyword))))
                 .records(toResponses(userId, entities, keyword))
                 .build();
+    }
+
+    /** Computed in long arithmetic: both arguments are capped, so the cast is safe. */
+    private static int offsetOf(int pageNum, int pageSize) {
+        long offset = ((long) pageNum - 1) * pageSize;
+        return (int) Math.min(offset, Integer.MAX_VALUE);
     }
 
     /**
@@ -108,12 +130,12 @@ public class NoteKeywordSearcher {
      * is the row count. A caller that only renders one page asks for no total;
      * any other page needs the real number for its pager.
      */
-    private static long totalOf(NoteSearchRequest request, List<NoteEntity> entities, LongSupplier counter) {
-        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
-        if (request.getPageNum() == 1 && entities.size() < pageSize) {
+    private static long totalOf(
+            int pageNum, int pageSize, List<NoteEntity> entities, boolean includeTotal, LongSupplier counter) {
+        if (pageNum == 1 && entities.size() < pageSize) {
             return entities.size();
         }
-        return request.isIncludeTotal() ? counter.getAsLong() : -1L;
+        return includeTotal ? counter.getAsLong() : -1L;
     }
 
     private List<NoteSearchResponse> toResponses(Long userId, List<NoteEntity> entities, String keyword) {

@@ -66,6 +66,25 @@ class SearchControllerHttpTest extends AuthenticatedWebTest {
     }
 
     @Test
+    void searchNotesWithOversizedPaginationShouldReturn400() throws Exception {
+        // An unbounded page number used to overflow the offset and surface as a 500.
+        mockMvc.perform(get("/api/search/notes")
+                        .header("Authorization", authHeader())
+                        .param("keyword", "JWT")
+                        .param("pageNum", String.valueOf(Integer.MAX_VALUE))
+                        .param("pageSize", "50"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+
+        mockMvc.perform(get("/api/search/notes")
+                        .header("Authorization", authHeader())
+                        .param("keyword", "JWT")
+                        .param("pageSize", "100000"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
     void askEndpointIsGoneBecauseQuestionsGoThroughTheAgent() throws Exception {
         mockMvc.perform(post("/api/search/ask")
                         .header("Authorization", authHeader())

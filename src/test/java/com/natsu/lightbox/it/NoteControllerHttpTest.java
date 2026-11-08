@@ -277,6 +277,16 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     }
 
     @Test
+    void listNoteHistoriesWithOversizedPageShouldReturn400() throws Exception {
+        mockMvc.perform(get("/api/notes/42/histories")
+                        .header("Authorization", authHeader())
+                        .param("pageNum", "1")
+                        .param("pageSize", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
     void getNoteTasksShouldReturnTaskList() throws Exception {
         when(asyncTaskQueryService.listTasksByNoteId(42L))
                 .thenReturn(List.of(com.natsu.lightbox.vo.AsyncTaskResponse.builder()
