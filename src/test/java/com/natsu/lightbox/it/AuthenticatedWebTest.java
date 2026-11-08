@@ -44,8 +44,8 @@ public abstract class AuthenticatedWebTest {
     protected void primeAuthHappyPath() {
         when(userDetailsService.loadUserByUsername(anyString()))
                 .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
-        when(tokenBlacklist.isRevoked(any())).thenReturn(false);
-        when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(false);
+        when(tokenRevocationRegistry.isRevoked(any(), eq(1L), any(Instant.class)))
+                .thenReturn(false);
     }
 
     protected String authHeader() {

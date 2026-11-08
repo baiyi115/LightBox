@@ -2,6 +2,7 @@ package com.natsu.lightbox.security;
 
 import com.natsu.lightbox.entity.DemoSessionEntity;
 import com.natsu.lightbox.mapper.DemoSessionMapper;
+import com.natsu.lightbox.service.demo.DemoSessionRequestScope;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,19 +22,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final LightBoxUserDetailsService userDetailsService;
-    private final TokenBlacklist tokenBlacklist;
     private final DemoSessionMapper demoSessionMapper;
     private final UserTokenRevocationRegistry tokenRevocationRegistry;
 
     public JwtAuthenticationFilter(
             JwtTokenProvider jwtTokenProvider,
             LightBoxUserDetailsService userDetailsService,
-            TokenBlacklist tokenBlacklist,
             DemoSessionMapper demoSessionMapper,
             UserTokenRevocationRegistry tokenRevocationRegistry) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
-        this.tokenBlacklist = tokenBlacklist;
         this.demoSessionMapper = demoSessionMapper;
         this.tokenRevocationRegistry = tokenRevocationRegistry;
     }
@@ -48,7 +46,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
                 return;
             }
-            if (tokenBlacklist.isRevoked(tokenContext.tokenId())) {
+            // The uid claim is signed, so both revocation checks (jti blacklist and
+            // the credential-change boundary) can run in one query before the user
+            // row is loaded. Tokens minted before the claim existed fall back to the
+            // loaded user's id below.
+            Long tokenUserId = tokenContext.userId();
+            if (tokenRevocationRegistry.isRevoked(tokenContext.tokenId(), tokenUserId, tokenContext.issuedAt())) {
                 filterChain.doFilter(request, response);
                 return;
             }
@@ -57,7 +60,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     tokenContext.tokenType(), tokenContext.actorUserId(), tokenContext.demoSessionId());
             if (!userDetails.isEnabled()
                     || !userDetails.isAccountNonExpired()
-                    || tokenRevocationRegistry.isRevoked(baseUser.getUserId(), tokenContext.issuedAt())
+                    || (tokenUserId == null
+                            && tokenRevocationRegistry.isRevoked(
+                                    tokenContext.tokenId(), baseUser.getUserId(), tokenContext.issuedAt()))
                     || isRevokedDemoSession(tokenContext)) {
                 filterChain.doFilter(request, response);
                 return;
@@ -80,7 +85,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return false;
         }
         try {
-            DemoSessionEntity session = demoSessionMapper.selectById(tokenContext.demoSessionId());
+            DemoSessionEntity session = DemoSessionRequestScope.find();
+            if (session == null) {
+                session = demoSessionMapper.selectById(tokenContext.demoSessionId());
+                DemoSessionRequestScope.remember(session);
+            }
             return session == null
                     || !"ACTIVE".equals(session.getStatus())
                     || session.getExpiresAt() == null

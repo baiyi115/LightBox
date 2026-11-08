@@ -70,8 +70,8 @@ class JwtAuthenticationFilterTest {
     private void primeHappyPathCollaborators() {
         when(userDetailsService.loadUserByUsername("natsu"))
                 .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
-        when(tokenBlacklist.isRevoked(any())).thenReturn(false);
-        when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(false);
+        when(tokenRevocationRegistry.isRevoked(any(), eq(1L), any(Instant.class)))
+                .thenReturn(false);
         when(userService.getCurrentUser()).thenReturn(null);
     }
 
@@ -126,7 +126,8 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void blacklistedTokenShouldBeRejected() throws Exception {
-        when(tokenBlacklist.isRevoked(any())).thenReturn(true);
+        when(tokenRevocationRegistry.isRevoked(any(), eq(1L), any(Instant.class)))
+                .thenReturn(true);
 
         mockMvc.perform(get("/api/users/me")
                         .header(
@@ -139,7 +140,8 @@ class JwtAuthenticationFilterTest {
     void expiredUserAccountShouldBeRejected() throws Exception {
         UserEntity expired = AuthTestFixtures.userEntity(2L, "expired", "USER");
         expired.setExpiresAt(LocalDateTime.now().minusHours(1));
-        when(tokenBlacklist.isRevoked(any())).thenReturn(false);
+        when(tokenRevocationRegistry.isRevoked(any(), eq(2L), any(Instant.class)))
+                .thenReturn(false);
         when(userDetailsService.loadUserByUsername("expired")).thenReturn(new LoginUser(expired));
 
         mockMvc.perform(get("/api/users/me")
@@ -151,10 +153,8 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void revokedByPasswordChangeShouldBeRejected() throws Exception {
-        when(userDetailsService.loadUserByUsername("natsu"))
-                .thenReturn(AuthTestFixtures.loginUser(1L, "natsu", "USER"));
-        when(tokenBlacklist.isRevoked(any())).thenReturn(false);
-        when(tokenRevocationRegistry.isRevoked(eq(1L), any(Instant.class))).thenReturn(true);
+        when(tokenRevocationRegistry.isRevoked(any(), eq(1L), any(Instant.class)))
+                .thenReturn(true);
 
         mockMvc.perform(get("/api/users/me")
                         .header(

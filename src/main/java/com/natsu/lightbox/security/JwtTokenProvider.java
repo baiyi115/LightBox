@@ -51,6 +51,7 @@ public class JwtTokenProvider {
 
     public TokenContext getTokenContext(String token) {
         Claims claims = parseClaims(token);
+        Number userId = claims.get("uid", Number.class);
         Number actorId = claims.get("actor_uid", Number.class);
         Date expiration = claims.getExpiration();
         Date issuedAt = claims.getIssuedAt();
@@ -61,7 +62,8 @@ public class JwtTokenProvider {
                 actorId == null ? null : actorId.longValue(),
                 claims.get("demo_session_id", String.class),
                 issuedAt == null ? null : issuedAt.toInstant(),
-                expiration == null ? null : expiration.toInstant());
+                expiration == null ? null : expiration.toInstant(),
+                userId == null ? null : userId.longValue());
     }
 
     public TokenContext getTokenContextIfValid(String token) {
@@ -94,5 +96,7 @@ public class JwtTokenProvider {
             Long actorUserId,
             String demoSessionId,
             Instant issuedAt,
-            Instant expiresAt) {}
+            Instant expiresAt,
+            /** The signed subject user's id, so revocation can be checked before the user row is loaded. */
+            Long userId) {}
 }

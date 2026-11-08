@@ -15,7 +15,7 @@ import org.springframework.util.StringUtils;
 @Component
 public class TokenBlacklist {
 
-    private static final String KEY_PREFIX = "lightbox:security:jwt-blacklist:";
+    static final String KEY_PREFIX = "lightbox:security:jwt-blacklist:";
 
     private final StringRedisTemplate stringRedisTemplate;
 
