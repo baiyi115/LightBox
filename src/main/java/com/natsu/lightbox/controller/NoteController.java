@@ -19,13 +19,13 @@ import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
-import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.http.ContentDisposition;
@@ -165,24 +165,28 @@ public class NoteController {
     }
 
     @GetMapping("/tree")
-    public ApiResponse<NoteTreeResponse> getNoteTree(WebRequest webRequest, HttpServletResponse response) {
+    public void getNoteTree(WebRequest webRequest, HttpServletResponse response) throws IOException {
         // The tree is one row per note (2000+ in large workspaces), so repeat
         // loads revalidate against a version ETag instead of moving it again.
         // The tag list rides along in the same body under the same stamp.
         String version = noteService.treeVersion();
-        if (version == null) {
-            return ApiResponse.success(noteService.getNoteTree());
+        if (version != null) {
+            // Weak, because the ETag identifies the tree itself: the body is
+            // additionally gzip-encoded in transit (Tomcat refuses to compress a
+            // response carrying a strong ETag, and the edge would rewrite it).
+            String etag = "W/\"" + version + "\"";
+            response.setHeader(HttpHeaders.ETAG, etag);
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+            if (webRequest.checkNotModified(etag)) {
+                return;
+            }
         }
-        // Weak, because the ETag identifies the tree itself: the body is
-        // additionally gzip-encoded in transit (Tomcat refuses to compress a
-        // response carrying a strong ETag, and the edge would rewrite it).
-        String etag = "W/\"" + version + "\"";
-        response.setHeader(HttpHeaders.ETAG, etag);
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-cache");
-        if (webRequest.checkNotModified(etag)) {
-            return null;
-        }
-        return ApiResponse.success(noteService.getNoteTree());
+        // Written by hand rather than returned, because the cached value is the
+        // finished body: returning an object here would make Spring re-serialize
+        // 2000 nodes on every request that the cache had already serialized.
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(noteService.getNoteTreeJson());
     }
 
     @GetMapping("/{id}/backlinks")

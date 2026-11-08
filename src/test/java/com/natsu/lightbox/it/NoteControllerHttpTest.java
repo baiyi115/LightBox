@@ -19,9 +19,7 @@ import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
-import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
-import com.natsu.lightbox.vo.TagResponse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -214,11 +212,12 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     }
 
     @Test
-    void getNoteTreeShouldReturnNodesAndTags() throws Exception {
-        when(noteService.getNoteTree())
-                .thenReturn(new NoteTreeResponse(
-                        List.of(),
-                        List.of(TagResponse.builder().id(3L).name("demo").build())));
+    void getNoteTreeShouldReturnTheBodyTheServiceSerialized() throws Exception {
+        // The controller returns the cached bytes as they are; the shape of the
+        // envelope is NoteService's contract, covered there.
+        when(noteService.getNoteTreeJson())
+                .thenReturn(
+                        "{\"code\":0,\"message\":\"Success\",\"data\":{\"nodes\":[],\"tags\":[{\"id\":3,\"name\":\"demo\"}]}}");
 
         mockMvc.perform(get("/api/notes/tree").header("Authorization", authHeader()))
                 .andExpect(status().isOk())
@@ -236,7 +235,7 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
                         .header("If-None-Match", "W/\"12\""))
                 .andExpect(status().isNotModified());
 
-        verify(noteService, never()).getNoteTree();
+        verify(noteService, never()).getNoteTreeJson();
     }
 
     @Test

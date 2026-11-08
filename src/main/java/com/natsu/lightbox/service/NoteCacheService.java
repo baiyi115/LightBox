@@ -42,7 +42,14 @@ public class NoteCacheService {
     private static final String TREE_CACHE_TAG = "note_tree";
     private static final String SEARCH_CACHE_TAG = "note_search";
     private static final String NOTE_LIST_KEY = "lightbox:note:list:";
-    private static final String NOTE_TREE_KEY = "lightbox:note:tree:";
+    /**
+     * The tree is stored as the finished response body, not as a bound object,
+     * so the key is distinct from the earlier object-form entry: a value written
+     * before this change would be served without its {@code ApiResponse} wrapper.
+     * The old keys expire on their TTL.
+     */
+    private static final String NOTE_TREE_KEY = "lightbox:note:tree-json:";
+
     private static final String SEARCH_KEY = "lightbox:search:notes:";
     private static final String NOTE_LIST_VERSION_KEY = "lightbox:note:list-version:";
 
@@ -106,13 +113,16 @@ public class NoteCacheService {
     }
 
     /**
-     * Returns a user's page tree from cache, loading it on a miss. The tree is
-     * the largest read the workspace issues (one row per note), so the demo's
-     * 2000-note workspaces pay for it once per mutation instead of once per load.
-     * It shares the list version key: renames, moves, creates and deletes all
+     * Returns the page tree body, exactly as the endpoint sends it, from cache.
+     * The tree is the largest read the workspace issues (one row per note), and
+     * the object form cost far more than the Redis read: a 2000-node payload had
+     * to be parsed into nodes and serialized straight back on every hit. Storing
+     * the finished JSON makes a hit one GET plus a copy into the response.
+     *
+     * <p>It shares the list version key: renames, moves, creates and deletes all
      * bump it, and a content-only autosave merely re-caches an identical tree.
      */
-    public <T> T getOrLoadNoteTree(Long userId, TypeReference<T> typeRef, Supplier<T> loader) {
+    public String getOrLoadNoteTreeJson(Long userId, Supplier<String> loader) {
         if (!cacheEnabled) {
             return loader.get();
         }
@@ -123,7 +133,23 @@ public class NoteCacheService {
             log.warn("Cache version read failed, userId={}", userId, ex);
             return loader.get();
         }
-        return getOrLoad(key, typeRef, loader, TREE_CACHE_TAG);
+        String hit = readRaw(key, TREE_CACHE_TAG);
+        if (hit != null) {
+            return hit;
+        }
+        ReentrantLock lock = keyLocks[Math.floorMod(key.hashCode(), LOCK_STRIPES)];
+        lock.lock();
+        try {
+            String hitAfterLock = readRaw(key, TREE_CACHE_TAG);
+            if (hitAfterLock != null) {
+                return hitAfterLock;
+            }
+            String value = loader.get();
+            writeRaw(key, value, LIST_TTL);
+            return value;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -251,11 +277,27 @@ public class NoteCacheService {
     }
 
     private <T> T read(String key, TypeReference<T> typeRef, String tag) {
+        String cached = readRaw(key, tag);
+        if (cached == null) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(cached, typeRef);
+        } catch (Exception ex) {
+            // A value this JVM cannot parse is as good as absent; the loader
+            // overwrites it below.
+            log.warn("Cache parse failed, key={}", key, ex);
+            return null;
+        }
+    }
+
+    /** Reads an entry whose stored text is already what the caller wants to return. */
+    private String readRaw(String key, String tag) {
         try {
             String cached = redisTemplate.opsForValue().get(key);
             if (cached != null) {
                 metrics.recordCacheHit(tag);
-                return objectMapper.readValue(cached, typeRef);
+                return cached;
             }
         } catch (Exception ex) {
             log.warn("Cache read failed, key={}", key, ex);
@@ -274,6 +316,18 @@ public class NoteCacheService {
         }
         try {
             redisTemplate.opsForValue().set(key, objectMapper.writeValueAsString(value), jitter(ttl));
+        } catch (Exception ex) {
+            log.warn("Cache write failed, key={}", key, ex);
+        }
+    }
+
+    /** Stores text that is already serialized, so a write costs no conversion either. */
+    private void writeRaw(String key, String json, Duration ttl) {
+        if (json == null) {
+            return;
+        }
+        try {
+            redisTemplate.opsForValue().set(key, json, jitter(ttl));
         } catch (Exception ex) {
             log.warn("Cache write failed, key={}", key, ex);
         }

@@ -4,7 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.natsu.lightbox.common.ApiResponse;
 import com.natsu.lightbox.common.MarkdownUtils;
 import com.natsu.lightbox.common.OwnershipGuard;
 import com.natsu.lightbox.common.PageResponse;
@@ -50,7 +53,6 @@ public class NoteService {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE =
             new TypeReference<>() {};
-    private static final TypeReference<NoteTreeResponse> NOTE_TREE_TYPE = new TypeReference<>() {};
     /** Sibling positions are spaced out so one move rarely needs a full renumber. */
     private static final int SORT_GAP = 100;
 
@@ -67,6 +69,7 @@ public class NoteService {
     private final NoteMutationSideEffects mutationSideEffects;
     private final NoteConflictSnapshotReader conflictSnapshotReader;
     private final ImageService imageService;
+    private final ObjectMapper objectMapper;
 
     public NoteService(
             NoteMapper noteMapper,
@@ -78,7 +81,8 @@ public class NoteService {
             NoteCacheService cacheService,
             NoteMutationSideEffects mutationSideEffects,
             NoteConflictSnapshotReader conflictSnapshotReader,
-            ImageService imageService) {
+            ImageService imageService,
+            ObjectMapper objectMapper) {
         this.noteMapper = noteMapper;
         this.noteTagMapper = noteTagMapper;
         this.tagService = tagService;
@@ -89,6 +93,7 @@ public class NoteService {
         this.mutationSideEffects = mutationSideEffects;
         this.conflictSnapshotReader = conflictSnapshotReader;
         this.imageService = imageService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -424,15 +429,24 @@ public class NoteService {
     }
 
     /**
-     * The sidebar's whole payload: page tree and tag list together, so opening
-     * the workspace asks for both structure and taxonomy in one request. Tags
-     * ride along because a tag change already bumps the same version stamp the
-     * tree is cached and revalidated under.
+     * The sidebar's whole payload as the endpoint's response body, cached in
+     * exactly that form: a hit hands the stored JSON straight to the response,
+     * so neither the 2000-node tree nor its wrapper is rebuilt. Tags ride along
+     * because a tag change already bumps the same version stamp the tree is
+     * cached and revalidated under.
      */
-    public NoteTreeResponse getNoteTree() {
+    public String getNoteTreeJson() {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoadNoteTree(
-                userId, NOTE_TREE_TYPE, () -> new NoteTreeResponse(buildNoteTree(userId), tagService.listTags(userId)));
+        return cacheService.getOrLoadNoteTreeJson(
+                userId, () -> serializeTree(new NoteTreeResponse(buildNoteTree(userId), tagService.listTags(userId))));
+    }
+
+    private String serializeTree(NoteTreeResponse tree) {
+        try {
+            return objectMapper.writeValueAsString(ApiResponse.success(tree));
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize the page tree", ex);
+        }
     }
 
     /**

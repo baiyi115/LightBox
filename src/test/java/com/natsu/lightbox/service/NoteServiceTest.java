@@ -14,6 +14,8 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.dto.CreateNoteRequest;
 import com.natsu.lightbox.dto.MoveNoteRequest;
@@ -32,7 +34,6 @@ import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteShareResponse;
-import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -96,6 +97,8 @@ class NoteServiceTest {
     @Mock
     private ImageService imageService;
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     private NoteService noteService;
 
     @BeforeEach
@@ -117,15 +120,16 @@ class NoteServiceTest {
                 cacheService,
                 mutationSideEffects,
                 conflictSnapshotReader,
-                imageService);
+                imageService,
+                objectMapper);
         lenient()
                 .when(cacheService.getOrLoadNoteList(any(), anyString(), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     Supplier<?> loader = invocation.getArgument(4);
                     return loader.get();
                 });
-        lenient().when(cacheService.getOrLoadNoteTree(any(), any(), any())).thenAnswer(invocation -> {
-            Supplier<?> loader = invocation.getArgument(2);
+        lenient().when(cacheService.getOrLoadNoteTreeJson(any(), any())).thenAnswer(invocation -> {
+            Supplier<?> loader = invocation.getArgument(1);
             return loader.get();
         });
         lenient().when(noteMapper.updateById(any(NoteEntity.class))).thenReturn(1);
@@ -601,7 +605,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void getNoteTreeShouldBuildNestedNodesAndCarryTags() {
+    void getNoteTreeShouldBuildNestedNodesAndCarryTags() throws Exception {
         NoteEntity parent = buildExistingNote();
         parent.setId(100L);
         parent.setTitle("Parent");
@@ -618,12 +622,16 @@ class NoteServiceTest {
                 .thenReturn(List.of(
                         TagResponse.builder().id(7L).name("demo").color("#fff").build()));
 
-        NoteTreeResponse tree = noteService.getNoteTree();
+        JsonNode root = objectMapper.readTree(noteService.getNoteTreeJson());
 
-        assertThat(tree.nodes()).hasSize(1);
-        assertThat(tree.nodes().get(0).getTitle()).isEqualTo("Parent");
-        assertThat(tree.nodes().get(0).getChildren()).extracting("title").containsExactly("Child");
-        assertThat(tree.tags()).extracting(TagResponse::getName).containsExactly("demo");
+        // The endpoint sends this envelope verbatim, so the wrapper is part of
+        // the contract the cache stores.
+        assertThat(root.path("code").asInt()).isEqualTo(0);
+        JsonNode nodes = root.path("data").path("nodes");
+        assertThat(nodes).hasSize(1);
+        assertThat(nodes.get(0).path("title").asText()).isEqualTo("Parent");
+        assertThat(nodes.get(0).path("children").get(0).path("title").asText()).isEqualTo("Child");
+        assertThat(root.path("data").path("tags").get(0).path("name").asText()).isEqualTo("demo");
     }
 
     private NoteEntity buildExistingNote() {

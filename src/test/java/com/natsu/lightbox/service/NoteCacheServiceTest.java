@@ -16,7 +16,6 @@ import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteQueryRequest;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
-import com.natsu.lightbox.vo.NoteTreeNodeResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,7 +34,6 @@ import org.springframework.data.redis.core.ValueOperations;
 class NoteCacheServiceTest {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> PAGE = new TypeReference<>() {};
-    private static final TypeReference<List<NoteTreeNodeResponse>> TREE = new TypeReference<>() {};
 
     @Mock
     private StringRedisTemplate redisTemplate;
@@ -135,36 +133,38 @@ class NoteCacheServiceTest {
     }
 
     @Test
-    void treeIsServedFromTheWorkspaceVersionWithoutTouchingTheLoader() throws Exception {
+    void treeIsServedFromTheWorkspaceVersionWithoutTouchingTheLoader() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get("lightbox:note:list-version:1")).thenReturn("7");
-        when(valueOperations.get("lightbox:note:tree:1:v7"))
-                .thenReturn(objectMapper.writeValueAsString(List.of(NoteTreeNodeResponse.builder()
-                        .id(1L)
-                        .title("Cached page")
-                        .build())));
+        when(valueOperations.get("lightbox:note:tree-json:1:v7"))
+                .thenReturn("{\"code\":0,\"data\":{\"nodes\":[{\"id\":1,\"title\":\"Cached page\"}],\"tags\":[]}}");
 
-        var tree = cache.getOrLoadNoteTree(1L, TREE, () -> {
+        String body = cache.getOrLoadNoteTreeJson(1L, () -> {
             throw new AssertionError("cache hit must not run the loader");
         });
 
-        assertThat(tree).extracting(NoteTreeNodeResponse::getTitle).containsExactly("Cached page");
+        assertThat(body).contains("\"title\":\"Cached page\"");
     }
 
     @Test
-    void treeMissLoadsOnceAndStoresUnderTheVersionedKey() {
+    void treeMissLoadsOnceAndStoresTheBodyUnderTheVersionedKey() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         AtomicInteger loads = new AtomicInteger();
 
-        var tree = cache.getOrLoadNoteTree(1L, TREE, () -> {
+        String body = cache.getOrLoadNoteTreeJson(1L, () -> {
             loads.incrementAndGet();
-            return List.of(
-                    NoteTreeNodeResponse.builder().id(2L).title("Loaded page").build());
+            return "{\"code\":0,\"data\":{\"nodes\":[],\"tags\":[]}}";
         });
 
-        assertThat(tree).extracting(NoteTreeNodeResponse::getTitle).containsExactly("Loaded page");
+        assertThat(body).isEqualTo("{\"code\":0,\"data\":{\"nodes\":[],\"tags\":[]}}");
         assertThat(loads).hasValue(1);
-        verify(valueOperations).set(eq("lightbox:note:tree:1:v0"), anyString(), any(Duration.class));
+        // Stored as the text it is: re-encoding it would add a second JSON layer
+        // and cost the write the conversion the change exists to remove.
+        verify(valueOperations)
+                .set(
+                        eq("lightbox:note:tree-json:1:v0"),
+                        eq("{\"code\":0,\"data\":{\"nodes\":[],\"tags\":[]}}"),
+                        any(Duration.class));
     }
 
     private static PageResponse<NoteSummaryResponse> page(String title) {
