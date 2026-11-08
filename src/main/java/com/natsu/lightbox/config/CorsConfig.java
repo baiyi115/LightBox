@@ -26,6 +26,10 @@ public class CorsConfig {
         configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        // The page tree revalidates with a version ETag; without this a
+        // cross-origin client (the Vite dev server, a split-domain deploy)
+        // cannot read the header back and silently stops sending If-None-Match.
+        configuration.setExposedHeaders(List.of(HttpHeaders.ETAG));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
