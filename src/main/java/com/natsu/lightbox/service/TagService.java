@@ -58,6 +58,9 @@ public class TagService {
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new BusinessException(ResultCode.CONFLICT, "Tag name already exists");
         }
+        // The page-tree payload carries the tag list, so its ETag has to change
+        // for a new tag to reach a client that revalidates.
+        cacheService.evictNoteLists(userId);
         return tagEntity.getId();
     }
 
@@ -132,11 +135,16 @@ public class TagService {
         tagMapper.delete(new LambdaQueryWrapper<TagEntity>()
                 .eq(TagEntity::getUserId, userId)
                 .in(TagEntity::getId, unusedTagIds));
+        cacheService.evictNoteLists(userId);
         return unusedTagIds.size();
     }
 
     public List<TagResponse> listTags() {
-        Long userId = SecurityUtils.getCurrentUserId();
+        return listTags(SecurityUtils.getCurrentUserId());
+    }
+
+    /** Also read by the page-tree payload, which serves tags in the same request. */
+    public List<TagResponse> listTags(Long userId) {
         return tagMapper
                 .selectList(new LambdaQueryWrapper<TagEntity>()
                         .eq(TagEntity::getUserId, userId)

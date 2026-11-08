@@ -32,6 +32,7 @@ import com.natsu.lightbox.service.storage.ResourceManifestStore;
 import com.natsu.lightbox.vo.NoteConflictResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteShareResponse;
+import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -602,7 +603,7 @@ class NoteServiceTest {
     }
 
     @Test
-    void getNoteTreeShouldBuildNestedNodes() {
+    void getNoteTreeShouldBuildNestedNodesAndCarryTags() {
         NoteEntity parent = buildExistingNote();
         parent.setId(100L);
         parent.setTitle("Parent");
@@ -615,12 +616,15 @@ class NoteServiceTest {
         child.setSortOrder(1);
 
         when(noteMapper.selectList(any())).thenReturn(List.of(parent, child));
+        when(tagService.listTags(1L))
+                .thenReturn(List.of(TagResponse.builder().id(7L).name("demo").color("#fff").build()));
 
-        var tree = noteService.getNoteTree();
+        NoteTreeResponse tree = noteService.getNoteTree();
 
-        assertThat(tree).hasSize(1);
-        assertThat(tree.get(0).getTitle()).isEqualTo("Parent");
-        assertThat(tree.get(0).getChildren()).extracting("title").containsExactly("Child");
+        assertThat(tree.nodes()).hasSize(1);
+        assertThat(tree.nodes().get(0).getTitle()).isEqualTo("Parent");
+        assertThat(tree.nodes().get(0).getChildren()).extracting("title").containsExactly("Child");
+        assertThat(tree.tags()).extracting(TagResponse::getName).containsExactly("demo");
     }
 
     private NoteEntity buildExistingNote() {

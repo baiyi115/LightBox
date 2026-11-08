@@ -11,6 +11,7 @@ import type {
   NoteSummary,
   NoteTreeNode,
   PageResponse,
+  TagResponse,
   UpdateNoteMetaRequest,
   UpdateNoteRequest,
 } from '@/types/api'
@@ -47,9 +48,17 @@ export function listTrash(params: NoteQuery) {
   return request<PageResponse<NoteSummary>>({ url: '/notes/trash', method: 'get', params })
 }
 
+/** The sidebar payload: page tree and tag list in one answer. */
+export interface NoteTreePayload {
+  nodes: NoteTreeNode[]
+  tags: TagResponse[]
+}
+
 export interface NoteTreeResult {
   /** Null on 304: the caller keeps the tree it already holds. */
   tree: NoteTreeNode[] | null
+  /** Null on 304, alongside the tree. */
+  tags: TagResponse[] | null
   etag: string | null
   notModified: boolean
 }
@@ -57,18 +66,20 @@ export interface NoteTreeResult {
 /**
  * The page tree carries a version ETag. Browsers do not revalidate authorized
  * XHR responses on their own, so the caller passes the previous ETag back and
- * gets a 304 (no body) when the tree has not changed.
+ * gets a 304 (no body) when neither the tree nor the tags have changed: both
+ * ride in one body and share the same version stamp.
  */
 export async function listNoteTree(etag?: string | null): Promise<NoteTreeResult> {
-  const response = await http.get<ApiResponse<NoteTreeNode[]>>('/notes/tree', {
+  const response = await http.get<ApiResponse<NoteTreePayload>>('/notes/tree', {
     headers: etag ? { 'If-None-Match': etag } : undefined,
     validateStatus: (status) => status === 200 || status === 304,
   })
   if (response.status === 304) {
-    return { tree: null, etag: etag ?? null, notModified: true }
+    return { tree: null, tags: null, etag: etag ?? null, notModified: true }
   }
   return {
-    tree: response.data.data ?? [],
+    tree: response.data.data?.nodes ?? [],
+    tags: response.data.data?.tags ?? [],
     etag: response.headers.etag ?? null,
     notModified: false,
   }

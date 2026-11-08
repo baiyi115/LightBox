@@ -26,6 +26,7 @@ import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
 import com.natsu.lightbox.vo.NoteTreeNodeResponse;
+import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import com.natsu.lightbox.vo.TagResponse;
 import java.time.LocalDateTime;
@@ -49,7 +50,7 @@ public class NoteService {
 
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE =
             new TypeReference<>() {};
-    private static final TypeReference<List<NoteTreeNodeResponse>> NOTE_TREE_TYPE = new TypeReference<>() {};
+    private static final TypeReference<NoteTreeResponse> NOTE_TREE_TYPE = new TypeReference<>() {};
     /** Sibling positions are spaced out so one move rarely needs a full renumber. */
     private static final int SORT_GAP = 100;
 
@@ -422,9 +423,16 @@ public class NoteService {
                 .build();
     }
 
-    public List<NoteTreeNodeResponse> getNoteTree() {
+    /**
+     * The sidebar's whole payload: page tree and tag list together, so opening
+     * the workspace asks for both structure and taxonomy in one request. Tags
+     * ride along because a tag change already bumps the same version stamp the
+     * tree is cached and revalidated under.
+     */
+    public NoteTreeResponse getNoteTree() {
         Long userId = SecurityUtils.getCurrentUserId();
-        return cacheService.getOrLoadNoteTree(userId, NOTE_TREE_TYPE, () -> buildNoteTree(userId));
+        return cacheService.getOrLoadNoteTree(
+                userId, NOTE_TREE_TYPE, () -> new NoteTreeResponse(buildNoteTree(userId), tagService.listTags(userId)));
     }
 
     /**

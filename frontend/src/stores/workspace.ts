@@ -60,20 +60,26 @@ interface LoadOptions {
   activate?: boolean
 }
 
-const TREE_CACHE_KEY = 'lightbox_tree_cache'
+// v2 carries the tag list alongside the tree; the old key is abandoned rather
+// than migrated, because a cached ETag would keep a fresh client on 304s with
+// no tags in the body.
+const TREE_CACHE_KEY = 'lightbox_tree_cache_v2'
 
 interface TreeCacheEntry {
   token: string
   etag: string | null
   tree: NoteTreeNode[]
+  tags: TagResponse[]
 }
 
 /**
  * The page tree is the largest response on the workspace load path (one row per
  * note). Keeping the last copy in sessionStorage lets a reload paint the sidebar
  * before the network answers; the revalidation that follows is usually a 304.
+ * Tags are stored with it: they arrive in the same body, so caching only the
+ * tree would paint a sidebar with no tags until the network answers.
  * The entry is tied to the access token, so a different account in the same tab
- * can never hydrate someone else's tree.
+ * can never hydrate someone else's workspace.
  */
 function readTreeCache(): TreeCacheEntry | null {
   try {
@@ -81,17 +87,18 @@ function readTreeCache(): TreeCacheEntry | null {
     const raw = sessionStorage.getItem(TREE_CACHE_KEY)
     if (!token || !raw) return null
     const entry = JSON.parse(raw) as TreeCacheEntry
-    return entry.token === token && Array.isArray(entry.tree) ? entry : null
+    if (entry.token !== token || !Array.isArray(entry.tree)) return null
+    return { ...entry, tags: Array.isArray(entry.tags) ? entry.tags : [] }
   } catch {
     return null
   }
 }
 
-function writeTreeCache(etag: string | null, tree: NoteTreeNode[]) {
+function writeTreeCache(etag: string | null, tree: NoteTreeNode[], tags: TagResponse[]) {
   const token = getToken()
   if (!token) return
   try {
-    sessionStorage.setItem(TREE_CACHE_KEY, JSON.stringify({ token, etag, tree } satisfies TreeCacheEntry))
+    sessionStorage.setItem(TREE_CACHE_KEY, JSON.stringify({ token, etag, tree, tags } satisfies TreeCacheEntry))
   } catch {
     // Storage full or disabled: the cache is an optimization only.
   }
@@ -99,7 +106,7 @@ function writeTreeCache(etag: string | null, tree: NoteTreeNode[]) {
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const cachedTree = readTreeCache()
-  const tags = ref<TagResponse[]>([])
+  const tags = ref<TagResponse[]>(cachedTree?.tags ?? [])
   // Paint the previous tree immediately on reload; loadNoteTree revalidates it.
   const noteTree = ref<NoteTreeNode[]>(cachedTree?.tree ?? [])
 
@@ -151,8 +158,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const result = await listNoteTree(noteTreeEtag)
       if (!result.notModified) {
         noteTree.value = result.tree ?? []
+        tags.value = result.tags ?? []
         noteTreeEtag = result.etag
-        writeTreeCache(noteTreeEtag, noteTree.value)
+        writeTreeCache(noteTreeEtag, noteTree.value, tags.value)
       }
       clearLoadError()
     } catch (error) {
@@ -282,11 +290,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function init() {
-    await Promise.allSettled([loadTags(), loadNoteTree(), loadNotes(true)])
+    // Two requests, not three: the tree carries the tag list.
+    await Promise.allSettled([loadNoteTree(), loadNotes(true)])
   }
 
   async function refreshAll() {
-    await Promise.allSettled([loadTags(), loadNoteTree(), loadNotes(false, { activate: false })])
+    await Promise.allSettled([loadNoteTree(), loadNotes(false, { activate: false })])
   }
 
   async function openNote(noteId: number) {

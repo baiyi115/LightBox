@@ -200,5 +200,22 @@ class TagServiceTest {
 
         assertThat(tagService.deleteUnusedTags()).isEqualTo(1);
         verify(tagMapper).delete(any());
+        // The tree payload carries the tag list, so its ETag has to move.
+        verify(cacheService).evictNoteLists(1L);
+    }
+
+    @Test
+    void createTagShouldEvictSoTheNewTagReachesRevalidatingClients() {
+        CreateTagRequest request = new CreateTagRequest();
+        request.setName("Java");
+        request.setColor("#fff");
+        when(tagMapper.insert(any(TagEntity.class))).thenAnswer(invocation -> {
+            TagEntity tag = invocation.getArgument(0);
+            tag.setId(9L);
+            return 1;
+        });
+
+        assertThat(tagService.createTag(request)).isEqualTo(9L);
+        verify(cacheService).evictNoteLists(1L);
     }
 }

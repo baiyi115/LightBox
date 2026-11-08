@@ -19,7 +19,7 @@ import com.natsu.lightbox.vo.NoteBacklinkResponse;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteRevisionResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
-import com.natsu.lightbox.vo.NoteTreeNodeResponse;
+import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -165,9 +165,10 @@ public class NoteController {
     }
 
     @GetMapping("/tree")
-    public ApiResponse<List<NoteTreeNodeResponse>> getNoteTree(WebRequest webRequest, HttpServletResponse response) {
+    public ApiResponse<NoteTreeResponse> getNoteTree(WebRequest webRequest, HttpServletResponse response) {
         // The tree is one row per note (2000+ in large workspaces), so repeat
         // loads revalidate against a version ETag instead of moving it again.
+        // The tag list rides along in the same body under the same stamp.
         String version = noteService.treeVersion();
         if (version == null) {
             return ApiResponse.success(noteService.getNoteTree());

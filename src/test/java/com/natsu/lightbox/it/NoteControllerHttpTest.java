@@ -19,7 +19,9 @@ import com.natsu.lightbox.service.NoteRevisionService;
 import com.natsu.lightbox.service.NoteService;
 import com.natsu.lightbox.vo.NoteDetailResponse;
 import com.natsu.lightbox.vo.NoteSummaryResponse;
+import com.natsu.lightbox.vo.NoteTreeResponse;
 import com.natsu.lightbox.vo.NoteVersionResponse;
+import com.natsu.lightbox.vo.TagResponse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -212,12 +214,16 @@ class NoteControllerHttpTest extends AuthenticatedWebTest {
     }
 
     @Test
-    void getNoteTreeShouldReturnNodes() throws Exception {
-        when(noteService.getNoteTree()).thenReturn(List.of());
+    void getNoteTreeShouldReturnNodesAndTags() throws Exception {
+        when(noteService.getNoteTree())
+                .thenReturn(new NoteTreeResponse(
+                        List.of(), List.of(TagResponse.builder().id(3L).name("demo").build())));
 
         mockMvc.perform(get("/api/notes/tree").header("Authorization", authHeader()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.nodes").isArray())
+                .andExpect(jsonPath("$.data.tags[0].name").value("demo"));
     }
 
     @Test
