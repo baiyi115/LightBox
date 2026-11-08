@@ -21,6 +21,7 @@ import com.natsu.lightbox.security.JwtProperties;
 import com.natsu.lightbox.security.JwtTokenProvider;
 import com.natsu.lightbox.security.UserAccountType;
 import com.natsu.lightbox.vo.DemoSessionResponse;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,9 +53,6 @@ class DemoSessionServiceTest {
     @Mock
     private DemoWorkspacePoolService poolService;
 
-    @Mock
-    private DemoSnapshotAssembler snapshotAssembler;
-
     private ObjectMapper objectMapper;
     private DemoSnapshotCodec snapshotCodec;
     private JwtTokenProvider jwtTokenProvider;
@@ -74,7 +72,6 @@ class DemoSessionServiceTest {
                 userMapper,
                 workspaceCloner,
                 poolService,
-                snapshotAssembler,
                 snapshotCodec,
                 objectMapper,
                 new BCryptPasswordEncoder(),
@@ -165,28 +162,43 @@ class DemoSessionServiceTest {
     }
 
     @Test
-    void createPreviewSessionShouldCloneCurrentTemplateAndKeepAdminActor() {
-        DemoConfigEntity config = config(false, null);
-        config.setTemplateUserId(50L);
-        DemoWorkspaceSnapshot snapshot = emptySnapshot();
-        when(demoConfigMapper.selectById(1L)).thenReturn(config);
-        when(snapshotAssembler.capture(50L)).thenReturn(snapshot);
-        when(userMapper.insert(any(UserEntity.class))).thenAnswer(invocation -> {
-            UserEntity user = invocation.getArgument(0);
-            user.setId(100L);
-            return 1;
-        });
-        when(workspaceCloner.clone(snapshot, 100L))
-                .thenReturn(new DemoCloneResult(Map.of(), Map.of(), Map.of(), Map.of()));
+    void issuePreviewTokenShouldAttributeTheWorkspaceToTheAdminWhoPreparedIt() {
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId("preview-session");
+        session.setUserId(100L);
+        session.setType("PREVIEW");
+        session.setStatus("ACTIVE");
+        session.setExpiresAt(LocalDateTime.now().plusMinutes(20));
+        session.setAiQuota(5);
+        session.setCapabilitiesJson("{\"NOTE_EDIT\":true}");
+        UserEntity user = new UserEntity();
+        user.setId(100L);
+        user.setUsername("demo_preview");
+        when(userMapper.selectById(100L)).thenReturn(user);
 
-        DemoSessionResponse response = demoSessionService.createPreviewSession(7L, "127.0.0.1");
+        DemoSessionResponse response = demoSessionService.issuePreviewToken(session, 7L);
 
-        ArgumentCaptor<DemoSessionEntity> captor = ArgumentCaptor.forClass(DemoSessionEntity.class);
-        verify(demoSessionMapper).insert(captor.capture());
-        assertThat(captor.getValue().getType()).isEqualTo("PREVIEW");
         JwtTokenProvider.TokenContext token = jwtTokenProvider.getTokenContext(response.accessToken());
         assertThat(token.actorUserId()).isEqualTo(7L);
         assertThat(token.tokenType()).isEqualTo(AuthTokenType.DEMO);
+        assertThat(token.demoSessionId()).isEqualTo("preview-session");
+        assertThat(response.capabilities()).containsEntry("NOTE_EDIT", true);
+        assertThat(response.aiQuota()).isEqualTo(5);
+    }
+
+    @Test
+    void issuePreviewTokenShouldRefuseAnExpiredWorkspace() {
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId("preview-session");
+        session.setUserId(100L);
+        session.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        UserEntity user = new UserEntity();
+        user.setId(100L);
+        when(userMapper.selectById(100L)).thenReturn(user);
+
+        assertThatThrownBy(() -> demoSessionService.issuePreviewToken(session, 7L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Preview session has expired");
     }
 
     @Test

@@ -92,6 +92,18 @@ const instance: AxiosInstance = axios.create({
   timeout: 30000,
 })
 
+/**
+ * `silent` suppresses the automatic error toast, for requests whose failure the
+ * caller handles itself (probing whether a saved id is still valid).
+ */
+export interface ApiRequestConfig extends AxiosRequestConfig {
+  silent?: boolean
+}
+
+function isSilent(config: AxiosRequestConfig | undefined): boolean {
+  return Boolean((config as ApiRequestConfig | undefined)?.silent)
+}
+
 instance.interceptors.request.use((config) => {
   const token = getToken()
   if (token) {
@@ -109,7 +121,9 @@ instance.interceptors.response.use(
     if (body.code === 0) {
       return response
     }
-    toast.error(body.message || '请求失败')
+    if (!isSilent(response.config)) {
+      toast.error(body.message || '请求失败')
+    }
     return Promise.reject(markHandledError(new Error(body.message || `业务错误(code=${body.code})`)))
   },
   (error: AxiosError<ApiResponse<unknown>>) => {
@@ -123,15 +137,17 @@ instance.interceptors.response.use(
     } else if (status === 409 && /^\/notes\/\d+$/.test(requestUrl)) {
       // Note save conflicts are surfaced by the editor's conflict dialog.
     } else if (status === 503) {
-      toast.error(message || '服务暂时不可用，请稍后重试')
-    } else {
+      if (!isSilent(error.config)) {
+        toast.error(message || '服务暂时不可用，请稍后重试')
+      }
+    } else if (!isSilent(error.config)) {
       toast.error(message || error.message || '网络错误')
     }
     return Promise.reject(markHandledError(error))
   },
 )
 
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+export async function request<T>(config: ApiRequestConfig): Promise<T> {
   const response = await instance.request<ApiResponse<T>>(config)
   return (response.data as ApiResponse<T>).data
 }

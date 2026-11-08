@@ -7,11 +7,13 @@ import com.natsu.lightbox.service.demo.DemoConfigService;
 import com.natsu.lightbox.service.demo.DemoPreviewCodeService;
 import com.natsu.lightbox.service.demo.DemoSessionService;
 import com.natsu.lightbox.service.demo.DemoWorkspacePoolService;
+import com.natsu.lightbox.vo.DemoPreviewSessionResponse;
 import com.natsu.lightbox.vo.DemoSessionResponse;
 import com.natsu.lightbox.vo.PublicDemoStatusResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -59,9 +61,19 @@ public class PublicDemoController {
 
     @RateLimit(permits = 10, windowSeconds = 600, key = "public-demo-preview")
     @PostMapping("/preview/exchange")
-    public ApiResponse<DemoSessionResponse> exchangePreview(
+    public ApiResponse<DemoPreviewSessionResponse> exchangePreview(
             @RequestBody Map<String, String> body, HttpServletRequest request) {
         String code = body == null ? null : body.get("code");
         return ApiResponse.success(previewCodeService.exchange(code, clientIpResolver.resolve(request)));
+    }
+
+    /**
+     * Polls a preview that is still cloning. Returns PREPARING until the
+     * workspace is ready, then the session token.
+     */
+    @RateLimit(permits = 200, windowSeconds = 600, key = "public-demo-preview-status")
+    @GetMapping("/preview/sessions/{sessionId}")
+    public ApiResponse<DemoPreviewSessionResponse> previewSession(@PathVariable String sessionId) {
+        return ApiResponse.success(previewCodeService.status(sessionId));
     }
 }

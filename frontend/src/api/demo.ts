@@ -1,5 +1,12 @@
 import { request } from './http'
-import type { DemoQuota, DemoResetResult, DemoSessionCreate, DemoSessionStatus, PublicDemoStatus } from '@/types/api'
+import type {
+  DemoPreviewSession,
+  DemoQuota,
+  DemoResetResult,
+  DemoSessionCreate,
+  DemoSessionStatus,
+  PublicDemoStatus,
+} from '@/types/api'
 
 export function getPublicDemoStatus() {
   return request<PublicDemoStatus>({ url: '/public/demo/status', method: 'get' })
@@ -10,10 +17,18 @@ export function createPublicDemoSession() {
 }
 
 export function exchangePreviewCode(code: string) {
-  return request<DemoSessionCreate>({
+  return request<DemoPreviewSession>({
     url: '/public/demo/preview/exchange',
     method: 'post',
     data: { code },
+  })
+}
+
+export function getPreviewSession(sessionId: string, silent = false) {
+  return request<DemoPreviewSession>({
+    url: `/public/demo/preview/sessions/${sessionId}`,
+    method: 'get',
+    silent,
   })
 }
 

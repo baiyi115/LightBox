@@ -1,6 +1,8 @@
 package com.natsu.lightbox.service.demo;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.natsu.lightbox.common.ResultCode;
+import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.DemoConfigEntity;
 import com.natsu.lightbox.entity.DemoReleaseEntity;
 import com.natsu.lightbox.entity.DemoSessionEntity;
@@ -15,6 +17,7 @@ import com.natsu.lightbox.security.UserAccountType;
 import com.natsu.lightbox.security.UserRole;
 import com.natsu.lightbox.security.UserStatus;
 import com.natsu.lightbox.vo.DemoPoolStatusResponse;
+import com.natsu.lightbox.vo.DemoPreviewSessionResponse;
 import jakarta.annotation.PreDestroy;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -49,6 +52,7 @@ public class DemoWorkspacePoolService {
 
     private static final long CONFIG_ID = 1L;
     private static final String PUBLIC = "PUBLIC";
+    private static final String PREVIEW = "PREVIEW";
     private static final String PREPARING = "PREPARING";
     private static final String READY = "READY";
     private static final String ACTIVE = "ACTIVE";
@@ -56,8 +60,10 @@ public class DemoWorkspacePoolService {
     private static final int STUCK_PREPARING_MINUTES = 30;
     /** A recycle returns a workspace to the pool; a fill adds a new one. */
     private static final int RECYCLE_PRIORITY = 0;
+    /** Someone is waiting on a preview clone, so it goes ahead of pool warming. */
+    private static final int PREVIEW_PRIORITY = 1;
 
-    private static final int FILL_PRIORITY = 1;
+    private static final int FILL_PRIORITY = 2;
 
     private final DemoConfigMapper demoConfigMapper;
     private final DemoReleaseMapper demoReleaseMapper;
@@ -71,6 +77,7 @@ public class DemoWorkspacePoolService {
     private final DemoWorkspaceDataCleaner dataCleaner;
     private final DemoWorkspaceResourceCleaner resourceCleaner;
     private final DemoResources resources;
+    private final DemoSnapshotAssembler snapshotAssembler;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
@@ -109,6 +116,7 @@ public class DemoWorkspacePoolService {
             DemoWorkspaceDataCleaner dataCleaner,
             DemoWorkspaceResourceCleaner resourceCleaner,
             DemoResources resources,
+            DemoSnapshotAssembler snapshotAssembler,
             PasswordEncoder passwordEncoder,
             PlatformTransactionManager transactionManager,
             @Value("${lightbox.demo.pool.enabled:true}") boolean enabled,
@@ -126,6 +134,7 @@ public class DemoWorkspacePoolService {
         this.dataCleaner = dataCleaner;
         this.resourceCleaner = resourceCleaner;
         this.resources = resources;
+        this.snapshotAssembler = snapshotAssembler;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.enabled = enabled;
@@ -192,6 +201,66 @@ public class DemoWorkspacePoolService {
     /** Hands a workspace back to the pool once a visitor has left it. */
     public void scheduleRecycle(String sessionId) {
         submit(RECYCLE_PRIORITY, () -> recycle(sessionId));
+    }
+
+    /**
+     * Creates a preview workspace for the admin who exchanged a preview code.
+     * The session row exists immediately so the caller can poll it; the clone
+     * itself runs on the pool worker, because a template clone takes minutes and
+     * must not hold an HTTP request open.
+     */
+    public DemoPreviewSessionResponse schedulePreview(String clientIp) {
+        DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
+        if (config == null || config.getTemplateUserId() == null) {
+            throw new BusinessException(ResultCode.CONFLICT, "Demo template workspace has not been created");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int ttlMinutes = Math.min(config.getSessionTtlMinutes(), 30);
+        LocalDateTime expiresAt = now.plusMinutes(ttlMinutes);
+        String sessionId = UUID.randomUUID().toString();
+        UserEntity user = createSessionUser(sessionId, expiresAt, now);
+
+        DemoSessionEntity session = new DemoSessionEntity();
+        session.setId(sessionId);
+        session.setUserId(user.getId());
+        session.setType(PREVIEW);
+        session.setStatus(PREPARING);
+        session.setCapabilitiesJson(config.getCapabilitiesJson());
+        session.setAiQuota(config.getSessionAiQuota());
+        session.setCreatedAt(now);
+        session.setLastSeenAt(now);
+        session.setExpiresAt(expiresAt);
+        session.setIpHash(clientIp == null || clientIp.isBlank() ? null : snapshotCodec.checksum(clientIp));
+        demoSessionMapper.insert(session);
+
+        submit(PREVIEW_PRIORITY, () -> preparePreview(sessionId));
+        return DemoPreviewSessionResponse.preparing(sessionId, expiresAt);
+    }
+
+    /** Clones the current template into a queued preview session. */
+    private void preparePreview(String sessionId) {
+        DemoSessionEntity session = demoSessionMapper.selectById(sessionId);
+        if (session == null || !PREPARING.equals(session.getStatus())) {
+            return;
+        }
+        DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
+        if (config == null || config.getTemplateUserId() == null) {
+            discard(sessionId);
+            return;
+        }
+        try {
+            DemoWorkspaceSnapshot snapshot = snapshotAssembler.capture(config.getTemplateUserId());
+            DemoCloneResult cloneResult = workspaceCloner.clone(snapshot, session.getUserId());
+            session.setStatus(ACTIVE);
+            session.setPreparedAt(LocalDateTime.now());
+            session.setLastSeenAt(LocalDateTime.now());
+            session.setDefaultNoteId(resolveDefaultNoteId(config.getDefaultNoteKey(), cloneResult.noteIds()));
+            demoSessionMapper.updateById(session);
+            log.info("Demo preview workspace {} is ready", sessionId);
+        } catch (RuntimeException ex) {
+            log.warn("Demo preview clone failed, discarding {}", sessionId, ex);
+            discard(sessionId);
+        }
     }
 
     private void submit(int priority, Runnable body) {

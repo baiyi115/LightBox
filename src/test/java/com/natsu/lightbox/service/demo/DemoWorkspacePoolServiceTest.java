@@ -63,6 +63,9 @@ class DemoWorkspacePoolServiceTest {
     private DemoResources resources;
 
     @Mock
+    private DemoSnapshotAssembler snapshotAssembler;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
@@ -152,6 +155,57 @@ class DemoWorkspacePoolServiceTest {
         org.mockito.Mockito.verify(dataCleaner).deleteSession("surplus");
     }
 
+    @Test
+    void previewShouldAnswerWhileTheCloneStillRunsOnTheWorker() throws Exception {
+        DemoConfigEntity config = new DemoConfigEntity();
+        config.setTemplateUserId(5L);
+        config.setSessionTtlMinutes(120);
+        config.setDefaultNoteKey("28");
+        config.setCapabilitiesJson("{\"NOTE_EDIT\":true}");
+        when(demoConfigMapper.selectById(1L)).thenReturn(config);
+        when(passwordEncoder.encode(org.mockito.ArgumentMatchers.any())).thenReturn("hash");
+        when(userMapper.insert(org.mockito.ArgumentMatchers.any(com.natsu.lightbox.entity.UserEntity.class)))
+                .thenAnswer(invocation -> {
+                    com.natsu.lightbox.entity.UserEntity user = invocation.getArgument(0);
+                    user.setId(500L);
+                    return 1;
+                });
+        java.util.concurrent.atomic.AtomicReference<DemoSessionEntity> saved =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        when(demoSessionMapper.insert(org.mockito.ArgumentMatchers.any(DemoSessionEntity.class)))
+                .thenAnswer(invocation -> {
+                    saved.set(invocation.getArgument(0));
+                    return 1;
+                });
+        when(demoSessionMapper.selectById(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> saved.get());
+        DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
+                1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        when(snapshotAssembler.capture(5L)).thenReturn(snapshot);
+        CountDownLatch cloned = new CountDownLatch(1);
+        when(workspaceCloner.clone(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> {
+                    cloned.countDown();
+                    return new DemoCloneResult(
+                            java.util.Map.of(), java.util.Map.of(), java.util.Map.of("28", 900L), java.util.Map.of());
+                });
+        service = newService();
+
+        var prepared = service.schedulePreview("127.0.0.1");
+
+        assertThat(prepared.status()).isEqualTo("PREPARING");
+        assertThat(prepared.accessToken()).isNull();
+        assertThat(cloned.await(5, TimeUnit.SECONDS)).isTrue();
+        // The worker flips the entity in memory before it writes the row, so wait
+        // for the whole mutation rather than just the status field.
+        long deadline = System.currentTimeMillis() + 5000;
+        while (saved.get().getDefaultNoteId() == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(saved.get().getStatus()).isEqualTo("ACTIVE");
+        assertThat(saved.get().getDefaultNoteId()).isEqualTo(900L);
+        assertThat(saved.get().getType()).isEqualTo("PREVIEW");
+    }
+
     private DemoWorkspacePoolService newService() {
         return new DemoWorkspacePoolService(
                 demoConfigMapper,
@@ -166,6 +220,7 @@ class DemoWorkspacePoolServiceTest {
                 dataCleaner,
                 resourceCleaner,
                 resources,
+                snapshotAssembler,
                 passwordEncoder,
                 transactionManager,
                 true,

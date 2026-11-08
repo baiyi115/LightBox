@@ -61,6 +61,21 @@ export interface DemoSessionStatus {
   expiresAt: string
 }
 
+/**
+ * A preview code exchange answers while the workspace is still cloning:
+ * PREPARING carries no token, and polling flips it to ACTIVE.
+ */
+export interface DemoPreviewSession {
+  sessionId: string
+  status: 'PREPARING' | 'ACTIVE'
+  expiresAt: string
+  accessToken: string | null
+  tokenType: string | null
+  defaultNoteId: number | null
+  aiQuota: number | null
+  capabilities: DemoCapabilities
+}
+
 export interface DemoQuota {
   sessionLimit: number
   sessionUsed: number

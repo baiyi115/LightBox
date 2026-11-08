@@ -42,7 +42,6 @@ public class DemoSessionService {
     private final UserMapper userMapper;
     private final DemoWorkspaceCloner workspaceCloner;
     private final DemoWorkspacePoolService poolService;
-    private final DemoSnapshotAssembler snapshotAssembler;
     private final DemoSnapshotCodec snapshotCodec;
     private final ObjectMapper objectMapper;
     private final PasswordEncoder passwordEncoder;
@@ -55,7 +54,6 @@ public class DemoSessionService {
             UserMapper userMapper,
             DemoWorkspaceCloner workspaceCloner,
             DemoWorkspacePoolService poolService,
-            DemoSnapshotAssembler snapshotAssembler,
             DemoSnapshotCodec snapshotCodec,
             ObjectMapper objectMapper,
             PasswordEncoder passwordEncoder,
@@ -66,7 +64,6 @@ public class DemoSessionService {
         this.userMapper = userMapper;
         this.workspaceCloner = workspaceCloner;
         this.poolService = poolService;
-        this.snapshotAssembler = snapshotAssembler;
         this.snapshotCodec = snapshotCodec;
         this.objectMapper = objectMapper;
         this.passwordEncoder = passwordEncoder;
@@ -142,15 +139,34 @@ public class DemoSessionService {
                 readCapabilities(config.getCapabilitiesJson()));
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    public DemoSessionResponse createPreviewSession(Long actorUserId, String clientIp) {
-        DemoConfigEntity config = demoConfigMapper.selectById(CONFIG_ID);
-        if (config == null || config.getTemplateUserId() == null) {
-            throw new BusinessException(ResultCode.CONFLICT, "Demo template workspace has not been created");
+    /**
+     * Token for a finished preview workspace. The uid claim names the admin who
+     * exchanged the preview code, so the preview's writes are attributed to them
+     * while the workspace itself belongs to the session user.
+     */
+    public DemoSessionResponse issuePreviewToken(DemoSessionEntity session, Long actorUserId) {
+        UserEntity user = userMapper.selectById(session.getUserId());
+        if (user == null) {
+            throw new IllegalStateException("Demo preview user is missing");
         }
-        DemoWorkspaceSnapshot snapshot = snapshotAssembler.capture(config.getTemplateUserId());
-        int ttlMinutes = Math.min(config.getSessionTtlMinutes(), 30);
-        return createSession(config, null, snapshot, "PREVIEW", ttlMinutes, actorUserId, clientIp);
+        Duration ttl = Duration.between(LocalDateTime.now(), session.getExpiresAt());
+        if (ttl.isZero() || ttl.isNegative()) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Preview session has expired");
+        }
+        String token = jwtTokenProvider.generateToken(
+                new LoginUser(user),
+                AuthTokenType.DEMO,
+                ttl,
+                actorUserId == null ? user.getId() : actorUserId,
+                session.getId());
+        return new DemoSessionResponse(
+                session.getId(),
+                token,
+                "Bearer",
+                session.getExpiresAt(),
+                session.getDefaultNoteId(),
+                session.getAiQuota(),
+                readCapabilities(session.getCapabilitiesJson()));
     }
 
     private DemoSessionResponse createSession(
