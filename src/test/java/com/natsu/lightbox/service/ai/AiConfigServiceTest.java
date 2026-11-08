@@ -1,6 +1,7 @@
 package com.natsu.lightbox.service.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -68,6 +69,16 @@ class AiConfigServiceTest {
         assertThat(config.getApiKey()).isEqualTo("sk-custom-secret-key-789");
         assertThat(config.getModel()).isEqualTo("deepseek-chat");
         assertThat(config.getDailyFreeQuota()).isEqualTo(100);
+    }
+
+    @Test
+    void getEffectiveConfigShouldReadTheRowOnceWithinTheTtl() {
+        when(aiConfigMapper.selectById(1L)).thenReturn(null);
+
+        aiConfigService.getEffectiveConfig();
+        aiConfigService.getEffectiveConfig();
+
+        verify(aiConfigMapper, times(1)).selectById(1L);
     }
 
     @Test

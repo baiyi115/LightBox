@@ -7,6 +7,7 @@ import com.natsu.lightbox.entity.AiConfigEntity;
 import com.natsu.lightbox.mapper.AiConfigMapper;
 import com.natsu.lightbox.vo.AdminAiConfigResponse;
 import com.natsu.lightbox.vo.AdminAiConfigTestResponse;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
@@ -25,8 +28,18 @@ public class AiConfigService {
 
     public static final long CONFIG_ID = 1L;
 
+    /**
+     * The effective config is read on every autosave (AI enabled + embedding
+     * availability) and on every AI call, but changes only when an admin saves
+     * it: a short TTL removes two SELECTs per save. The instance that handles
+     * the update invalidates immediately; a second instance converges within
+     * this window.
+     */
+    private static final long CONFIG_TTL_NANOS = Duration.ofSeconds(30).toNanos();
+
     private final AiConfigMapper aiConfigMapper;
     private final AiProperties aiProperties;
+    private volatile CachedEffectiveConfig cachedConfig;
 
     public AiConfigService(AiConfigMapper aiConfigMapper, AiProperties aiProperties) {
         this.aiConfigMapper = aiConfigMapper;
@@ -34,6 +47,28 @@ public class AiConfigService {
     }
 
     public EffectiveAiConfig getEffectiveConfig() {
+        CachedEffectiveConfig local = cachedConfig;
+        long now = System.nanoTime();
+        if (local != null && now - local.loadedAtNanos() < CONFIG_TTL_NANOS) {
+            return local.config();
+        }
+        synchronized (this) {
+            local = cachedConfig;
+            now = System.nanoTime();
+            if (local != null && now - local.loadedAtNanos() < CONFIG_TTL_NANOS) {
+                return local.config();
+            }
+            EffectiveAiConfig config = loadEffectiveConfig();
+            cachedConfig = new CachedEffectiveConfig(config, now);
+            return config;
+        }
+    }
+
+    private void invalidateEffectiveConfig() {
+        cachedConfig = null;
+    }
+
+    private EffectiveAiConfig loadEffectiveConfig() {
         AiConfigEntity entity = aiConfigMapper.selectById(CONFIG_ID);
 
         boolean enabled =
@@ -195,6 +230,18 @@ public class AiConfigService {
             aiConfigMapper.insert(entity);
         } else {
             aiConfigMapper.updateById(entity);
+        }
+        // The same-instance cache must not serve the pre-update row; the
+        // after-completion hook also drops whatever the transaction leaves
+        // cached if it rolls back.
+        invalidateEffectiveConfig();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    invalidateEffectiveConfig();
+                }
+            });
         }
 
         log.info("AI configuration updated by adminUserId={}", adminUserId);
@@ -413,4 +460,6 @@ public class AiConfigService {
         }
         return trimmed + "/chat/completions";
     }
+
+    private record CachedEffectiveConfig(EffectiveAiConfig config, long loadedAtNanos) {}
 }
