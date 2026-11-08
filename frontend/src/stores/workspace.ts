@@ -517,6 +517,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     patchTreeTitle(noteTree.value, noteId, title)
   }
 
+  /**
+   * Mirrors the server's list order (pinned DESC, updatedAt DESC, id DESC) so a
+   * pin toggle can reorder the loaded window in place. Keep in sync with
+   * NoteService.listActiveNotes; `updateMeta` deliberately leaves updatedAt
+   * untouched, which is what makes this exact rather than approximate.
+   */
+  function compareNoteSummary(left: NoteSummary, right: NoteSummary) {
+    if (left.pinned !== right.pinned) return left.pinned ? -1 : 1
+    if (left.updatedAt !== right.updatedAt) return left.updatedAt < right.updatedAt ? 1 : -1
+    return right.id - left.id
+  }
+
   async function toggleNotePinned(noteId: number, pinned?: boolean) {
     const summary = notes.value.find((item) => item.id === noteId)
     const currentPinned = activeNote.value?.id === noteId ? Boolean(activeNote.value.pinned) : Boolean(summary?.pinned)
@@ -525,10 +537,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (activeNote.value?.id === noteId) {
       activeNote.value.pinned = nextPinned
     }
-    if (summary) {
-      summary.pinned = nextPinned
+    if (!summary) {
+      // Pinned from a search result: the page is outside the loaded window, so
+      // only a reload puts it in place.
+      await loadNotes(false, { activate: false })
+      return
     }
-    await loadNotes(false, { activate: false })
+    summary.pinned = nextPinned
+    notes.value = [...notes.value].sort(compareNoteSummary)
   }
 
   /**
