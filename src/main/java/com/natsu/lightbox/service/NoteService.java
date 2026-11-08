@@ -44,6 +44,9 @@ import org.springframework.util.StringUtils;
 @Service
 public class NoteService {
 
+    /** Deeper than any real page tree; bounds the recursive parent walk. */
+    private static final int MAX_PARENT_DEPTH = 100;
+
     private static final TypeReference<PageResponse<NoteSummaryResponse>> NOTE_SUMMARY_PAGE_TYPE =
             new TypeReference<>() {};
     private static final TypeReference<List<NoteTreeNodeResponse>> NOTE_TREE_TYPE = new TypeReference<>() {};
@@ -670,21 +673,21 @@ public class NoteService {
         if (parentId == null || parentId <= 0) {
             return null;
         }
-        NoteEntity parent = findActiveNoteByUser(parentId, userId);
-        if (parent == null) {
+        // One recursive query returns the parent and its whole ancestor chain;
+        // walking it used to cost one SELECT per level on every save. A cycle
+        // shows up as a repeated id within the depth cap.
+        List<NoteEntity> chain = noteMapper.selectAncestors(userId, List.of(parentId), MAX_PARENT_DEPTH);
+        if (chain.isEmpty()) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "Parent note selection is invalid");
         }
-        Long cursor = parentId;
         Set<Long> visited = new HashSet<>();
-        while (cursor != null) {
-            if (cursor.equals(currentNoteId)) {
+        for (NoteEntity node : chain) {
+            if (node.getId().equals(currentNoteId)) {
                 throw new BusinessException(ResultCode.BAD_REQUEST, "Parent note cannot be a child of itself");
             }
-            if (!visited.add(cursor)) {
+            if (!visited.add(node.getId())) {
                 throw new BusinessException(ResultCode.BAD_REQUEST, "Parent note hierarchy is invalid");
             }
-            NoteEntity cursorNote = findActiveNoteByUser(cursor, userId);
-            cursor = cursorNote == null ? null : cursorNote.getParentId();
         }
         return parentId;
     }

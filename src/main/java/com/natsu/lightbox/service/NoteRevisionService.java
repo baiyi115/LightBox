@@ -24,6 +24,8 @@ public class NoteRevisionService {
     private static final int MAX_REVISIONS_PER_NOTE = 20;
     private static final long AUTO_REVISION_IDLE_SECONDS = 300;
     private static final long AUTO_REVISION_INTERVAL_SECONDS = 300;
+    /** Matches NoteService: bounds the recursive parent walk. */
+    private static final int MAX_PARENT_DEPTH = 100;
 
     private final NoteRevisionMapper noteRevisionMapper;
     private final NoteMapper noteMapper;
@@ -297,22 +299,19 @@ public class NoteRevisionService {
         if (parentId == null || parentId <= 0 || parentId.equals(noteId)) {
             return null;
         }
-
-        Long cursor = parentId;
-        while (cursor != null) {
-            if (cursor.equals(noteId)) {
+        // The parent must still form a complete chain up to a root; a deleted
+        // ancestor or a cycle makes the restore fall back to the root page.
+        List<NoteEntity> chain = noteMapper.selectAncestors(userId, List.of(parentId), MAX_PARENT_DEPTH);
+        boolean reachesRoot = false;
+        for (NoteEntity node : chain) {
+            if (node.getId().equals(noteId)) {
                 return null;
             }
-            NoteEntity parent = noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
-                    .eq(NoteEntity::getId, cursor)
-                    .eq(NoteEntity::getUserId, userId)
-                    .isNull(NoteEntity::getDeletedAt));
-            if (parent == null) {
-                return null;
+            if (node.getParentId() == null) {
+                reachesRoot = true;
             }
-            cursor = parent.getParentId();
         }
-        return parentId;
+        return reachesRoot ? parentId : null;
     }
 
     private NoteRevisionResponse toRevisionResponse(NoteRevisionEntity entity) {
