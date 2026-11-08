@@ -5,6 +5,7 @@ import com.natsu.lightbox.entity.NoteEntity;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -34,6 +35,40 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
                     + "summary_generated_at=NULL, deleted_at=NULL, updated_at=#{updatedAt}, "
                     + "version=version+1 WHERE id=#{id} AND user_id=#{userId}")
     int restoreFromBaseline(NoteEntity note);
+
+    /**
+     * Multi-row insert for a demo clone, returning the generated ids in VALUES
+     * order (MySQL does for a single statement), so the template key mapping needs
+     * no second round trip per page. Parent and rewritten body are filled by
+     * {@link #updateCloneHierarchy} once every id is known.
+     */
+    @Insert(
+            "<script>INSERT INTO note (user_id, title, icon, cover, content_md, content_plain, sort_order, "
+                    + "is_pinned, summary, created_at, updated_at) VALUES "
+                    + "<foreach item='n' collection='notes' separator=','>"
+                    + "(#{n.userId}, #{n.title}, #{n.icon,jdbcType=VARCHAR}, #{n.cover,jdbcType=VARCHAR}, "
+                    + "#{n.contentMd}, #{n.contentPlain}, #{n.sortOrder}, #{n.pinned}, "
+                    + "#{n.summary,jdbcType=VARCHAR}, #{n.createdAt}, #{n.updatedAt})"
+                    + "</foreach></script>")
+    @Options(useGeneratedKeys = true, keyProperty = "notes.id")
+    int insertCloneBatch(@Param("notes") List<NoteEntity> notes);
+
+    /**
+     * Second pass of a clone: parent and the wiki-link-rewritten body of pages that
+     * were already inserted. One statement per chunk replaces one UPDATE per page.
+     */
+    @Update(
+            "<script>UPDATE note SET "
+                    + "parent_id = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+                    + "#{n.parentId,jdbcType=BIGINT} </foreach>END, "
+                    + "content_md = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+                    + "#{n.contentMd} </foreach>END, "
+                    + "content_plain = CASE id <foreach item='n' collection='notes'>WHEN #{n.id} THEN "
+                    + "#{n.contentPlain} </foreach>END "
+                    + "WHERE user_id = #{userId} AND id IN "
+                    + "<foreach item='n' collection='notes' open='(' separator=',' close=')'>#{n.id}</foreach>"
+                    + "</script>")
+    int updateCloneHierarchy(@Param("notes") List<NoteEntity> notes, @Param("userId") Long userId);
 
     @Select(
             "SELECT id, user_id, parent_id, title, icon, content_plain, is_pinned, sort_order, version, created_at, updated_at, deleted_at FROM note "

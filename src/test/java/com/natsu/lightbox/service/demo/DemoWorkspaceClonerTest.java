@@ -2,6 +2,7 @@ package com.natsu.lightbox.service.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -87,17 +88,17 @@ class DemoWorkspaceClonerTest {
         assignNoteIds(noteMapper, notes, new AtomicLong(200));
         assignTagIds(tagMapper, tags, new AtomicLong(300));
         assignConversationIds(conversationMapper, conversations, new AtomicLong(400));
-        when(noteMapper.updateById(any(NoteEntity.class))).thenAnswer(invocation -> {
-            noteUpdates.add(invocation.getArgument(0));
-            return 1;
+        lenient().when(noteMapper.updateCloneHierarchy(any(), any())).thenAnswer(invocation -> {
+            noteUpdates.addAll(invocation.getArgument(0));
+            return invocation.getArgument(0, List.class).size();
         });
-        when(noteShareMapper.insert(any(NoteShareEntity.class))).thenAnswer(invocation -> {
-            shares.add(invocation.getArgument(0));
-            return 1;
+        lenient().when(noteShareMapper.insertBatch(any())).thenAnswer(invocation -> {
+            shares.addAll(invocation.getArgument(0));
+            return invocation.getArgument(0, List.class).size();
         });
-        when(messageMapper.insert(any(AgentMessageEntity.class))).thenAnswer(invocation -> {
-            messages.add(invocation.getArgument(0));
-            return 1;
+        lenient().when(messageMapper.insertBatch(any())).thenAnswer(invocation -> {
+            messages.addAll(invocation.getArgument(0));
+            return invocation.getArgument(0, List.class).size();
         });
     }
 
@@ -114,13 +115,14 @@ class DemoWorkspaceClonerTest {
         assertThat(noteUpdates.get(0).getParentId()).isEqualTo(200L);
         assertThat(noteUpdates.get(1).getParentId()).isEqualTo(200L);
         assertThat(noteUpdates.get(2).getParentId()).isEqualTo(202L);
-        assertThat(noteUpdates.get(1).getContentPlain()).isNull();
+        assertThat(noteUpdates.get(1).getContentPlain()).isEqualTo("Welcome");
         assertThat(noteUpdates.get(2).getContentMd()).contains("/notes/202");
         assertThat(noteUpdates.get(2).getContentPlain()).isEqualTo("See Welcome and /notes/202");
-        ArgumentCaptor<NoteRevisionEntity> revision = ArgumentCaptor.forClass(NoteRevisionEntity.class);
-        verify(noteRevisionMapper).insert(revision.capture());
-        assertThat(revision.getValue().getContentMd()).isEqualTo("See /notes/202");
-        assertThat(revision.getValue().getContentPlain()).isEqualTo("See /notes/202");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<NoteRevisionEntity>> revision = ArgumentCaptor.forClass(List.class);
+        verify(noteRevisionMapper).insertBatch(revision.capture());
+        assertThat(revision.getValue().get(0).getContentMd()).isEqualTo("See /notes/202");
+        assertThat(revision.getValue().get(0).getContentPlain()).isEqualTo("See /notes/202");
         assertThat(shares.get(0).getToken()).hasSize(32);
         assertThat(messages.get(0).getConversationId()).isEqualTo(400L);
         assertThat(new ObjectMapper()
@@ -132,6 +134,37 @@ class DemoWorkspaceClonerTest {
                         .readTree(messages.get(0).getMetadataJson())
                         .has("folderId"))
                 .isFalse();
+    }
+
+    @Test
+    void cloneShouldChunkLargeSnapshotsInsteadOfInsertingRowByRow() {
+        List<DemoWorkspaceSnapshot.NoteItem> many = new ArrayList<>();
+        for (int index = 0; index < 250; index++) {
+            many.add(new DemoWorkspaceSnapshot.NoteItem(
+                    "note-" + index,
+                    "Page " + index,
+                    "body " + index,
+                    "body " + index,
+                    null,
+                    null,
+                    0,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null));
+        }
+        DemoWorkspaceSnapshot snapshot = new DemoWorkspaceSnapshot(
+                1, List.of(), List.of(), many, List.of(), List.of(), List.of(), List.of(), List.of());
+
+        DemoCloneResult result = cloner.clone(snapshot, 99L);
+
+        // 250 pages split into two statements, with ids mapped in VALUES order.
+        verify(noteMapper, org.mockito.Mockito.times(2)).insertCloneBatch(any());
+        assertThat(result.noteIds()).hasSize(250);
+        assertThat(result.noteIds()).containsEntry("note-0", 200L).containsEntry("note-249", 449L);
+        assertThat(noteUpdates).isEmpty();
     }
 
     private DemoWorkspaceSnapshot snapshot() {
@@ -197,30 +230,36 @@ class DemoWorkspaceClonerTest {
     }
 
     private void assignNoteIds(NoteMapper mapper, List<NoteEntity> values, AtomicLong ids) {
-        when(mapper.insert(any(NoteEntity.class))).thenAnswer(invocation -> {
-            NoteEntity entity = invocation.getArgument(0);
-            entity.setId(ids.getAndIncrement());
-            values.add(entity);
-            return 1;
+        when(mapper.insertCloneBatch(any())).thenAnswer(invocation -> {
+            List<NoteEntity> batch = invocation.getArgument(0);
+            for (NoteEntity entity : batch) {
+                entity.setId(ids.getAndIncrement());
+                values.add(entity);
+            }
+            return batch.size();
         });
     }
 
     private void assignTagIds(TagMapper mapper, List<TagEntity> values, AtomicLong ids) {
-        when(mapper.insert(any(TagEntity.class))).thenAnswer(invocation -> {
-            TagEntity entity = invocation.getArgument(0);
-            entity.setId(ids.getAndIncrement());
-            values.add(entity);
-            return 1;
+        lenient().when(mapper.insertBatch(any())).thenAnswer(invocation -> {
+            List<TagEntity> batch = invocation.getArgument(0);
+            for (TagEntity entity : batch) {
+                entity.setId(ids.getAndIncrement());
+                values.add(entity);
+            }
+            return batch.size();
         });
     }
 
     private void assignConversationIds(
             AgentConversationMapper mapper, List<AgentConversationEntity> values, AtomicLong ids) {
-        when(mapper.insert(any(AgentConversationEntity.class))).thenAnswer(invocation -> {
-            AgentConversationEntity entity = invocation.getArgument(0);
-            entity.setId(ids.getAndIncrement());
-            values.add(entity);
-            return 1;
+        lenient().when(mapper.insertBatch(any())).thenAnswer(invocation -> {
+            List<AgentConversationEntity> batch = invocation.getArgument(0);
+            for (AgentConversationEntity entity : batch) {
+                entity.setId(ids.getAndIncrement());
+                values.add(entity);
+            }
+            return batch.size();
         });
     }
 }

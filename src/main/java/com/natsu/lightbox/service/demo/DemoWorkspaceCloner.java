@@ -17,14 +17,26 @@ import com.natsu.lightbox.mapper.NoteTagMapper;
 import com.natsu.lightbox.mapper.TagMapper;
 import com.natsu.lightbox.service.NoteLinkService;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DemoWorkspaceCloner {
+
+    /**
+     * Rows per statement. Inserts carry the page body, and the hierarchy pass
+     * carries the body twice (original plus rewritten), so the chunk stays small
+     * enough to keep each statement well under MySQL's packet limit.
+     */
+    private static final int INSERT_BATCH = 200;
+
+    private static final int UPDATE_BATCH = 100;
 
     private final NoteMapper noteMapper;
     private final TagMapper tagMapper;
@@ -64,7 +76,13 @@ public class DemoWorkspaceCloner {
         return clonePrepared(resources.prepare(snapshot, userId, false), userId);
     }
 
-    /** Clones a snapshot whose image paths already point at this workspace. */
+    /**
+     * Clones a snapshot whose image paths already point at this workspace.
+     *
+     * <p>Every table is written in multi-row statements: a two-thousand-page
+     * clone used to cost one insert (and one hierarchy update) per page, which is
+     * what turned a release clone into a multi-minute request.
+     */
     public DemoCloneResult clonePrepared(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> folderIds = insertLegacyFolderPages(snapshot, userId);
         Map<String, Long> tagIds = insertTags(snapshot, userId);
@@ -89,58 +107,101 @@ public class DemoWorkspaceCloner {
     private Map<String, Long> insertLegacyFolderPages(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
         LocalDateTime now = LocalDateTime.now();
-        for (DemoWorkspaceSnapshot.FolderItem item : snapshot.folders()) {
-            NoteEntity entity = new NoteEntity();
-            entity.setUserId(userId);
-            entity.setTitle(item.name());
-            entity.setContentMd("");
-            entity.setContentPlain("");
-            entity.setSortOrder(item.sortOrder());
-            entity.setPinned(false);
-            entity.setCreatedAt(now);
-            entity.setUpdatedAt(now);
-            noteMapper.insert(entity);
-            ids.put(item.key(), entity.getId());
+        List<DemoWorkspaceSnapshot.FolderItem> folders = snapshot.folders();
+        for (int start = 0; start < folders.size(); start += INSERT_BATCH) {
+            int end = Math.min(folders.size(), start + INSERT_BATCH);
+            List<NoteEntity> rows = new ArrayList<>(end - start);
+            for (int index = start; index < end; index++) {
+                DemoWorkspaceSnapshot.FolderItem item = folders.get(index);
+                NoteEntity entity = new NoteEntity();
+                entity.setUserId(userId);
+                entity.setTitle(item.name());
+                entity.setContentMd("");
+                entity.setContentPlain("");
+                entity.setSortOrder(item.sortOrder());
+                entity.setPinned(false);
+                entity.setCreatedAt(now);
+                entity.setUpdatedAt(now);
+                rows.add(entity);
+            }
+            noteMapper.insertCloneBatch(rows);
+            mapGeneratedIds(folders, start, rows, ids, DemoWorkspaceSnapshot.FolderItem::key, NoteEntity::getId);
         }
         return ids;
     }
 
     private Map<String, Long> insertTags(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
-        for (DemoWorkspaceSnapshot.TagItem item : snapshot.tags()) {
-            TagEntity entity = new TagEntity();
-            entity.setUserId(userId);
-            entity.setName(item.name());
-            entity.setColor(item.color());
-            tagMapper.insert(entity);
-            ids.put(item.key(), entity.getId());
+        List<DemoWorkspaceSnapshot.TagItem> tags = snapshot.tags();
+        for (int start = 0; start < tags.size(); start += INSERT_BATCH) {
+            int end = Math.min(tags.size(), start + INSERT_BATCH);
+            List<TagEntity> rows = new ArrayList<>(end - start);
+            for (int index = start; index < end; index++) {
+                DemoWorkspaceSnapshot.TagItem item = tags.get(index);
+                TagEntity entity = new TagEntity();
+                entity.setUserId(userId);
+                entity.setName(item.name());
+                entity.setColor(item.color());
+                rows.add(entity);
+            }
+            tagMapper.insertBatch(rows);
+            mapGeneratedIds(tags, start, rows, ids, DemoWorkspaceSnapshot.TagItem::key, TagEntity::getId);
         }
         return ids;
     }
 
     private Map<String, Long> insertNotes(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
-        for (DemoWorkspaceSnapshot.NoteItem item : snapshot.notes()) {
-            NoteEntity entity = new NoteEntity();
-            entity.setUserId(userId);
-            entity.setTitle(item.title());
-            entity.setContentMd(item.contentMd());
-            entity.setContentPlain(item.contentPlain());
-            entity.setSortOrder(item.sortOrder());
-            entity.setPinned(item.pinned());
-            entity.setSummary(item.summary());
-            entity.setIcon(item.icon());
-            entity.setCover(item.cover());
-            entity.setCreatedAt(item.createdAt());
-            entity.setUpdatedAt(item.updatedAt());
-            noteMapper.insert(entity);
-            ids.put(item.key(), entity.getId());
+        List<DemoWorkspaceSnapshot.NoteItem> notes = snapshot.notes();
+        for (int start = 0; start < notes.size(); start += INSERT_BATCH) {
+            int end = Math.min(notes.size(), start + INSERT_BATCH);
+            List<NoteEntity> rows = new ArrayList<>(end - start);
+            for (int index = start; index < end; index++) {
+                DemoWorkspaceSnapshot.NoteItem item = notes.get(index);
+                NoteEntity entity = new NoteEntity();
+                entity.setUserId(userId);
+                entity.setTitle(item.title());
+                entity.setContentMd(item.contentMd());
+                entity.setContentPlain(item.contentPlain());
+                entity.setSortOrder(item.sortOrder());
+                entity.setPinned(item.pinned());
+                entity.setSummary(item.summary());
+                entity.setIcon(item.icon());
+                entity.setCover(item.cover());
+                entity.setCreatedAt(item.createdAt());
+                entity.setUpdatedAt(item.updatedAt());
+                rows.add(entity);
+            }
+            noteMapper.insertCloneBatch(rows);
+            mapGeneratedIds(notes, start, rows, ids, DemoWorkspaceSnapshot.NoteItem::key, NoteEntity::getId);
         }
         return ids;
     }
 
+    /**
+     * MySQL returns one generated key per inserted row, in VALUES order, which is
+     * what makes the template-key mapping exact. Failing loudly beats writing a
+     * workspace whose links and parent ids point at the wrong pages.
+     */
+    private static <T, R> void mapGeneratedIds(
+            List<T> items,
+            int start,
+            List<R> rows,
+            Map<String, Long> ids,
+            Function<T, String> key,
+            Function<R, Long> idOf) {
+        for (int offset = 0; offset < rows.size(); offset++) {
+            Long generatedId = idOf.apply(rows.get(offset));
+            if (generatedId == null) {
+                throw new IllegalStateException("Batch insert did not return generated ids");
+            }
+            ids.put(key.apply(items.get(start + offset)), generatedId);
+        }
+    }
+
     private void restoreHierarchy(
             DemoWorkspaceSnapshot snapshot, Map<String, Long> noteIds, Map<String, Long> folderIds, Long userId) {
+        List<NoteEntity> updates = new ArrayList<>();
         for (DemoWorkspaceSnapshot.FolderItem item : snapshot.folders()) {
             Long parentId = folderIds.get(item.parentKey());
             if (parentId == null) {
@@ -149,19 +210,27 @@ public class DemoWorkspaceCloner {
             NoteEntity entity = new NoteEntity();
             entity.setId(folderIds.get(item.key()));
             entity.setParentId(parentId);
-            noteMapper.updateById(entity);
+            entity.setContentMd("");
+            entity.setContentPlain("");
+            updates.add(entity);
         }
         for (DemoWorkspaceSnapshot.NoteItem item : snapshot.notes()) {
+            Long parentId = pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds);
+            String rewritten = referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId);
+            if (parentId == null && Objects.equals(rewritten, item.contentMd())) {
+                // Nothing to change: the row was inserted with its final content.
+                continue;
+            }
             NoteEntity entity = new NoteEntity();
             entity.setId(noteIds.get(item.key()));
-            entity.setParentId(pageParent(item.parentKey(), item.folderKey(), noteIds, folderIds));
-            String rewritten = referenceRewriter.rewriteMarkdown(item.contentMd(), noteIds, userId);
+            entity.setParentId(parentId);
             entity.setContentMd(rewritten);
-            String plain = plainTextAfterRewrite(item.contentMd(), item.contentPlain(), rewritten);
-            if (!Objects.equals(plain, item.contentPlain())) {
-                entity.setContentPlain(plain);
-            }
-            noteMapper.updateById(entity);
+            entity.setContentPlain(plainTextAfterRewrite(item.contentMd(), item.contentPlain(), rewritten));
+            updates.add(entity);
+        }
+        for (int start = 0; start < updates.size(); start += UPDATE_BATCH) {
+            noteMapper.updateCloneHierarchy(
+                    updates.subList(start, Math.min(updates.size(), start + UPDATE_BATCH)), userId);
         }
     }
 
@@ -177,6 +246,7 @@ public class DemoWorkspaceCloner {
     }
 
     private void insertNoteTags(DemoWorkspaceSnapshot snapshot, Map<String, Long> noteIds, Map<String, Long> tagIds) {
+        List<NoteTagEntity> rows = new ArrayList<>();
         for (DemoWorkspaceSnapshot.NoteTagItem item : snapshot.noteTags()) {
             Long noteId = noteIds.get(item.noteKey());
             Long tagId = tagIds.get(item.tagKey());
@@ -186,12 +256,20 @@ public class DemoWorkspaceCloner {
             NoteTagEntity entity = new NoteTagEntity();
             entity.setNoteId(noteId);
             entity.setTagId(tagId);
-            noteTagMapper.insert(entity);
+            rows.add(entity);
+            if (rows.size() >= INSERT_BATCH) {
+                noteTagMapper.insertBatch(rows);
+                rows = new ArrayList<>(INSERT_BATCH);
+            }
+        }
+        if (!rows.isEmpty()) {
+            noteTagMapper.insertBatch(rows);
         }
     }
 
     private void insertRevisions(
             DemoWorkspaceSnapshot snapshot, Long userId, Map<String, Long> noteIds, Map<String, Long> folderIds) {
+        List<NoteRevisionEntity> rows = new ArrayList<>();
         for (DemoWorkspaceSnapshot.RevisionItem item : snapshot.revisions()) {
             Long noteId = noteIds.get(item.noteKey());
             if (noteId == null) {
@@ -209,12 +287,20 @@ public class DemoWorkspaceCloner {
             entity.setSortOrder(item.sortOrder());
             entity.setPinned(item.pinned());
             entity.setCreatedAt(item.createdAt());
-            noteRevisionMapper.insert(entity);
+            rows.add(entity);
+            if (rows.size() >= INSERT_BATCH) {
+                noteRevisionMapper.insertBatch(rows);
+                rows = new ArrayList<>(INSERT_BATCH);
+            }
+        }
+        if (!rows.isEmpty()) {
+            noteRevisionMapper.insertBatch(rows);
         }
     }
 
     private void insertShares(DemoWorkspaceSnapshot snapshot, Long userId, Map<String, Long> noteIds) {
         LocalDateTime now = LocalDateTime.now();
+        List<NoteShareEntity> rows = new ArrayList<>();
         for (DemoWorkspaceSnapshot.ShareItem item : snapshot.shares()) {
             Long noteId = noteIds.get(item.noteKey());
             if (noteId == null) {
@@ -228,28 +314,45 @@ public class DemoWorkspaceCloner {
             entity.setExpiresAt(item.expiresAt());
             entity.setCreatedAt(now);
             entity.setUpdatedAt(now);
-            noteShareMapper.insert(entity);
+            rows.add(entity);
+        }
+        if (!rows.isEmpty()) {
+            noteShareMapper.insertBatch(rows);
         }
     }
 
     private Map<String, Long> insertConversations(DemoWorkspaceSnapshot snapshot, Long userId) {
         Map<String, Long> ids = new LinkedHashMap<>();
-        for (DemoWorkspaceSnapshot.ConversationItem item : snapshot.conversations()) {
-            AgentConversationEntity entity = new AgentConversationEntity();
-            entity.setUserId(userId);
-            entity.setTitle(item.title());
-            entity.setStatus(item.status());
-            entity.setCreatedAt(item.createdAt());
-            entity.setUpdatedAt(item.updatedAt());
-            entity.setArchivedAt(item.archivedAt());
-            conversationMapper.insert(entity);
-            ids.put(item.key(), entity.getId());
+        List<DemoWorkspaceSnapshot.ConversationItem> conversations = snapshot.conversations();
+        for (int start = 0; start < conversations.size(); start += INSERT_BATCH) {
+            int end = Math.min(conversations.size(), start + INSERT_BATCH);
+            List<AgentConversationEntity> rows = new ArrayList<>(end - start);
+            for (int index = start; index < end; index++) {
+                DemoWorkspaceSnapshot.ConversationItem item = conversations.get(index);
+                AgentConversationEntity entity = new AgentConversationEntity();
+                entity.setUserId(userId);
+                entity.setTitle(item.title());
+                entity.setStatus(item.status());
+                entity.setCreatedAt(item.createdAt());
+                entity.setUpdatedAt(item.updatedAt());
+                entity.setArchivedAt(item.archivedAt());
+                rows.add(entity);
+            }
+            conversationMapper.insertBatch(rows);
+            mapGeneratedIds(
+                    conversations,
+                    start,
+                    rows,
+                    ids,
+                    DemoWorkspaceSnapshot.ConversationItem::key,
+                    AgentConversationEntity::getId);
         }
         return ids;
     }
 
     private void insertMessages(
             DemoWorkspaceSnapshot snapshot, Map<String, Long> conversationIds, Map<String, Long> noteIds, Long userId) {
+        List<AgentMessageEntity> rows = new ArrayList<>();
         for (DemoWorkspaceSnapshot.MessageItem item : snapshot.messages()) {
             Long conversationId = conversationIds.get(item.conversationKey());
             if (conversationId == null) {
@@ -264,7 +367,14 @@ public class DemoWorkspaceCloner {
             entity.setMetadataJson(legacyMetadata(item.metadataJson(), noteIds));
             entity.setCreatedAt(item.createdAt());
             entity.setUpdatedAt(item.updatedAt());
-            messageMapper.insert(entity);
+            rows.add(entity);
+            if (rows.size() >= INSERT_BATCH) {
+                messageMapper.insertBatch(rows);
+                rows = new ArrayList<>(INSERT_BATCH);
+            }
+        }
+        if (!rows.isEmpty()) {
+            messageMapper.insertBatch(rows);
         }
     }
 
