@@ -1,6 +1,6 @@
 package com.natsu.lightbox.service.search;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.TextUtils;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
@@ -8,6 +8,7 @@ import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.NoteCacheService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -31,13 +33,18 @@ public class NoteKeywordSearcher {
     static final int MIN_FULLTEXT_KEYWORD_LENGTH = 2;
     static final int SNIPPET_LENGTH = 140;
     private static final int MAX_PATH_DEPTH = 32;
+    private static final TypeReference<PageResponse<NoteSearchResponse>> SEARCH_PAGE_TYPE =
+            new TypeReference<>() {};
 
     private final NoteMapper noteMapper;
     private final LightboxMetrics metrics;
+    private final NoteCacheService cacheService;
 
-    public NoteKeywordSearcher(NoteMapper noteMapper, LightboxMetrics metrics) {
+    public NoteKeywordSearcher(
+            NoteMapper noteMapper, LightboxMetrics metrics, NoteCacheService cacheService) {
         this.noteMapper = noteMapper;
         this.metrics = metrics;
+        this.cacheService = cacheService;
     }
 
     public PageResponse<NoteSearchResponse> search(NoteSearchRequest request) {
@@ -45,20 +52,30 @@ public class NoteKeywordSearcher {
         Long userId = SecurityUtils.getCurrentUserId();
         String keyword =
                 request.getKeyword() == null ? "" : request.getKeyword().trim();
+        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
 
-        PageResponse<NoteSearchResponse> response;
-        if (keyword.length() < MIN_FULLTEXT_KEYWORD_LENGTH) {
-            response = searchByDbLike(userId, request, keyword);
-        } else {
-            try {
-                response = searchByFulltext(userId, request, keyword);
-            } catch (Exception ex) {
-                log.warn("FULLTEXT search unavailable, falling back to LIKE", ex);
-                response = searchByDbLike(userId, request, keyword);
-            }
-        }
+        PageResponse<NoteSearchResponse> response = cacheService.getOrLoadNoteSearch(
+                userId,
+                keyword,
+                request.getPageNum(),
+                pageSize,
+                request.isIncludeTotal(),
+                SEARCH_PAGE_TYPE,
+                () -> runSearch(userId, request, keyword));
         metrics.recordSearchQueryTime(Duration.ofNanos(System.nanoTime() - startNanos));
         return response;
+    }
+
+    private PageResponse<NoteSearchResponse> runSearch(Long userId, NoteSearchRequest request, String keyword) {
+        if (keyword.length() < MIN_FULLTEXT_KEYWORD_LENGTH) {
+            return searchByDbLike(userId, request, keyword);
+        }
+        try {
+            return searchByFulltext(userId, request, keyword);
+        } catch (Exception ex) {
+            log.warn("FULLTEXT search unavailable, falling back to LIKE", ex);
+            return searchByDbLike(userId, request, keyword);
+        }
     }
 
     private PageResponse<NoteSearchResponse> searchByFulltext(Long userId, NoteSearchRequest request, String keyword) {
@@ -68,7 +85,7 @@ public class NoteKeywordSearcher {
         return PageResponse.<NoteSearchResponse>builder()
                 .pageNum(request.getPageNum())
                 .pageSize(pageSize)
-                .total(noteMapper.countByFulltext(userId, keyword))
+                .total(totalOf(request, entities, () -> noteMapper.countByFulltext(userId, keyword)))
                 .records(toResponses(userId, entities, keyword))
                 .build();
     }
@@ -80,9 +97,23 @@ public class NoteKeywordSearcher {
         return PageResponse.<NoteSearchResponse>builder()
                 .pageNum(request.getPageNum())
                 .pageSize(pageSize)
-                .total(noteMapper.countByLike(userId, escapeLike(keyword)))
+                .total(totalOf(request, entities, () -> noteMapper.countByLike(userId, escapeLike(keyword))))
                 .records(toResponses(userId, entities, keyword))
                 .build();
+    }
+
+    /**
+     * A first page that came back short is the whole result set, so the COUNT
+     * scan (a second pass over every match) can be skipped and its exact value
+     * is the row count. A caller that only renders one page asks for no total;
+     * any other page needs the real number for its pager.
+     */
+    private static long totalOf(NoteSearchRequest request, List<NoteEntity> entities, LongSupplier counter) {
+        int pageSize = Math.min(request.getPageSize(), DB_LIKE_FALLBACK_MAX_PAGE_SIZE);
+        if (request.getPageNum() == 1 && entities.size() < pageSize) {
+            return entities.size();
+        }
+        return request.isIncludeTotal() ? counter.getAsLong() : -1L;
     }
 
     private List<NoteSearchResponse> toResponses(Long userId, List<NoteEntity> entities, String keyword) {
@@ -102,7 +133,7 @@ public class NoteKeywordSearcher {
                 .toList();
     }
 
-    /** Load only ancestors of the current page of results, one query per tree level. */
+    /** Ancestors of the current page of results, in one recursive query. */
     private Map<Long, NoteEntity> loadHierarchy(Long userId, List<NoteEntity> hits) {
         Map<Long, NoteEntity> byId = new HashMap<>();
         Set<Long> missing = new HashSet<>();
@@ -113,19 +144,11 @@ public class NoteKeywordSearcher {
             }
         }
         missing.removeAll(byId.keySet());
-        for (int depth = 0; depth < MAX_PATH_DEPTH && !missing.isEmpty(); depth++) {
-            List<NoteEntity> parents = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
-                    .select(NoteEntity::getId, NoteEntity::getParentId, NoteEntity::getTitle)
-                    .eq(NoteEntity::getUserId, userId)
-                    .isNull(NoteEntity::getDeletedAt)
-                    .in(NoteEntity::getId, missing));
-            missing.clear();
-            for (NoteEntity parent : parents) {
-                if (byId.putIfAbsent(parent.getId(), parent) == null && parent.getParentId() != null) {
-                    missing.add(parent.getParentId());
-                }
-            }
-            missing.removeAll(byId.keySet());
+        if (missing.isEmpty()) {
+            return byId;
+        }
+        for (NoteEntity ancestor : noteMapper.selectAncestors(userId, missing, MAX_PATH_DEPTH)) {
+            byId.putIfAbsent(ancestor.getId(), ancestor);
         }
         return byId;
     }

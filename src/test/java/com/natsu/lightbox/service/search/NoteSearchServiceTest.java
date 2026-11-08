@@ -2,8 +2,10 @@ package com.natsu.lightbox.service.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,17 +13,20 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.natsu.lightbox.common.PageResponse;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.entity.UserEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.security.LoginUser;
+import com.natsu.lightbox.service.NoteCacheService;
 import com.natsu.lightbox.service.ai.AiSearchReference;
 import com.natsu.lightbox.service.search.vector.VectorSearchResult;
 import com.natsu.lightbox.service.search.vector.VectorSearchService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
 import java.util.List;
+import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,6 +48,9 @@ class NoteSearchServiceTest {
     @Mock
     private VectorSearchService vectorSearchService;
 
+    @Mock
+    private NoteCacheService cacheService;
+
     private NoteSearchService noteSearchService;
 
     @BeforeAll
@@ -52,7 +60,10 @@ class NoteSearchServiceTest {
 
     @BeforeEach
     void setUp() {
-        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(noteMapper, new LightboxMetrics(null));
+        lenient().when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
+                        any(), any(), anyInt(), anyInt(), anyBoolean(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(6)).get());
+        NoteKeywordSearcher keywordSearcher = new NoteKeywordSearcher(noteMapper, new LightboxMetrics(null), cacheService);
         noteSearchService = new NoteSearchService(keywordSearcher, noteMapper, vectorSearchService);
         UserEntity user = new UserEntity();
         user.setId(1L);
@@ -111,7 +122,6 @@ class NoteSearchServiceTest {
     @Test
     void searchShouldUseLikeDirectlyForShortKeywords() {
         when(noteMapper.searchByLike(1L, "a", 10, 0)).thenReturn(List.of());
-        when(noteMapper.countByLike(1L, "a")).thenReturn(0L);
         NoteSearchRequest request = new NoteSearchRequest();
         request.setKeyword("a");
         request.setPageNum(1);

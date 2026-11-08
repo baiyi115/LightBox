@@ -2,6 +2,7 @@ package com.natsu.lightbox.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.natsu.lightbox.entity.NoteEntity;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
@@ -71,6 +72,24 @@ public interface NoteMapper extends BaseMapper<NoteEntity> {
             + "AND deleted_at IS NULL "
             + "AND MATCH(title, content_plain) AGAINST (#{keyword})")
     long countByFulltext(@Param("userId") Long userId, @Param("keyword") String keyword);
+
+    /**
+     * Every ancestor of the given notes in one recursive query. Walking the tree
+     * level by level costs one round trip per level, and a page of search hits
+     * routinely spans three or four of them.
+     */
+    @Select(
+            "<script>WITH RECURSIVE ancestors (id, parent_id, title, lvl) AS ("
+                    + "SELECT id, parent_id, title, 0 FROM note WHERE user_id = #{userId} "
+                    + "AND deleted_at IS NULL AND id IN "
+                    + "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>"
+                    + " UNION ALL "
+                    + "SELECT n.id, n.parent_id, n.title, a.lvl + 1 FROM note n "
+                    + "JOIN ancestors a ON n.id = a.parent_id "
+                    + "WHERE n.user_id = #{userId} AND n.deleted_at IS NULL AND a.lvl &lt; #{maxDepth}"
+                    + ") SELECT id, parent_id, title FROM ancestors</script>")
+    List<NoteEntity> selectAncestors(
+            @Param("userId") Long userId, @Param("ids") Collection<Long> ids, @Param("maxDepth") int maxDepth);
 
     @Select("SELECT (SELECT COUNT(*) FROM note "
             + "WHERE user_id = #{userId} AND id != #{noteId} AND content_md LIKE CONCAT('%', #{objectKey}, '%')) "

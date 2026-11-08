@@ -5,6 +5,8 @@ export interface SearchNotesParams {
   keyword: string
   pageNum?: number
   pageSize?: number
+  /** The dialog renders one page and has no pager, so it does not pay for a total. */
+  includeTotal?: boolean
 }
 
 export function searchNotes(params: SearchNotesParams, signal?: AbortSignal) {

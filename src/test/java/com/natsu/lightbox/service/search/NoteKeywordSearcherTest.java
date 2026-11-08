@@ -2,8 +2,10 @@ package com.natsu.lightbox.service.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -18,11 +20,14 @@ import com.natsu.lightbox.dto.NoteSearchRequest;
 import com.natsu.lightbox.entity.NoteEntity;
 import com.natsu.lightbox.mapper.NoteMapper;
 import com.natsu.lightbox.security.SecurityUtils;
+import com.natsu.lightbox.service.NoteCacheService;
 import com.natsu.lightbox.vo.NoteSearchResponse;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -37,10 +42,21 @@ class NoteKeywordSearcherTest {
     @Mock
     private LightboxMetrics metrics;
 
+    @Mock
+    private NoteCacheService cacheService;
+
     @BeforeAll
     static void initTableInfo() {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfoHelper.initTableInfo(assistant, NoteEntity.class);
+    }
+
+    /** Runs the search loader, i.e. behaves like a cache miss. */
+    @BeforeEach
+    void passThroughCache() {
+        lenient().when(cacheService.<PageResponse<NoteSearchResponse>>getOrLoadNoteSearch(
+                        any(), any(), anyInt(), anyInt(), anyBoolean(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(6)).get());
     }
 
     @Test
@@ -73,13 +89,12 @@ class NoteKeywordSearcherTest {
         NoteEntity deploy = note(11L, "Deploy", 10L);
 
         when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
-        when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(1L);
-        when(noteMapper.selectList(any())).thenReturn(List.of(deploy), List.of(guides));
+        when(noteMapper.selectAncestors(eq(7L), any(), anyInt())).thenReturn(List.of(deploy, guides));
 
         PageResponse<NoteSearchResponse> response;
         try (var security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
-            response = new NoteKeywordSearcher(noteMapper, metrics).search(request);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
         }
 
         NoteSearchResponse result = response.getRecords().get(0);
@@ -87,7 +102,10 @@ class NoteKeywordSearcherTest {
         assertThat(result.getIcon()).isEqualTo("🚀");
         assertThat(result.getUpdatedAt()).isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4));
         assertThat(result.getHighlight()).contains("<em>release</em>");
-        verify(noteMapper, times(2)).selectList(any());
+        verify(noteMapper, times(1)).selectAncestors(eq(7L), any(), anyInt());
+        // One hit is a short first page, so the COUNT scan is skipped.
+        assertThat(response.getTotal()).isEqualTo(1);
+        verify(noteMapper, never()).countByFulltext(any(), any());
     }
 
     @Test
@@ -97,16 +115,57 @@ class NoteKeywordSearcherTest {
         NoteEntity hit = note(12L, "Release notes", null);
         hit.setContentPlain("release checklist");
         when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
-        when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(1L);
 
         PageResponse<NoteSearchResponse> response;
         try (var security = mockStatic(SecurityUtils.class)) {
             security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
-            response = new NoteKeywordSearcher(noteMapper, metrics).search(request);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
         }
 
         assertThat(response.getRecords().get(0).getPath()).isEmpty();
-        verify(noteMapper, never()).selectList(any());
+        verify(noteMapper, never()).selectAncestors(any(), any(), anyInt());
+    }
+
+    @Test
+    void fullFirstPageShouldStillCountTheWholeResultSet() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("release");
+        request.setPageNum(1);
+        request.setPageSize(1);
+        NoteEntity hit = note(12L, "Release notes", null);
+        hit.setContentPlain("release checklist");
+        when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
+        when(noteMapper.countByFulltext(eq(7L), any())).thenReturn(42L);
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
+        }
+
+        assertThat(response.getTotal()).isEqualTo(42);
+        verify(noteMapper, times(1)).countByFulltext(eq(7L), any());
+    }
+
+    @Test
+    void searchWithoutTotalShouldSkipTheCountScan() {
+        NoteSearchRequest request = new NoteSearchRequest();
+        request.setKeyword("release");
+        request.setPageSize(1);
+        request.setIncludeTotal(false);
+        NoteEntity hit = note(12L, "Release notes", null);
+        hit.setContentPlain("release checklist");
+        when(noteMapper.searchByFulltext(eq(7L), any(), anyInt(), anyInt())).thenReturn(List.of(hit));
+
+        PageResponse<NoteSearchResponse> response;
+        try (var security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(7L);
+            response = new NoteKeywordSearcher(noteMapper, metrics, cacheService).search(request);
+        }
+
+        assertThat(response.getTotal()).isEqualTo(-1);
+        assertThat(response.getRecords()).hasSize(1);
+        verify(noteMapper, never()).countByFulltext(any(), any());
     }
 
     @Test

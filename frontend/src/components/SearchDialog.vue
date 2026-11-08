@@ -116,7 +116,10 @@ async function runSearch(rawQuery?: string) {
   searched.value = false
   searchError.value = ''
   try {
-    const page = await searchNotes({ keyword: query, pageNum: 1, pageSize: 20 }, searchController.signal)
+    const page = await searchNotes(
+      { keyword: query, pageNum: 1, pageSize: 20, includeTotal: false },
+      searchController.signal
+    )
     if (sequence === searchSequence) searchResults.value = page.records
   } catch (error) {
     if ((error as Error)?.name !== 'CanceledError' && (error as Error)?.name !== 'AbortError') {

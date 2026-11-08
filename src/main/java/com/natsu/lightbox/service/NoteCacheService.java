@@ -5,8 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.AfterCommitExecutor;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
 import com.natsu.lightbox.dto.NoteQueryRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -31,12 +35,17 @@ import org.springframework.stereotype.Component;
 public class NoteCacheService {
 
     private static final Duration LIST_TTL = Duration.ofMinutes(30);
+    // Shorter than a list page: result sets are keyword-specific, so most entries
+    // are never read twice and the TTL is what bounds the keyspace.
+    private static final Duration SEARCH_TTL = Duration.ofMinutes(3);
     private static final double JITTER_RATIO = 0.2;
     private static final int PREFIX_EVICT_SCAN_COUNT = 500;
     private static final String CACHE_TAG = "note_list";
     private static final String TREE_CACHE_TAG = "note_tree";
+    private static final String SEARCH_CACHE_TAG = "note_search";
     private static final String NOTE_LIST_KEY = "lightbox:note:list:";
     private static final String NOTE_TREE_KEY = "lightbox:note:tree:";
+    private static final String SEARCH_KEY = "lightbox:search:notes:";
     private static final String NOTE_LIST_VERSION_KEY = "lightbox:note:list-version:";
 
     private final StringRedisTemplate redisTemplate;
@@ -82,7 +91,7 @@ public class NoteCacheService {
     }
 
     /**
-     * Returns the user's page tree from cache, loading it on a miss. The tree is
+     * Returns a user's page tree from cache, loading it on a miss. The tree is
      * the largest read the workspace issues (one row per note), so the demo's
      * 2000-note workspaces pay for it once per mutation instead of once per load.
      * It shares the list version key: renames, moves, creates and deletes all
@@ -102,8 +111,43 @@ public class NoteCacheService {
         return getOrLoad(key, typeRef, loader, TREE_CACHE_TAG);
     }
 
+    /**
+     * Caches one search result page for the workspace version. The search box
+     * re-issues the same keyword while its results are read, and a pager comes
+     * back to a page it already fetched; the version key makes any note write
+     * invalidate every cached result instead of leaving stale hits behind.
+     */
+    public <T> T getOrLoadNoteSearch(
+            Long userId,
+            String keyword,
+            int pageNum,
+            int pageSize,
+            boolean includeTotal,
+            TypeReference<T> typeRef,
+            Supplier<T> loader) {
+        if (!cacheEnabled) {
+            return loader.get();
+        }
+        String key;
+        try {
+            key = SEARCH_KEY + userId + ":v" + readListVersion(userId)
+                    + ":page=" + pageNum
+                    + ":size=" + pageSize
+                    + ":total=" + includeTotal
+                    + ":q=" + keywordDigest(keyword);
+        } catch (Exception ex) {
+            log.warn("Cache version read failed, userId={}", userId, ex);
+            return loader.get();
+        }
+        return getOrLoad(key, typeRef, loader, SEARCH_CACHE_TAG, SEARCH_TTL);
+    }
+
     /** Singleflight on one cache key: concurrent misses share a single loader run. */
     private <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, String tag) {
+        return getOrLoad(key, typeRef, loader, tag, LIST_TTL);
+    }
+
+    private <T> T getOrLoad(String key, TypeReference<T> typeRef, Supplier<T> loader, String tag, Duration ttl) {
         T hit = read(key, typeRef, tag);
         if (hit != null) {
             return hit;
@@ -116,7 +160,7 @@ public class NoteCacheService {
                 return hitAfterLock;
             }
             T value = loader.get();
-            write(key, value);
+            write(key, value, ttl);
             return value;
         } finally {
             lock.unlock();
@@ -207,11 +251,15 @@ public class NoteCacheService {
     }
 
     private void write(String key, Object value) {
+        write(key, value, LIST_TTL);
+    }
+
+    private void write(String key, Object value, Duration ttl) {
         if (value == null) {
             return;
         }
         try {
-            redisTemplate.opsForValue().set(key, objectMapper.writeValueAsString(value), jitter(LIST_TTL));
+            redisTemplate.opsForValue().set(key, objectMapper.writeValueAsString(value), jitter(ttl));
         } catch (Exception ex) {
             log.warn("Cache write failed, key={}", key, ex);
         }
@@ -226,6 +274,21 @@ public class NoteCacheService {
 
     private static String normalizePart(Object value) {
         return value == null ? "all" : value.toString();
+    }
+
+    /**
+     * Keywords go into the key as a digest: they are user input of unbounded
+     * length (with newlines and separators) and the key only needs to tell two
+     * queries apart.
+     */
+    private static String keywordDigest(String keyword) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(keyword == null ? new byte[0] : keyword.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 12);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
     }
 
     /** Spreads expiry so pages cached together do not all miss at once. */
