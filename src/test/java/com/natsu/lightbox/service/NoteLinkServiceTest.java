@@ -55,12 +55,10 @@ class NoteLinkServiceTest {
                 "See /notes/2 and [[Spring Boot]]; /notes/2 again. `[[Inline code]]`\n```\n/notes/9\n```\n"
                         + "/notes/1");
 
-        ArgumentCaptor<NoteLinkEntity> captor = ArgumentCaptor.forClass(NoteLinkEntity.class);
-        verify(noteLinkMapper, org.mockito.Mockito.times(2)).insert(captor.capture());
-        assertThat(captor.getAllValues())
-                .extracting(NoteLinkEntity::getTargetId)
-                .containsExactly(2L, 3L);
-        assertThat(captor.getAllValues()).allSatisfy(link -> {
+        ArgumentCaptor<List<NoteLinkEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(noteLinkMapper).insertBatch(captor.capture());
+        assertThat(captor.getValue()).extracting(NoteLinkEntity::getTargetId).containsExactly(2L, 3L);
+        assertThat(captor.getValue()).allSatisfy(link -> {
             assertThat(link.getSourceId()).isEqualTo(1L);
             assertThat(link.getUserId()).isEqualTo(7L);
         });
@@ -70,7 +68,7 @@ class NoteLinkServiceTest {
     void replaceLinksShouldSkipWhenContentHasNoLinks() {
         noteLinkService.replaceLinks(1L, 7L, "plain text");
 
-        verify(noteLinkMapper, never()).insert(any(NoteLinkEntity.class));
+        verify(noteLinkMapper, never()).insertBatch(any());
     }
 
     @Test
@@ -83,9 +81,9 @@ class NoteLinkServiceTest {
         noteLinkService.rebuildForUser(7L);
 
         verify(noteLinkMapper).delete(any());
-        ArgumentCaptor<NoteLinkEntity> captor = ArgumentCaptor.forClass(NoteLinkEntity.class);
-        verify(noteLinkMapper).insert(captor.capture());
-        assertThat(captor.getValue().getTargetId()).isEqualTo(2L);
+        ArgumentCaptor<List<NoteLinkEntity>> captor = ArgumentCaptor.forClass(List.class);
+        verify(noteLinkMapper).insertBatch(captor.capture());
+        assertThat(captor.getValue()).extracting(NoteLinkEntity::getTargetId).containsExactly(2L);
     }
 
     @Test

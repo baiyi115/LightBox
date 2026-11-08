@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -29,6 +28,7 @@ import org.springframework.util.StringUtils;
 public class NoteLinkService {
 
     static final int MAX_LINKS_PER_NOTE = 200;
+    private static final int LINK_INSERT_BATCH = 500;
     private static final int MAX_WIKI_TITLE_LENGTH = 255;
     private static final Pattern PATH_LINK = Pattern.compile("(?<![A-Za-z0-9:/])/notes/(\\d+)");
     private static final Pattern WIKI_LINK = Pattern.compile("\\[\\[([^\\]]+)\\]\\]");
@@ -49,7 +49,7 @@ public class NoteLinkService {
         noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>()
                 .eq(NoteLinkEntity::getSourceId, sourceId)
                 .eq(NoteLinkEntity::getUserId, userId));
-        writeLinks(sourceId, userId, contentMd);
+        insertLinks(buildLinks(sourceId, userId, resolveTargetIds(userId, contentMd)));
     }
 
     public List<NoteBacklinkResponse> listBacklinks(Long noteId, Long userId) {
@@ -83,18 +83,22 @@ public class NoteLinkService {
             idByTitle.putIfAbsent(note.getTitle(), note.getId());
         }
         noteLinkMapper.delete(new LambdaQueryWrapper<NoteLinkEntity>().eq(NoteLinkEntity::getUserId, userId));
+        List<NoteLinkEntity> pending = new ArrayList<>();
         for (NoteEntity note : notes) {
-            writeLinks(note.getId(), userId, resolveTargetIds(activeIds, idByTitle, note.getContentMd()));
+            pending.addAll(
+                    buildLinks(note.getId(), userId, resolveTargetIds(activeIds, idByTitle, note.getContentMd())));
+            if (pending.size() >= LINK_INSERT_BATCH) {
+                insertLinks(pending);
+                pending.clear();
+            }
         }
+        insertLinks(pending);
     }
 
-    private void writeLinks(Long sourceId, Long userId, String contentMd) {
-        writeLinks(sourceId, userId, resolveTargetIds(userId, contentMd));
-    }
-
-    private void writeLinks(Long sourceId, Long userId, Set<Long> targets) {
+    private List<NoteLinkEntity> buildLinks(Long sourceId, Long userId, Set<Long> targets) {
         targets.remove(sourceId);
         LocalDateTime now = LocalDateTime.now();
+        List<NoteLinkEntity> links = new ArrayList<>(Math.min(targets.size(), MAX_LINKS_PER_NOTE));
         int written = 0;
         for (Long targetId : targets) {
             if (written++ >= MAX_LINKS_PER_NOTE) {
@@ -105,15 +109,28 @@ public class NoteLinkService {
             link.setSourceId(sourceId);
             link.setTargetId(targetId);
             link.setCreatedAt(now);
-            noteLinkMapper.insert(link);
+            links.add(link);
+        }
+        return links;
+    }
+
+    /** Multi-row insert; the statement size stays bounded by the batch size. */
+    private void insertLinks(List<NoteLinkEntity> links) {
+        for (int start = 0; start < links.size(); start += LINK_INSERT_BATCH) {
+            noteLinkMapper.insertBatch(links.subList(start, Math.min(links.size(), start + LINK_INSERT_BATCH)));
         }
     }
 
     private Set<Long> resolveTargetIds(Long userId, String contentMd) {
         LinkTargets targets = parseTargets(contentMd);
-        Set<Long> resolved = new LinkedHashSet<>();
-        resolved.addAll(existingIds(userId, targets.ids()));
-        resolved.addAll(numericTitles(userId, targets.titles()));
+        Set<Long> idCandidates = new LinkedHashSet<>(targets.ids());
+        for (String title : targets.titles()) {
+            if (isNumericTitle(title)) {
+                idCandidates.add(Long.valueOf(title));
+            }
+        }
+        // Paths and numeric titles are both id lookups, so one query covers them.
+        Set<Long> resolved = new LinkedHashSet<>(existingIds(userId, idCandidates));
         resolved.addAll(idsByTitle(userId, targets.titles()));
         return resolved;
     }
@@ -182,17 +199,6 @@ public class NoteLinkService {
                 .stream()
                 .map(NoteEntity::getId)
                 .toList();
-    }
-
-    private List<Long> numericTitles(Long userId, Set<String> titles) {
-        Set<Long> numeric = titles.stream()
-                .filter(this::isNumericTitle)
-                .map(Long::valueOf)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        if (numeric.isEmpty()) {
-            return List.of();
-        }
-        return existingIds(userId, numeric);
     }
 
     /**
