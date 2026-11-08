@@ -3,6 +3,7 @@ package com.natsu.lightbox.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.natsu.lightbox.entity.AsyncTaskEntity;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -25,6 +26,21 @@ public interface AsyncTaskMapper extends BaseMapper<AsyncTaskEntity> {
             @Param("aggregateType") String aggregateType,
             @Param("aggregateId") Long aggregateId,
             @Param("taskType") String taskType);
+
+    /**
+     * The same lookup for several task types at once: one autosave enqueues up
+     * to three derived tasks, and asking them one by one was three round trips.
+     */
+    @Select("<script>SELECT * FROM async_task " + "WHERE aggregate_type = #{aggregateType} "
+            + "  AND aggregate_id = #{aggregateId} "
+            + "  AND task_type IN "
+            + "<foreach collection='taskTypes' item='taskType' open='(' separator=',' close=')'>#{taskType}</foreach> "
+            + "  AND status IN ('PENDING', 'RETRY_WAIT') "
+            + "ORDER BY id</script>")
+    List<AsyncTaskEntity> findPendingOrRetryWaitTasks(
+            @Param("aggregateType") String aggregateType,
+            @Param("aggregateId") Long aggregateId,
+            @Param("taskTypes") Collection<String> taskTypes);
 
     @Update("UPDATE async_task SET payload_json=#{payload}, fingerprint=#{fingerprint}, attempts=0, "
             + "status='PENDING', last_error=NULL, next_run_at=#{runAt}, updated_at=#{now} "

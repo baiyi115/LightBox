@@ -11,6 +11,10 @@ import com.natsu.lightbox.service.ai.EmbeddingClient;
 import com.natsu.lightbox.service.demo.DemoAccessPolicy;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -62,23 +66,81 @@ public class AsyncTaskEnqueuer {
             return;
         }
         Duration delay = properties.getNoteAiDebounce();
-        String fingerprint = ContentFingerprint.of(note);
+        List<TaskSpec> specs = new ArrayList<>(3);
         if (aiConfigService.isAiEnabled()) {
-            enqueue(AsyncTaskType.AI_SUMMARY, NOTE, note.getId(), note.getUserId(), "{}", fingerprint, delay);
+            String fingerprint = ContentFingerprint.of(note);
+            specs.add(new TaskSpec(AsyncTaskType.AI_SUMMARY, "{}", fingerprint));
             if (aiProperties.isAutoApplyTagsEnabled()) {
-                enqueue(AsyncTaskType.AI_TAGS, NOTE, note.getId(), note.getUserId(), "{}", fingerprint, delay);
+                specs.add(new TaskSpec(AsyncTaskType.AI_TAGS, "{}", fingerprint));
             }
         }
         if (embeddings.isAvailable()) {
-            enqueue(
-                    AsyncTaskType.VECTOR_INDEX,
-                    NOTE,
-                    note.getId(),
-                    note.getUserId(),
-                    "{}",
-                    embeddings.indexSignature(),
+            specs.add(new TaskSpec(AsyncTaskType.VECTOR_INDEX, "{}", embeddings.indexSignature()));
+        }
+        enqueueAll(NOTE, note.getId(), note.getUserId(), specs, delay);
+    }
+
+    /** One save can enqueue up to three tasks; look up their waiting rows together. */
+    private void enqueueAll(String aggregateType, Long aggregateId, Long userId, List<TaskSpec> specs, Duration delay) {
+        if (specs.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime runAt = now.plus(delay);
+        List<String> taskTypes =
+                specs.stream().map(spec -> spec.taskType().name()).toList();
+        Map<String, AsyncTaskEntity> pending = new HashMap<>();
+        for (AsyncTaskEntity task :
+                asyncTaskMapper.findPendingOrRetryWaitTasks(aggregateType, aggregateId, taskTypes)) {
+            pending.putIfAbsent(task.getTaskType(), task);
+        }
+        for (TaskSpec spec : specs) {
+            enqueueOne(
+                    spec,
+                    aggregateType,
+                    aggregateId,
+                    userId,
+                    pending.get(spec.taskType().name()),
+                    now,
+                    runAt,
                     delay);
         }
+    }
+
+    private void enqueueOne(
+            TaskSpec spec,
+            String aggregateType,
+            Long aggregateId,
+            Long userId,
+            AsyncTaskEntity existing,
+            LocalDateTime now,
+            LocalDateTime runAt,
+            Duration delay) {
+        boolean merged = existing != null
+                && asyncTaskMapper.mergePending(existing.getId(), spec.payloadJson(), spec.fingerprint(), runAt, now)
+                        == 1;
+        if (merged) {
+            notifyMq(existing.getId(), delay);
+        } else {
+            AsyncTaskEntity newTask = AsyncTaskEntity.builder()
+                    .taskType(spec.taskType().name())
+                    .aggregateType(aggregateType)
+                    .aggregateId(aggregateId)
+                    .userId(userId)
+                    .payloadJson(spec.payloadJson())
+                    .status(AsyncTaskStatus.PENDING.name())
+                    .fingerprint(spec.fingerprint())
+                    .attempts(0)
+                    .maxAttempts(properties.getMaxAttempts())
+                    .nextRunAt(runAt)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            asyncTaskMapper.insert(newTask);
+            log.debug("Enqueued new async task type={}, aggregateId={}", spec.taskType(), aggregateId);
+            notifyMq(newTask.getId(), delay);
+        }
+        metrics.recordAsyncTaskEnqueued(spec.taskType().name());
     }
 
     /** User-requested regeneration: runs now and bypasses the "summary already current" skip. */
@@ -121,31 +183,15 @@ public class AsyncTaskEnqueuer {
         LocalDateTime runAt = now.plus(delay);
         AsyncTaskEntity existing =
                 asyncTaskMapper.findPendingOrRetryWaitTask(aggregateType, aggregateId, taskType.name());
-
-        boolean merged = existing != null
-                && asyncTaskMapper.mergePending(existing.getId(), payloadJson, fingerprint, runAt, now) == 1;
-        if (merged) {
-            notifyMq(existing.getId(), delay);
-        } else {
-            AsyncTaskEntity newTask = AsyncTaskEntity.builder()
-                    .taskType(taskType.name())
-                    .aggregateType(aggregateType)
-                    .aggregateId(aggregateId)
-                    .userId(userId)
-                    .payloadJson(payloadJson)
-                    .status(AsyncTaskStatus.PENDING.name())
-                    .fingerprint(fingerprint)
-                    .attempts(0)
-                    .maxAttempts(properties.getMaxAttempts())
-                    .nextRunAt(runAt)
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-            asyncTaskMapper.insert(newTask);
-            log.debug("Enqueued new async task type={}, aggregateId={}", taskType, aggregateId);
-            notifyMq(newTask.getId(), delay);
-        }
-        metrics.recordAsyncTaskEnqueued(taskType.name());
+        enqueueOne(
+                new TaskSpec(taskType, payloadJson, fingerprint),
+                aggregateType,
+                aggregateId,
+                userId,
+                existing,
+                now,
+                runAt,
+                delay);
     }
 
     private void notifyMq(Long taskId, Duration delay) {
@@ -153,4 +199,6 @@ public class AsyncTaskEnqueuer {
             mqProducer.notifyTaskCommitted(taskId, delay);
         }
     }
+
+    private record TaskSpec(AsyncTaskType taskType, String payloadJson, String fingerprint) {}
 }

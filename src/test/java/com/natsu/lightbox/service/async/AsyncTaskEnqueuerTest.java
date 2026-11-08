@@ -92,6 +92,8 @@ class AsyncTaskEnqueuerTest {
         assertThat(rows.get(1).getFingerprint()).isEqualTo("embed-v1");
         assertThat(rows).allSatisfy(row -> assertThat(row.getNextRunAt()).isAfterOrEqualTo(before.plusSeconds(60)));
         verify(mqProducer, times(2)).notifyTaskCommitted(any(), eq(Duration.ofSeconds(60)));
+        // Both task types are looked up in one query, not one per type.
+        verify(asyncTaskMapper).findPendingOrRetryWaitTasks("NOTE", 10L, List.of("AI_SUMMARY", "VECTOR_INDEX"));
     }
 
     @Test
@@ -118,8 +120,9 @@ class AsyncTaskEnqueuerTest {
     @Test
     void autosaveMergesIntoTheWaitingRowAndPushesItsRunTimeBack() {
         when(aiConfigService.isAiEnabled()).thenReturn(true);
-        when(asyncTaskMapper.findPendingOrRetryWaitTask("NOTE", 10L, "AI_SUMMARY"))
-                .thenReturn(AsyncTaskEntity.builder().id(5L).build());
+        when(asyncTaskMapper.findPendingOrRetryWaitTasks(eq("NOTE"), eq(10L), any()))
+                .thenReturn(List.of(
+                        AsyncTaskEntity.builder().id(5L).taskType("AI_SUMMARY").build()));
         when(asyncTaskMapper.mergePending(eq(5L), any(), any(), any(), any())).thenReturn(1);
         LocalDateTime before = LocalDateTime.now();
 
