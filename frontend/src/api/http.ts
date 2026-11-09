@@ -141,11 +141,19 @@ instance.interceptors.response.use(
         toast.error(message || '服务暂时不可用，请稍后重试')
       }
     } else if (!isSilent(error.config)) {
-      toast.error(message || error.message || '网络错误')
+      // Axios messages are English ("Network Error", "timeout of 10000ms
+      // exceeded"); only a server-authored message is safe to show as-is.
+      toast.error(message || fallbackErrorMessage(error))
     }
     return Promise.reject(markHandledError(error))
   },
 )
+
+function fallbackErrorMessage(error: AxiosError): string {
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return '请求超时，请稍后重试'
+  if (!error.response) return '网络连接失败，请检查网络后重试'
+  return '请求失败，请稍后重试'
+}
 
 export async function request<T>(config: ApiRequestConfig): Promise<T> {
   const response = await instance.request<ApiResponse<T>>(config)

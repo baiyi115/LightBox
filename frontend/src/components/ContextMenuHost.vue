@@ -25,9 +25,10 @@ watch(
   (open) => {
     if (!open) return
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (contextMenuState.focusOnOpen) {
-      void nextTick(() => menuItems()[0]?.focus())
-    }
+    // Move focus in for pointer and keyboard alike: the ring only appears for
+    // keyboard navigation (`:focus-visible`), and arrow keys work immediately
+    // after a right-click instead of needing an extra Tab.
+    void nextTick(() => menuItems()[0]?.focus())
   },
 )
 
