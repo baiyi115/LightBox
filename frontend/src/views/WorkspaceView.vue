@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
+import { isComposingKey } from '@/utils/keyboard'
 import { formatTime } from '@/utils/formatTime'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
@@ -470,6 +471,9 @@ function closeActivePanel() {
 }
 
 function handleWindowKeydown(event: KeyboardEvent) {
+  // An IME owns Enter/Escape and the arrow keys until its candidate window
+  // closes; the global shortcuts must not fire on those keydowns.
+  if (isComposingKey(event)) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     openSearch()

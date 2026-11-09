@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { Send } from '@lucide/vue'
+import { isComposingKey } from '@/utils/keyboard'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 defineProps<{
@@ -30,6 +31,9 @@ function resizeComposer() {
 }
 
 function onComposerKeydown(event: KeyboardEvent) {
+  // While an IME is composing, Enter picks a candidate — sending here would
+  // ship half a sentence and close the candidate window.
+  if (isComposingKey(event)) return
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     emit('send')

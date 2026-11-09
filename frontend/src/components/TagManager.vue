@@ -8,6 +8,7 @@ import { confirmAction } from '@/composables/useConfirm'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError } from '@/utils/asyncAction'
+import { isComposingKey } from '@/utils/keyboard'
 import type { TagResponse } from '@/types/api'
 
 const props = defineProps<{ modelValue: boolean }>()
@@ -47,6 +48,9 @@ function close() {
 // Escape leaves edit mode first, then closes the panel — same order as the
 // search dialog, so a half-typed tag rename is never lost to a stray keypress.
 function onKeydown(event: KeyboardEvent) {
+  // Escape dismisses the IME candidate window first; leave the panel alone
+  // until composition ends.
+  if (isComposingKey(event)) return
   if (!props.modelValue || event.key !== 'Escape') return
   if (editingId.value !== null) {
     editingId.value = null
@@ -112,6 +116,20 @@ async function createNewTag() {
   } finally {
     busy.value = false
   }
+}
+
+// Enter commits an IME candidate. Acting on that keydown would create or
+// rename the tag with whatever was typed before the candidate was committed.
+function onCreateTagKeydown(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  event.preventDefault()
+  void createNewTag()
+}
+
+function onSaveTagKeydown(tag: TagResponse, event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  event.preventDefault()
+  void saveEdit(tag)
 }
 
 async function removeSelectedTags() {
@@ -184,7 +202,7 @@ async function cleanUnusedTags() {
             aria-label="新标签名称"
             placeholder="新标签名称"
             :disabled="busy"
-            @keyup.enter="createNewTag"
+            @keydown.enter="onCreateTagKeydown"
           />
           <button type="button" :disabled="busy || !newTagName.trim()" @click="createNewTag">新建</button>
         </div>
@@ -234,7 +252,7 @@ async function cleanUnusedTags() {
                 name="tag-name"
                 autocomplete="off"
                 aria-label="标签名称"
-                @keyup.enter="saveEdit(tag)"
+                @keydown.enter="onSaveTagKeydown(tag, $event)"
               />
               <input v-model="draftColor" class="tag-color-input" type="color" name="tag-color" aria-label="标签颜色" />
               <button type="button" class="icon-action" :disabled="busy" aria-label="保存标签" @click="saveEdit(tag)">

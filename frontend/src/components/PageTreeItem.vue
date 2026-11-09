@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ChevronDown, ChevronRight, Ellipsis, FileText, Plus } from '@lucide/vue'
 import type { NoteTreeNode } from '@/types/api'
 import type { PageDropPosition } from '@/utils/noteTree'
+import { isComposingKey } from '@/utils/keyboard'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
 defineOptions({ name: 'PageTreeItem' })
@@ -53,6 +54,20 @@ function onRowKeydown(event: KeyboardEvent) {
     event.preventDefault()
     emit('toggle', props.node.id)
   }
+}
+
+// The rename input owns Enter/Escape while an IME is composing: those keys
+// commit or dismiss a candidate, not the rename.
+function onRenameEnter(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  event.stopPropagation()
+  emit('renameConfirm', props.node.id)
+}
+
+function onRenameEscape(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  event.stopPropagation()
+  emit('renameCancel')
 }
 
 function onDragStart(event: DragEvent) {
@@ -141,8 +156,8 @@ function onDragEnd() {
         aria-label="页面标题"
         @click.stop
         @input="emit('renameInput', ($event.target as HTMLInputElement).value)"
-        @keydown.enter.stop="emit('renameConfirm', node.id)"
-        @keydown.esc.stop="emit('renameCancel')"
+        @keydown.enter="onRenameEnter"
+        @keydown.esc="onRenameEscape"
         @blur="emit('renameConfirm', node.id)"
       />
       <span v-else class="page-row__title">{{ displayTitle }}</span>

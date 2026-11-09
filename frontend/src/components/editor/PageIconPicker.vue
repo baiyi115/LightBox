@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Plus } from '@lucide/vue'
+import { isComposingKey } from '@/utils/keyboard'
 
 const props = defineProps<{
   icon: string | null
@@ -79,6 +80,14 @@ function applyCustom() {
   choose(value)
 }
 
+// Enter commits an IME candidate; applying an icon from that keydown would
+// take the half-typed text instead of the character the user picked.
+function onCustomKeydown(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  event.preventDefault()
+  applyCustom()
+}
+
 function onDocumentPointerDown(event: PointerEvent) {
   if (!open.value || root.value?.contains(event.target as Node)) return
   open.value = false
@@ -132,7 +141,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
           type="text"
           maxlength="16"
           placeholder="自定义 emoji 或短文本"
-          @keydown.enter.prevent="applyCustom"
+          @keydown.enter="onCustomKeydown"
         />
         <button type="button" :disabled="!custom.trim()" @click="applyCustom">使用</button>
       </div>

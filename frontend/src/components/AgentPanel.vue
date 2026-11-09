@@ -14,6 +14,7 @@ import {
   X,
 } from '@lucide/vue'
 import { toast } from '@/utils/toast'
+import { isComposingKey } from '@/utils/keyboard'
 import {
   approveAgentAction,
   createAgentConversation,
@@ -426,6 +427,20 @@ function startRename() {
 function cancelRename() {
   renameCancelled.value = true
   renaming.value = false
+}
+
+// Enter and Escape belong to the IME while a candidate window is open; acting
+// on them would save or discard the title mid-composition.
+function onRenameKeydown(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    void saveRename()
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelRename()
+  }
 }
 
 async function saveRename() {
@@ -959,8 +974,7 @@ function regenerate(messageIndex: number) {
             class="agent-title-input"
             aria-label="对话标题"
             :disabled="renameSaving"
-            @keydown.enter.prevent="saveRename"
-            @keydown.esc.stop.prevent="cancelRename"
+            @keydown="onRenameKeydown"
             @blur="saveRename"
           />
           <strong v-else class="agent-title" :title="currentTitle">{{ currentTitle }}</strong>

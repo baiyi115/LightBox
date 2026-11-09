@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Clock, FileText, Plus, Search, Sparkles, Star, Trash2, X } from '@lucide/vue'
 import { searchNotes } from '@/api/search'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { isComposingKey } from '@/utils/keyboard'
 import type { NoteSearchItem, NoteSummary } from '@/types/api'
 import { displayNoteTitle } from '@/utils/noteTitle'
 import { formatShortTime } from '@/utils/formatTime'
@@ -89,6 +90,9 @@ onBeforeUnmount(() => {
 // Escape is handled at the window level: the dialog is teleported and the
 // focus trap can hand focus back to the trigger while the dialog is still open.
 function onWindowKeydown(event: KeyboardEvent) {
+  // Escape is also how an IME dismisses its candidate window; closing the
+  // palette then would throw away the query mid-composition.
+  if (isComposingKey(event)) return
   if (event.key !== 'Escape' || !props.modelValue) return
   event.stopPropagation()
   close()
@@ -170,6 +174,9 @@ const navigableItems = computed(() => {
 })
 
 function onSearchKeydown(event: KeyboardEvent) {
+  // Enter commits an IME candidate and the arrows move through the candidate
+  // page, so the palette must not claim either key until composition ends.
+  if (isComposingKey(event)) return
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault()
     askAgent()

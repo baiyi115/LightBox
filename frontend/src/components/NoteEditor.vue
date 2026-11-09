@@ -27,6 +27,7 @@ import { isHttpStatus } from '@/api/http'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { formatShortTime } from '@/utils/formatTime'
+import { isComposingKey } from '@/utils/keyboard'
 import { operateAiText } from '@/api/agent'
 import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
@@ -1422,7 +1423,7 @@ function confirmLinkEditor() {
 
 function onLinkEditorKeydown(event: KeyboardEvent) {
   // A composing input owns Enter; submitting here would drop the candidate.
-  if (event.isComposing || event.keyCode === 229) return
+  if (isComposingKey(event)) return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -1532,7 +1533,7 @@ function scrollSelectedSlashIntoView() {
 function onEditorKeydown(event: KeyboardEvent) {
   // IMEs commit candidates with Enter/Escape, and those keydowns still fire on
   // Chrome/Windows. Let the composition own them instead of driving the menus.
-  if (event.isComposing || event.keyCode === 229) return
+  if (isComposingKey(event)) return
   if (wikiVisible.value) {
     if (event.key === 'Escape') {
       event.preventDefault()
