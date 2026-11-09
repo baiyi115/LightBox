@@ -134,7 +134,6 @@ onMounted(refresh)
 
 .vector-maintenance__btn:hover:not(:disabled),
 .vector-maintenance__btn:focus-visible:not(:disabled) {
-  outline: 0;
   border-color: var(--lb-border-strong);
   color: var(--lb-text-strong);
   background: var(--lb-surface-hover);

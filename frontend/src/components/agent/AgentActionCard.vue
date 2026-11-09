@@ -66,7 +66,7 @@ const expired = computed(() => isActionExpired(props.action))
   align-items: center;
   gap: 6px;
   color: var(--lb-yellow-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -83,7 +83,7 @@ const expired = computed(() => isActionExpired(props.action))
 .action-card__target {
   margin: 0;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .action-card blockquote {

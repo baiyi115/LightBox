@@ -1320,7 +1320,7 @@ function regenerate(messageIndex: number) {
 
 .agent-title-wrap small {
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .agent-title-input {
@@ -1401,7 +1401,7 @@ function regenerate(messageIndex: number) {
   justify-content: flex-start;
   gap: 8px;
   padding: 0 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .agent-more-menu > div button.danger {
@@ -1426,7 +1426,7 @@ function regenerate(messageIndex: number) {
   border: 0;
   background: transparent;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1505,7 +1505,6 @@ function regenerate(messageIndex: number) {
 
 .agent-suggestions button:hover,
 .agent-suggestions button:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
@@ -1570,7 +1569,7 @@ function regenerate(messageIndex: number) {
   gap: 6px;
   margin-bottom: 8px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .assistant-heading > svg {
@@ -1580,7 +1579,7 @@ function regenerate(messageIndex: number) {
 
 .assistant-heading strong {
   color: var(--lb-text-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.01em;
 }
@@ -1617,7 +1616,7 @@ function regenerate(messageIndex: number) {
   background: var(--lb-danger-soft);
   padding: 8px 10px;
   color: var(--lb-danger);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .message-failure button {
@@ -1710,14 +1709,14 @@ function regenerate(messageIndex: number) {
 
 .tool-trace__header strong {
   color: var(--lb-text-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .tool-trace__header small {
   margin-left: auto;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1800,7 +1799,7 @@ function regenerate(messageIndex: number) {
 .tool-step__heading small {
   flex: 0 0 auto;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .tool-step--failed .tool-step__heading small {
@@ -1829,7 +1828,7 @@ function regenerate(messageIndex: number) {
 .tool-step__details > summary {
   width: max-content;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1845,7 +1844,7 @@ function regenerate(messageIndex: number) {
   display: block;
   margin-bottom: 3px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1859,7 +1858,7 @@ function regenerate(messageIndex: number) {
   padding: 7px 8px;
   color: var(--lb-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1925,7 +1924,7 @@ function regenerate(messageIndex: number) {
   border: 1px solid var(--lb-border);
   border-radius: var(--lb-radius-sm);
   color: var(--lb-accent-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -1938,7 +1937,7 @@ function regenerate(messageIndex: number) {
 
 .source-copy strong {
   color: var(--lb-text-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 620;
 }
 
@@ -2008,7 +2007,7 @@ function regenerate(messageIndex: number) {
   background: var(--lb-danger-soft);
   padding-left: 10px;
   color: var(--lb-danger);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 @keyframes caret-blink {

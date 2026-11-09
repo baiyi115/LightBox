@@ -275,6 +275,38 @@ a {
   text-decoration: none;
 }
 
+/* Announcement-only content: reachable by assistive tech, never painted. */
+.lb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* First Tab stop on app pages: hidden until focused, above every overlay. */
+.lb-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3100;
+  padding: 8px 14px;
+  border-radius: var(--lb-radius-md);
+  background: var(--lb-inverse-bg);
+  color: var(--lb-inverse-text);
+  font-size: 13px;
+  transform: translateY(-200%);
+  transition: transform var(--lb-motion-fast);
+}
+
+.lb-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
 /* Shared right-panel chrome */
 .lb-panel-header {
   height: var(--lb-panel-header-height);
@@ -297,7 +329,7 @@ a {
 .lb-panel-header p {
   margin: 2px 0 0;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .lb-panel-body {
@@ -421,6 +453,9 @@ a {
 
 .lb-scroll {
   overflow-y: auto;
+  /* Keep a panel's scroll from chaining into the page behind it (mobile
+     drawers, dialogs, the agent transcript). */
+  overscroll-behavior: contain;
 }
 
 .el-icon {
@@ -494,7 +529,6 @@ svg.lucide {
 
 .lb-side-panel-icon:hover,
 .lb-side-panel-icon:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }

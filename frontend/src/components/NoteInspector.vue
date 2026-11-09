@@ -815,7 +815,6 @@ function copyShareLink() {
 
 .outline-row:hover,
 .outline-row:focus-visible {
-  outline: 0;
   background: var(--lb-app-bg);
   color: var(--lb-text-strong);
 }
@@ -854,7 +853,7 @@ function copyShareLink() {
 
 .backlink-row small {
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .backlink-empty {
@@ -946,7 +945,7 @@ function copyShareLink() {
 
 .share-expiry small {
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 

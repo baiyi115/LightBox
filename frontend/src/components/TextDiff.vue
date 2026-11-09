@@ -187,7 +187,7 @@ function foldContext(lines: DiffLine[]): DiffRow[] {
   display: inline-flex;
   gap: 6px;
   font-family: var(--lb-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .text-diff__stat--added {
@@ -203,7 +203,7 @@ function foldContext(lines: DiffLine[]): DiffRow[] {
   gap: 16px;
   margin: 2px 0 8px;
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .text-diff__empty {
@@ -232,7 +232,7 @@ function foldContext(lines: DiffLine[]): DiffRow[] {
   padding: 0 4px;
   color: var(--lb-diff-gutter);
   font-family: var(--lb-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
   user-select: none;
 }
@@ -277,14 +277,13 @@ function foldContext(lines: DiffLine[]): DiffRow[] {
   padding: 3px 8px;
   color: var(--lb-text-faint);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   cursor: pointer;
 }
 
 .text-diff__gap:hover,
 .text-diff__gap:focus-visible {
-  outline: 0;
   color: var(--lb-accent);
 }
 </style>

@@ -252,6 +252,7 @@ function copyShareLink() {
   max-width: 112px;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
   transition:
     color var(--lb-motion-fast),
     background-color var(--lb-motion-fast),
@@ -279,7 +280,6 @@ function copyShareLink() {
 
 .edited-time--error:hover,
 .edited-time--error:focus-visible {
-  outline: 0;
   background: color-mix(in srgb, var(--lb-danger) 14%, white);
 }
 
@@ -411,7 +411,6 @@ function copyShareLink() {
 
 .toolbar-more__menu button:hover,
 .toolbar-more__menu button:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
 }
 
@@ -453,7 +452,6 @@ function copyShareLink() {
     display: none;
   }
 
-  .edited-time,
   .share-status {
     display: none;
   }
@@ -463,7 +461,23 @@ function copyShareLink() {
   }
 
   .toolbar-title {
-    max-width: min(48vw, 220px);
+    max-width: min(44vw, 220px);
+  }
+}
+
+@media (pointer: coarse) {
+  .toolbar-icon,
+  .toolbar-button,
+  .toolbar-more summary {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  /* The save state is the one piece of toolbar feedback that must survive on
+     a phone; it stays visible and gets a full-height hit area. */
+  .edited-time {
+    min-height: 40px;
+    max-width: 96px;
   }
 }
 

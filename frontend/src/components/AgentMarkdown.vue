@@ -194,7 +194,7 @@ function onReferenceClick(event: MouseEvent) {
   border-radius: var(--lb-radius-lg);
   background: var(--lb-app-bg);
   padding: 10px 12px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 

@@ -28,6 +28,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { copyText } from '@/utils/clipboard'
 import { formatShortTime } from '@/utils/formatTime'
 import { isComposingKey } from '@/utils/keyboard'
+import { markImagesLazy } from '@/utils/lazyImages'
 import { operateAiText } from '@/api/agent'
 import { useNoteDrafts } from '@/composables/editor/useNoteDrafts'
 import { usePageCover } from '@/composables/editor/usePageCover'
@@ -357,9 +358,14 @@ async function initEditor() {
         // Vditor finishes building its IR DOM here; drop any pre-init cache entry.
         contentRoot = null
         bindEditorEvents()
+        // Images arrive with the note and again while editing; run them through
+        // the lazy policy once per frame instead of once per mutation.
+        imageObserver = new MutationObserver(scheduleImageMarking)
+        imageObserver.observe(host, { childList: true, subtree: true })
         if (detail.value) {
           setEditorValue(detail.value.contentMd || '')
         }
+        scheduleImageMarking()
       },
     })
   } finally {
@@ -380,6 +386,19 @@ function setEditorValue(value: string) {
       }
     }, 0)
   }
+  scheduleImageMarking()
+}
+
+let imageObserver: MutationObserver | null = null
+let imageFrame: number | null = null
+
+/** One rAF per burst of DOM mutations, then mark whatever images are present. */
+function scheduleImageMarking() {
+  if (imageFrame != null) return
+  imageFrame = window.requestAnimationFrame(() => {
+    imageFrame = null
+    markImagesLazy(editorEl.value)
+  })
 }
 
 function updateSlashStateFromValue() {
@@ -424,6 +443,12 @@ function unbindEditorEvents() {
 
 function destroyEditor() {
   unbindEditorEvents()
+  imageObserver?.disconnect()
+  imageObserver = null
+  if (imageFrame != null) {
+    window.cancelAnimationFrame(imageFrame)
+    imageFrame = null
+  }
   cancelSearchReveal()
   hideSelectionToolbar()
   hideLinkEditor()
@@ -3255,7 +3280,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .block-plus:hover,
 .block-plus:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
   opacity: 1;
@@ -3288,7 +3312,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .block-handle:hover,
 .block-handle:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
   opacity: 1;
@@ -3361,7 +3384,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 .slash-group__title {
   padding: 6px 8px 2px;
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -3428,7 +3451,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .slash-command small {
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3436,7 +3459,7 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .slash-command kbd {
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   font-family: inherit;
 }
 
@@ -3509,6 +3532,10 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .link-editor__input:focus {
   border-color: color-mix(in srgb, var(--lb-accent) 55%, var(--lb-inverse-text));
+}
+
+.link-editor__input:focus {
+  border-color: color-mix(in srgb, var(--lb-accent) 55%, var(--lb-inverse-text));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--lb-accent) 28%, transparent);
 }
 
@@ -3541,7 +3568,6 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
 .link-editor__btn:hover,
 .link-editor__btn:focus-visible {
-  outline: 0;
   background: var(--lb-inverse-hover);
 }
 
@@ -4079,6 +4105,20 @@ defineExpose({ flushPendingSave, retrySave: () => flushPendingSave(true), scroll
 
   .editor-head__icon :deep(.page-icon__emoji) {
     font-size: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .selection-toolbar button,
+  .table-toolbar button {
+    min-width: 40px;
+    height: 40px;
+  }
+
+  .block-plus,
+  .block-handle {
+    min-width: 36px;
+    min-height: 36px;
   }
 }
 </style>

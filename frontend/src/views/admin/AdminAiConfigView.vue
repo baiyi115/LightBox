@@ -645,7 +645,7 @@ async function handleTestEmbedding() {
 
 .test-dim-tag,
 .test-latency {
-  font-size: 11px;
+  font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   background: rgba(0, 0, 0, 0.06);
   padding: 2px 6px;

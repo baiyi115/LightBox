@@ -130,7 +130,6 @@ const emit = defineEmits<{
 
 .page-cover__btn:hover,
 .page-cover__btn:focus-visible {
-  outline: 0;
   color: var(--lb-text-strong);
   background: var(--lb-surface-active);
 }

@@ -2,6 +2,30 @@ import type { NoteTreeNode } from '@/types/api'
 
 export type PageDropPosition = 'before' | 'inside' | 'after'
 
+/** Keyboard moves inside the page tree, resolved against the visible order. */
+export type PageTreeNavigation = 'next' | 'previous' | 'parent' | 'first' | 'last' | 'firstChild'
+
+export interface VisibleNoteNode {
+  id: number
+  parentId: number | null
+  hasChildren: boolean
+  expanded: boolean
+}
+
+/** Depth-first order of the rows actually on screen, honouring expansion. */
+export function flattenVisibleNoteTree(nodes: NoteTreeNode[], expandedIds: Set<number>): VisibleNoteNode[] {
+  const out: VisibleNoteNode[] = []
+  const walk = (list: NoteTreeNode[]) => {
+    for (const node of list) {
+      const expanded = expandedIds.has(node.id)
+      out.push({ id: node.id, parentId: node.parentId, hasChildren: node.children.length > 0, expanded })
+      if (expanded && node.children.length) walk(node.children)
+    }
+  }
+  walk(nodes)
+  return out
+}
+
 export interface NoteTreeOption {
   id: number
   title: string

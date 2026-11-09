@@ -7,8 +7,11 @@ import { useAuthStore } from '@/stores/auth'
 import { useRuntimeContextStore } from '@/stores/runtimeContext'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError, runAsyncAction } from '@/utils/asyncAction'
+import { hasEscapeLayer, useEscapeLayer } from '@/composables/useEscapeLayer'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { isComposingKey } from '@/utils/keyboard'
 import { formatTime } from '@/utils/formatTime'
+import { displayNoteTitle } from '@/utils/noteTitle'
 import DocumentToolbar from '@/components/DocumentToolbar.vue'
 import ContextMenuHost from '@/components/ContextMenuHost.vue'
 import NoteEditor from '@/components/NoteEditor.vue'
@@ -38,6 +41,7 @@ type WorkspacePanel = 'notes' | 'inspector' | 'history' | 'trash'
 
 const searchVisible = ref(false)
 const mobileSidebarOpen = ref(false)
+const sidebarHostRef = ref<HTMLElement | null>(null)
 const sidebarCollapsed = ref(readSidebarCollapsed())
 const restoreAgentAfterInit = readAgentVisible()
 const agentVisible = ref(false)
@@ -64,6 +68,16 @@ const workspaceStyle = computed(() => ({
   '--side-panel-width': `${sidePanelWidth.value}px`,
   '--workspace-sidebar-width': sidebarCollapsed.value ? '0px' : 'var(--lb-sidebar-width)',
 }))
+
+// On mobile the sidebar is a full-height drawer over the page: keep focus
+// inside it, close it with Escape, and hand focus back to the menu button.
+useFocusTrap(sidebarHostRef, () => mobileSidebarOpen.value)
+useEscapeLayer(
+  () => mobileSidebarOpen.value,
+  () => {
+    mobileSidebarOpen.value = false
+  },
+)
 const workspaceInitialized = ref(false)
 let resizeFrame = 0
 let pendingAgentWidth = agentWidth.value
@@ -126,7 +140,22 @@ watch(activeNoteId, (noteId) => {
   }
 })
 
+// The tab title follows the open page; without it every tab reads "LightBox 拾光".
+watch(
+  activeNote,
+  (note) => {
+    document.title = note ? `${displayNoteTitle(note.title)} · LightBox` : 'LightBox 拾光'
+  },
+  { immediate: true },
+)
+
+/** Announced to screen readers when the open page changes. */
+const routeAnnouncement = computed(() =>
+  activeNote.value ? `已打开页面：${displayNoteTitle(activeNote.value.title)}` : '',
+)
+
 onBeforeUnmount(() => {
+  document.title = 'LightBox 拾光'
   window.removeEventListener('keydown', handleWindowKeydown)
   window.removeEventListener('pointerdown', handleWindowPointerDown)
   cancelAnimationFrame(resizeFrame)
@@ -490,6 +519,9 @@ function handleWindowKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key === 'Escape') {
+    // A dialog or drawer on top owns the key; closing the agent behind it was
+    // the old behaviour when every overlay listened on `window` itself.
+    if (hasEscapeLayer()) return
     if (activePanel.value) closeActivePanel()
     else if (agentFullscreen.value) agentFullscreen.value = false
     else agentVisible.value = false
@@ -546,6 +578,7 @@ function handleWindowPointerDown(event: PointerEvent) {
     }"
     :style="workspaceStyle"
   >
+    <a class="lb-skip-link" href="#workspace-main">跳到正文</a>
     <div v-if="bannerText" class="runtime-banner">
       <div class="runtime-banner__text">
         <strong>{{ bannerText }}</strong>
@@ -572,7 +605,11 @@ function handleWindowPointerDown(event: PointerEvent) {
         @click="mobileSidebarOpen = false"
       />
     </Transition>
-    <div class="workspace-sidebar-host" :class="{ 'workspace-sidebar-host--open': mobileSidebarOpen }">
+    <div
+      ref="sidebarHostRef"
+      class="workspace-sidebar-host"
+      :class="{ 'workspace-sidebar-host--open': mobileSidebarOpen }"
+    >
       <WorkspaceSidebar
         @search="openSearch"
         @ai="openAi"
@@ -583,7 +620,14 @@ function handleWindowPointerDown(event: PointerEvent) {
       />
     </div>
 
-    <main class="workspace-main" :class="{ 'workspace-main--side-panel': sidePanelVisible && !agentFullscreen }">
+    <main
+      id="workspace-main"
+      tabindex="-1"
+      class="workspace-main"
+      :class="{ 'workspace-main--side-panel': sidePanelVisible && !agentFullscreen }"
+    >
+      <h1 class="lb-sr-only">{{ activeNote ? displayNoteTitle(activeNote.title) : 'LightBox 工作区' }}</h1>
+      <p class="lb-sr-only" role="status" aria-live="polite">{{ routeAnnouncement }}</p>
       <DocumentToolbar
         :save-status="editorSaveStatus"
         :sidebar-collapsed="sidebarCollapsed"
@@ -689,6 +733,9 @@ function handleWindowPointerDown(event: PointerEvent) {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   height: 100vh;
+  /* Mobile browsers size 100vh to the toolbar-retracted viewport, which clips
+     the composer and the end of the editor. dvh follows the visible area. */
+  height: 100dvh;
   min-width: 0;
   overflow: hidden;
   background: var(--lb-app-bg);
@@ -697,6 +744,12 @@ function handleWindowPointerDown(event: PointerEvent) {
 
 .workspace-shell--banner {
   grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* The skip link targets <main>; the container is not a control, so it should
+   not paint a ring after taking programmatic focus. */
+.workspace-main:focus {
+  outline: none;
 }
 
 .runtime-banner {

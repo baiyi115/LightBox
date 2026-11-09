@@ -72,7 +72,6 @@ function dismiss() {
 
 .undo-toast button:hover,
 .undo-toast button:focus-visible {
-  outline: 0;
   background: var(--lb-inverse-hover);
 }
 

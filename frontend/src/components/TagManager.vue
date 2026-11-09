@@ -1,10 +1,11 @@
 ﻿<script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
 import { Check, Pencil, Sparkles, Tags, Trash2, X } from '@lucide/vue'
 import { createTag, deleteTags, deleteUnusedTags, updateTag } from '@/api/tag'
 import { confirmAction } from '@/composables/useConfirm'
+import { useEscapeLayer } from '@/composables/useEscapeLayer'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { reportAsyncActionError } from '@/utils/asyncAction'
@@ -47,20 +48,16 @@ function close() {
 
 // Escape leaves edit mode first, then closes the panel — same order as the
 // search dialog, so a half-typed tag rename is never lost to a stray keypress.
-function onKeydown(event: KeyboardEvent) {
-  // Escape dismisses the IME candidate window first; leave the panel alone
-  // until composition ends.
-  if (isComposingKey(event)) return
-  if (!props.modelValue || event.key !== 'Escape') return
-  if (editingId.value !== null) {
-    editingId.value = null
-    return
-  }
-  close()
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+useEscapeLayer(
+  () => props.modelValue,
+  () => {
+    if (editingId.value !== null) {
+      editingId.value = null
+      return
+    }
+    close()
+  },
+)
 
 function toggleAll() {
   selectedIds.value = allSelected.value ? new Set() : new Set(tags.value.map((tag) => tag.id))

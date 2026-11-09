@@ -115,6 +115,8 @@ defineExpose({ focus, resizeComposer })
 .agent-composer {
   flex-shrink: 0;
   padding: 8px 12px 12px;
+  /* Clear the home indicator on notched phones (viewport-fit=cover). */
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
   border-top: 0;
   background: var(--lb-surface);
 }
@@ -141,7 +143,7 @@ defineExpose({ focus, resizeComposer })
   background: var(--lb-surface-hover);
   padding: 3px 4px 3px 8px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -172,7 +174,6 @@ defineExpose({ focus, resizeComposer })
 
 .context-chip button:hover,
 .context-chip button:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
@@ -186,14 +187,13 @@ defineExpose({ focus, resizeComposer })
   padding: 0;
   color: var(--lb-text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
 }
 
 .context-add:hover,
 .context-add:focus-visible {
-  outline: 0;
   color: var(--lb-accent-strong);
   text-decoration: underline;
 }
@@ -262,7 +262,7 @@ defineExpose({ focus, resizeComposer })
 
 .stop-button {
   background: var(--lb-danger);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 
@@ -275,7 +275,7 @@ defineExpose({ focus, resizeComposer })
   min-height: 14px;
   padding: 0 8px 5px;
   color: var(--lb-text-faint, var(--lb-text-muted));
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
   opacity: 0;
   transition: opacity var(--lb-motion-fast);
@@ -288,6 +288,13 @@ defineExpose({ focus, resizeComposer })
 @media (max-width: 768px) {
   .composer-box textarea {
     font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .send-button {
+    width: 40px;
+    height: 40px;
   }
 }
 </style>

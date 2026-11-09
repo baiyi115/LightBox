@@ -2,10 +2,18 @@
 import { ref } from 'vue'
 import { X } from '@lucide/vue'
 import { closeConfirm, confirmState } from '@/composables/useConfirm'
+import { useEscapeLayer } from '@/composables/useEscapeLayer'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
 const panelRef = ref<HTMLElement | null>(null)
 useFocusTrap(panelRef, () => confirmState.open)
+
+// Escape cancels. Without this layer the key fell through to the workspace
+// behind the dialog, closing the agent panel while the dialog stayed open.
+useEscapeLayer(
+  () => confirmState.open,
+  () => closeConfirm(false),
+)
 </script>
 
 <template>
@@ -17,15 +25,16 @@ useFocusTrap(panelRef, () => confirmState.open)
         role="dialog"
         aria-modal="true"
         :aria-label="confirmState.title"
+        aria-describedby="confirm-message"
         tabindex="-1"
       >
         <header class="confirm-head">
-          <h3>{{ confirmState.title }}</h3>
+          <h2>{{ confirmState.title }}</h2>
           <button type="button" aria-label="关闭" @click="closeConfirm(false)">
             <X :size="16" />
           </button>
         </header>
-        <p>{{ confirmState.message }}</p>
+        <p id="confirm-message">{{ confirmState.message }}</p>
         <footer class="confirm-actions">
           <button type="button" class="ghost" @click="closeConfirm(false)">
             {{ confirmState.cancelText }}
@@ -74,12 +83,12 @@ useFocusTrap(panelRef, () => confirmState.open)
   gap: 12px;
 }
 
-.confirm-head h3,
+.confirm-head h2,
 .confirm-panel p {
   margin: 0;
 }
 
-.confirm-head h3 {
+.confirm-head h2 {
   color: var(--lb-text-strong);
   font-size: 15px;
   font-weight: 700;

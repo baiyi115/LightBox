@@ -6,11 +6,23 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ChartColumn, Cpu, Files, FolderOpen, LogOut, Menu, SlidersHorizontal, UserRound } from '@lucide/vue'
 import { useAuthStore } from '@/stores/auth'
 import { confirmAction } from '@/composables/useConfirm'
+import { useEscapeLayer } from '@/composables/useEscapeLayer'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const mobileMenuOpen = ref(false)
+const sidebarRef = ref<HTMLElement | null>(null)
+
+// The mobile drawer covers the page; keep focus in it and close on Escape.
+useFocusTrap(sidebarRef, () => mobileMenuOpen.value)
+useEscapeLayer(
+  () => mobileMenuOpen.value,
+  () => {
+    mobileMenuOpen.value = false
+  },
+)
 
 interface NavGroup {
   title: string
@@ -86,7 +98,7 @@ async function handleLogout() {
 <template>
   <div class="admin-shell">
     <!-- Sidebar -->
-    <aside class="admin-sidebar" :class="{ 'is-mobile-open': mobileMenuOpen }">
+    <aside ref="sidebarRef" class="admin-sidebar" :class="{ 'is-mobile-open': mobileMenuOpen }">
       <div class="admin-brand">
         <div class="brand-badge">
           <FolderOpen :size="18" />
@@ -131,7 +143,13 @@ async function handleLogout() {
     </aside>
 
     <!-- Overlay for mobile drawer -->
-    <div v-if="mobileMenuOpen" class="admin-backdrop" @click="mobileMenuOpen = false" />
+    <button
+      v-if="mobileMenuOpen"
+      type="button"
+      class="admin-backdrop"
+      aria-label="关闭管理后台导航"
+      @click="mobileMenuOpen = false"
+    />
 
     <!-- Main Content Area -->
     <div class="admin-container">
@@ -140,7 +158,8 @@ async function handleLogout() {
           <button
             type="button"
             class="topbar-toggle"
-            aria-label="Toggle Menu"
+            aria-label="打开导航菜单"
+            :aria-expanded="mobileMenuOpen"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
             <Menu :size="18" />
@@ -176,6 +195,7 @@ async function handleLogout() {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--lb-app-bg);
 }
 
@@ -184,6 +204,7 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   position: sticky;
   top: 0;
   border-right: 1px solid var(--lb-border);
@@ -225,7 +246,7 @@ async function handleLogout() {
 }
 
 .brand-text span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--lb-text-muted);
 }
 
@@ -245,7 +266,7 @@ async function handleLogout() {
 
 .menu-group-title {
   padding: 0 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   color: var(--lb-text-muted);
@@ -331,7 +352,7 @@ async function handleLogout() {
 }
 
 .user-role {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--lb-text-muted);
 }
 
@@ -430,7 +451,10 @@ async function handleLogout() {
   .admin-backdrop {
     position: fixed;
     inset: 0;
+    border: 0;
+    padding: 0;
     background: rgba(0, 0, 0, 0.4);
+    cursor: default;
     z-index: 90;
   }
 

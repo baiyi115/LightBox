@@ -1,19 +1,58 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   closeContextMenu,
   contextMenuState,
   runContextMenuItem,
   type ContextMenuItem,
 } from '@/composables/useContextMenu'
+import { useEscapeLayer } from '@/composables/useEscapeLayer'
+
+const menuRef = ref<HTMLElement | null>(null)
+let previousFocus: HTMLElement | null = null
 
 const position = computed(() => ({
   left: `${Math.min(Math.max(contextMenuState.x, 12), Math.max(window.innerWidth - 236, 12))}px`,
   top: `${Math.min(Math.max(contextMenuState.y, 12), Math.max(window.innerHeight - 320, 12))}px`,
 }))
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeContextMenu()
+function menuItems(): HTMLElement[] {
+  return [...(menuRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])]
+}
+
+watch(
+  () => contextMenuState.open,
+  (open) => {
+    if (!open) return
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (contextMenuState.focusOnOpen) {
+      void nextTick(() => menuItems()[0]?.focus())
+    }
+  },
+)
+
+// Escape closes the menu and hands focus back to whatever opened it. The layer,
+// rather than a window listener, keeps a stacked dialog's Escape out of this.
+useEscapeLayer(
+  () => contextMenuState.open,
+  () => {
+    closeContextMenu()
+    previousFocus?.focus()
+    previousFocus = null
+  },
+)
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const items = menuItems()
+  if (!items.length) return
+  const current = items.indexOf(document.activeElement as HTMLElement)
+  let next = 0
+  if (event.key === 'End') next = items.length - 1
+  else if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
+  else if (event.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1
+  items[next]?.focus()
 }
 
 function onWindowPointerDown() {
@@ -25,12 +64,10 @@ function run(item: ContextMenuItem) {
 }
 
 onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
   window.addEventListener('pointerdown', onWindowPointerDown)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pointerdown', onWindowPointerDown)
 })
 </script>
@@ -39,11 +76,13 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <nav
       v-if="contextMenuState.open"
+      ref="menuRef"
       class="context-menu"
       :style="position"
       role="menu"
       aria-label="快捷菜单"
       @pointerdown.stop
+      @keydown="onMenuKeydown"
     >
       <template v-for="item in contextMenuState.items" :key="item.id">
         <div v-if="item.separator" class="context-separator" />
@@ -159,7 +198,7 @@ onBeforeUnmount(() => {
 
 .context-item small {
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .context-separator {
@@ -176,6 +215,12 @@ onBeforeUnmount(() => {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (pointer: coarse) {
+  .context-item {
+    min-height: 44px;
   }
 }
 </style>

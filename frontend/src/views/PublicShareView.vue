@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Vditor from 'vditor/dist/method'
 import 'vditor/dist/index.css'
 import { getPublicNote } from '@/api/share'
 import { formatTime } from '@/utils/formatTime'
+import { markImagesLazy } from '@/utils/lazyImages'
 import { displayNoteTitle } from '@/utils/noteTitle'
 import { coverBackground } from '@/composables/editor/usePageCover'
 import type { PublicNoteResponse } from '@/types/api'
@@ -16,6 +17,14 @@ const note = ref<PublicNoteResponse | null>(null)
 const previewEl = ref<HTMLDivElement>()
 
 onMounted(load)
+
+watch(note, (value) => {
+  document.title = value ? `${displayNoteTitle(value.title)} · LightBox` : 'LightBox 分享'
+})
+
+onUnmounted(() => {
+  document.title = 'LightBox 拾光'
+})
 
 async function load() {
   const token = String(route.params.token || '')
@@ -34,6 +43,7 @@ async function load() {
         mode: 'light',
         hljs: { style: 'github' },
       })
+      markImagesLazy(previewEl.value)
     }
   } catch {
     failed.value = true
@@ -55,7 +65,7 @@ async function load() {
       <header class="pb-6 border-b border-border">
         <span class="text-[11px] font-medium tracking-[0.08em] text-text-muted uppercase">LightBox 分享</span>
         <h1
-          class="mt-3 mb-2.5 flex items-center gap-2.5 text-[clamp(30px,4vw,40px)] leading-[1.15] font-semibold tracking-[-0.02em] text-text-strong"
+          class="mt-3 mb-2.5 flex items-center gap-2.5 text-[clamp(30px,4vw,40px)] leading-[1.15] font-semibold tracking-[-0.02em] text-text-strong text-balance"
         >
           <span v-if="note.icon" class="shrink-0 text-[1em] leading-none" aria-hidden="true">{{ note.icon }}</span>
           <span>{{ displayNoteTitle(note.title, '未命名笔记') }}</span>

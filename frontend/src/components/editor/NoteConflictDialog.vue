@@ -34,7 +34,7 @@ function formatTime(value?: string | null) {
     <div v-if="open" class="conflict-mask" @click.self="emit('close')">
       <section class="conflict-dialog" role="dialog" aria-modal="true" aria-label="内容冲突">
         <header class="conflict-dialog__header">
-          <h3>内容已被更新</h3>
+          <h2>内容已被更新</h2>
           <p>云端版本已发生变化，请选择如何处理本地未保存的修改。</p>
         </header>
 
@@ -106,7 +106,7 @@ function formatTime(value?: string | null) {
   padding: 18px 22px 10px;
 }
 
-.conflict-dialog__header h3 {
+.conflict-dialog__header h2 {
   margin: 0 0 4px;
   font-size: 17px;
 }

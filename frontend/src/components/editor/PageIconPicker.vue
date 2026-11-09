@@ -177,7 +177,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 .page-icon__trigger:hover,
 .page-icon__trigger:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-muted);
 }
@@ -243,7 +242,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 .page-icon__option:hover,
 .page-icon__option:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
 }
 
@@ -272,7 +270,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .page-icon__custom input:focus {
-  outline: 0;
   border-color: var(--lb-accent);
 }
 

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { ChevronDown, ChevronRight, Ellipsis, FileText, Plus } from '@lucide/vue'
 import type { NoteTreeNode } from '@/types/api'
-import type { PageDropPosition } from '@/utils/noteTree'
+import type { PageDropPosition, PageTreeNavigation } from '@/utils/noteTree'
 import { isComposingKey } from '@/utils/keyboard'
 import { displayNoteTitle } from '@/utils/noteTitle'
 
@@ -16,6 +16,8 @@ const props = defineProps<{
   renamingId: number | null
   renameDraft: string
   draggingId: number | null
+  /** The one row that owns the tree's single Tab stop (roving tabindex). */
+  focusedId: number | null
 }>()
 
 const emit = defineEmits<{
@@ -29,6 +31,8 @@ const emit = defineEmits<{
   dragStart: [noteId: number]
   dragEnd: []
   drop: [node: NoteTreeNode, position: PageDropPosition]
+  navigate: [noteId: number, action: PageTreeNavigation]
+  rowFocus: [noteId: number]
 }>()
 
 const hasChildren = computed(() => props.node.children.length > 0)
@@ -47,12 +51,26 @@ function onRowKeydown(event: KeyboardEvent) {
   if (editing.value) return
   if (event.key === 'Enter') {
     emit('select', props.node.id)
-  } else if (event.key === 'ArrowRight' && hasChildren.value && !expanded.value) {
+  } else if (event.key === 'ArrowRight') {
     event.preventDefault()
-    emit('toggle', props.node.id)
-  } else if (event.key === 'ArrowLeft' && hasChildren.value && expanded.value) {
+    if (hasChildren.value && !expanded.value) emit('toggle', props.node.id)
+    else if (hasChildren.value) emit('navigate', props.node.id, 'firstChild')
+  } else if (event.key === 'ArrowLeft') {
     event.preventDefault()
-    emit('toggle', props.node.id)
+    if (hasChildren.value && expanded.value) emit('toggle', props.node.id)
+    else emit('navigate', props.node.id, 'parent')
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    emit('navigate', props.node.id, 'next')
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    emit('navigate', props.node.id, 'previous')
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    emit('navigate', props.node.id, 'first')
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    emit('navigate', props.node.id, 'last')
   }
 }
 
@@ -121,7 +139,10 @@ function onDragEnd() {
       :draggable="editing ? 'false' : 'true'"
       role="treeitem"
       :aria-expanded="hasChildren ? expanded : undefined"
-      tabindex="0"
+      :aria-selected="activeNoteId === node.id"
+      :data-page-id="node.id"
+      :tabindex="focusedId === node.id ? 0 : -1"
+      @focus="emit('rowFocus', node.id)"
       @click="emit('select', node.id)"
       @contextmenu.prevent.stop="emit('context', node, $event)"
       @keydown="onRowKeydown"
@@ -181,7 +202,7 @@ function onDragEnd() {
       </button>
     </div>
 
-    <div v-if="expanded">
+    <div v-if="expanded" role="group">
       <PageTreeItem
         v-for="child in node.children"
         :key="child.id"
@@ -192,6 +213,7 @@ function onDragEnd() {
         :renaming-id="renamingId"
         :rename-draft="renameDraft"
         :dragging-id="draggingId"
+        :focused-id="focusedId"
         @select="(id) => emit('select', id)"
         @create="(id) => emit('create', id)"
         @toggle="(id) => emit('toggle', id)"
@@ -202,6 +224,8 @@ function onDragEnd() {
         @drag-start="(id) => emit('dragStart', id)"
         @drag-end="emit('dragEnd')"
         @drop="(target, position) => emit('drop', target, position)"
+        @navigate="(id, action) => emit('navigate', id, action)"
+        @row-focus="(id) => emit('rowFocus', id)"
       />
     </div>
   </div>
@@ -226,6 +250,14 @@ function onDragEnd() {
 
 .page-row:hover {
   background: var(--lb-surface-hover);
+}
+
+/* The row is the tree's keyboard surface; the global ring only covers native
+   controls, so focus was invisible on this div. Keep the ring inside the row so
+   a scroll container never clips it. */
+.page-row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 70%, white);
+  outline-offset: -2px;
 }
 
 /* Selection is a paper highlight, not a state color: the row darkens one step
@@ -311,6 +343,27 @@ function onDragEnd() {
   .page-row__action,
   .page-row__menu {
     opacity: 1;
+  }
+}
+
+/* Touch: keep the desktop visual density but give fingers a 44px row and
+   comfortably separated 36px controls. */
+@media (pointer: coarse) {
+  .page-row {
+    grid-template-columns: 24px 18px minmax(0, 1fr) 36px 36px;
+    gap: 4px;
+    min-height: 44px;
+  }
+
+  .page-row__toggle {
+    width: 24px;
+    height: 44px;
+  }
+
+  .page-row__action,
+  .page-row__menu {
+    width: 36px;
+    height: 36px;
   }
 }
 

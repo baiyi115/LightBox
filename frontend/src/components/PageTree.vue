@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { toast } from '@/utils/toast'
 import { ArrowUpToLine, FileText, Pencil, Plus, Trash2 } from '@lucide/vue'
@@ -10,7 +10,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { runAsyncAction } from '@/utils/asyncAction'
 import type { NoteTreeNode } from '@/types/api'
 import PageTreeItem from './PageTreeItem.vue'
-import type { PageDropPosition } from '@/utils/noteTree'
+import { flattenVisibleNoteTree, type PageDropPosition, type PageTreeNavigation } from '@/utils/noteTree'
 
 const workspace = useWorkspaceStore()
 const runtime = useRuntimeContextStore()
@@ -22,6 +22,10 @@ const expandedIds = ref<Set<number>>(readExpandedIds())
 const renamingId = ref<number | null>(null)
 const renameDraft = ref('')
 const draggingId = ref<number | null>(null)
+const treeBodyRef = ref<HTMLElement | null>(null)
+const focusedId = ref<number | null>(null)
+
+const visibleNodes = computed(() => flattenVisibleNoteTree(noteTree.value, expandedIds.value))
 
 watch(
   [noteTree, activeNoteId],
@@ -37,6 +41,48 @@ watch(
 watch(expandedIds, (value) => {
   localStorage.setItem(EXPANDED_KEY, JSON.stringify([...value]))
 })
+
+// One row owns the tree's Tab stop. Keep it on a row that is still rendered,
+// and fall back to the open note (or the first page) when it disappears.
+watch(
+  [visibleNodes, activeNoteId],
+  ([nodes, noteId]) => {
+    if (!nodes.length) {
+      focusedId.value = null
+      return
+    }
+    if (focusedId.value != null && nodes.some((node) => node.id === focusedId.value)) return
+    focusedId.value = (nodes.find((node) => node.id === noteId) ?? nodes[0]).id
+  },
+  { immediate: true },
+)
+
+function focusRow(noteId: number | null) {
+  if (noteId == null) return
+  focusedId.value = noteId
+  void nextTick(() => {
+    const row = treeBodyRef.value?.querySelector<HTMLElement>(`[data-page-id="${noteId}"]`)
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function navigate(noteId: number, action: PageTreeNavigation) {
+  const nodes = visibleNodes.value
+  const index = nodes.findIndex((node) => node.id === noteId)
+  if (index < 0) return
+  const current = nodes[index]
+  let target: number | null = null
+  if (action === 'next') target = nodes[index + 1]?.id ?? null
+  else if (action === 'previous') target = nodes[index - 1]?.id ?? null
+  else if (action === 'first') target = nodes[0]?.id ?? null
+  else if (action === 'last') target = nodes[nodes.length - 1]?.id ?? null
+  else if (action === 'parent') target = current.parentId
+  else if (action === 'firstChild' && current.expanded && nodes[index + 1]?.parentId === noteId) {
+    target = nodes[index + 1].id
+  }
+  focusRow(target)
+}
 
 function readExpandedIds() {
   try {
@@ -236,7 +282,7 @@ function selectPage(noteId: number) {
       </button>
     </div>
 
-    <div v-loading="treeLoading" class="page-tree__body" role="tree">
+    <div ref="treeBodyRef" v-loading="treeLoading" class="page-tree__body" role="tree">
       <div v-if="noteTree.length === 0 && !treeLoading" class="page-tree__empty lb-empty-state lb-empty-state--compact">
         <strong>还没有页面</strong>
         <p>新建一个页面开始记录。</p>
@@ -251,6 +297,7 @@ function selectPage(noteId: number) {
         :renaming-id="renamingId"
         :rename-draft="renameDraft"
         :dragging-id="draggingId"
+        :focused-id="focusedId"
         @select="selectPage"
         @create="createChildPage"
         @toggle="toggle"
@@ -261,6 +308,8 @@ function selectPage(noteId: number) {
         @drag-start="startDrag"
         @drag-end="endDrag"
         @drop="dropOn"
+        @navigate="navigate"
+        @row-focus="focusedId = $event"
       />
       <div v-if="draggingId != null" class="page-tree__root-drop" @dragover.prevent @drop.prevent.stop="dropOnRoot">
         移到顶层

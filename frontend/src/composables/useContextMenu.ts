@@ -17,6 +17,8 @@ export const contextMenuState = reactive({
   x: 0,
   y: 0,
   items: [] as ContextMenuItem[],
+  /** Keyboard-activated menus take focus; pointer-opened ones leave it put. */
+  focusOnOpen: false,
 })
 
 export function showContextMenu(event: MouseEvent, items: ContextMenuItem[]) {
@@ -25,6 +27,8 @@ export function showContextMenu(event: MouseEvent, items: ContextMenuItem[]) {
   contextMenuState.x = event.clientX
   contextMenuState.y = event.clientY
   contextMenuState.items = items
+  // `detail` is 0 for a right-click and for a keyboard-activated button.
+  contextMenuState.focusOnOpen = event.detail === 0
   contextMenuState.open = true
 }
 

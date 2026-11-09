@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Clock, FileText, Plus, Search, Sparkles, Star, Trash2, X } from '@lucide/vue'
 import { searchNotes } from '@/api/search'
+import { useEscapeLayer } from '@/composables/useEscapeLayer'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { isComposingKey } from '@/utils/keyboard'
 import type { NoteSearchItem, NoteSummary } from '@/types/api'
@@ -84,21 +85,14 @@ watch(keyword, (value) => {
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
   searchController?.abort()
-  window.removeEventListener('keydown', onWindowKeydown)
 })
 
-// Escape is handled at the window level: the dialog is teleported and the
-// focus trap can hand focus back to the trigger while the dialog is still open.
-function onWindowKeydown(event: KeyboardEvent) {
-  // Escape is also how an IME dismisses its candidate window; closing the
-  // palette then would throw away the query mid-composition.
-  if (isComposingKey(event)) return
-  if (event.key !== 'Escape' || !props.modelValue) return
-  event.stopPropagation()
-  close()
-}
-
-onMounted(() => window.addEventListener('keydown', onWindowKeydown))
+// Escape belongs to the topmost overlay: the palette closes itself and leaves
+// whatever sits behind it (the agent panel, the mobile drawer) untouched.
+useEscapeLayer(
+  () => props.modelValue,
+  () => close(),
+)
 
 function close() {
   emit('update:modelValue', false)
@@ -171,6 +165,21 @@ const navigableItems = computed(() => {
     return [...cmds, ...recents]
   }
   return []
+})
+
+// Combobox state for assistive tech: the palette exposes the result list as a
+// listbox and points at the highlighted option instead of leaving the arrow-key
+// selection purely visual.
+const hasResultList = computed(() => searchResults.value.length > 0)
+const activeDescendant = computed(() =>
+  hasResultList.value && highlightedIndex.value >= 0 ? `search-option-${highlightedIndex.value}` : undefined,
+)
+
+const resultAnnouncement = computed(() => {
+  if (loading.value) return '正在搜索'
+  if (searchError.value) return '搜索失败'
+  if (!searched.value) return ''
+  return searchResults.value.length ? `找到 ${searchResults.value.length} 条结果` : '没有找到相关笔记'
 })
 
 function onSearchKeydown(event: KeyboardEvent) {
@@ -252,7 +261,12 @@ function escapeHtml(value: string) {
             name="search-notes"
             type="search"
             autocomplete="off"
+            role="combobox"
             aria-label="搜索笔记"
+            aria-autocomplete="list"
+            :aria-expanded="hasResultList ? 'true' : 'false'"
+            aria-controls="search-result-list"
+            :aria-activedescendant="activeDescendant"
             placeholder="搜索页面、段落和关键词…"
             @keydown="onSearchKeydown"
           />
@@ -263,6 +277,7 @@ function escapeHtml(value: string) {
         </header>
 
         <div class="search-dialog__body lb-scroll">
+          <p class="lb-sr-only" role="status" aria-live="polite">{{ resultAnnouncement }}</p>
           <!-- AI RAG Ask Card / Quick Trigger -->
           <div v-if="keyword.trim()" class="search-ai-container">
             <button type="button" class="ai-trigger-btn" @click="askAgent">
@@ -289,11 +304,14 @@ function escapeHtml(value: string) {
           <div v-else-if="searchResults.length" class="search-groups">
             <section v-if="searchResults.length">
               <div class="command-section__label">页面</div>
-              <ul class="search-results">
+              <ul id="search-result-list" class="search-results" role="listbox" aria-label="搜索结果">
                 <li v-for="(item, index) in searchResults" :key="item.noteId">
                   <button
+                    :id="`search-option-${index}`"
                     type="button"
                     class="search-result"
+                    role="option"
+                    :aria-selected="highlightedIndex === index ? 'true' : 'false'"
                     :class="{ 'is-active': highlightedIndex === index }"
                     @mouseenter="highlightedIndex = index"
                     @click="openNote(item.noteId, keyword)"
@@ -322,19 +340,41 @@ function escapeHtml(value: string) {
           <div v-else class="command-home">
             <section class="command-section">
               <div class="command-section__label">快速操作</div>
-              <button type="button" @click="runCommand('new-note')">
+              <button
+                id="search-option-0"
+                type="button"
+                :class="{ 'is-active': highlightedIndex === 0 }"
+                @click="runCommand('new-note')"
+              >
                 <Plus :size="15" /><span>新建页面</span><kbd>Ctrl N</kbd>
               </button>
-              <button type="button" @click="runCommand('open-ai')">
+              <button
+                id="search-option-1"
+                type="button"
+                :class="{ 'is-active': highlightedIndex === 1 }"
+                @click="runCommand('open-ai')"
+              >
                 <Sparkles :size="15" /><span>打开 LightBox AI</span><kbd>Ctrl ⇧ A</kbd>
               </button>
-              <button type="button" @click="runCommand('open-trash')">
+              <button
+                id="search-option-2"
+                type="button"
+                :class="{ 'is-active': highlightedIndex === 2 }"
+                @click="runCommand('open-trash')"
+              >
                 <Trash2 :size="15" /><span>打开回收站</span>
               </button>
             </section>
             <section v-if="recentNotes.length" class="command-section">
               <div class="command-section__label"><Clock :size="15" />最近页面</div>
-              <button v-for="note in recentNotes" :key="note.id" type="button" @click="openNote(note.id)">
+              <button
+                v-for="(note, index) in recentNotes"
+                :id="`search-option-${3 + index}`"
+                :key="note.id"
+                type="button"
+                :class="{ 'is-active': highlightedIndex === 3 + index }"
+                @click="openNote(note.id)"
+              >
                 <span class="search-result__mark" aria-hidden="true">
                   <Star v-if="note.pinned" :size="15" fill="currentColor" />
                   <Clock v-else :size="15" />
@@ -365,6 +405,7 @@ function escapeHtml(value: string) {
 .search-dialog {
   width: min(640px, calc(100vw - 32px));
   max-height: min(620px, 72vh);
+  max-height: min(620px, 72dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -382,6 +423,13 @@ function escapeHtml(value: string) {
   padding: 0 var(--lb-space-4);
   border-bottom: 1px solid var(--lb-border);
   color: var(--lb-text-muted);
+  transition: border-color var(--lb-motion-fast);
+}
+
+/* The field is the dialog's whole purpose and opened focused, so the underline
+   carries the focus state instead of a box ring around a borderless input. */
+.search-dialog__header:focus-within {
+  border-bottom-color: var(--lb-accent);
 }
 
 .search-dialog__header input {
@@ -425,7 +473,7 @@ kbd {
   padding: 2px 6px;
   color: var(--lb-text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .search-dialog__body {
@@ -484,7 +532,6 @@ kbd {
 
 .search-results button:hover,
 .search-results button:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
 }
 
@@ -499,7 +546,7 @@ kbd {
   align-items: center;
   gap: 6px;
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .search-result__path {
@@ -546,7 +593,7 @@ kbd {
   gap: 5px;
   padding: 0 10px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -570,7 +617,6 @@ kbd {
 
 .command-section > button:hover,
 .command-section > button:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
@@ -631,7 +677,7 @@ kbd {
 }
 
 .ai-trigger-kbd {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: var(--lb-radius-sm);
   background: var(--lb-surface);
@@ -647,6 +693,7 @@ kbd {
   .search-dialog {
     width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
   }
 
   .search-dialog__header input {
@@ -655,6 +702,13 @@ kbd {
 
   kbd {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .search-result,
+  .command-section > button {
+    min-height: 48px;
   }
 }
 </style>

@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
 .brand-mark small {
   margin-top: 2px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .brand-mark > span:not(.brand-mark__logo) {
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
   height: 24px;
   padding: 4px 8px 0;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -610,6 +610,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 6px 8px 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--lb-border-light);
 }
 
@@ -637,7 +638,6 @@ onBeforeUnmount(() => {
 
 .sidebar-theme:hover,
 .sidebar-theme:focus-visible {
-  outline: 0;
   background: var(--lb-surface-hover);
   color: var(--lb-text-strong);
 }
@@ -645,6 +645,20 @@ onBeforeUnmount(() => {
 @media (max-width: 768px) {
   .sidebar-collapse-control {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .brand-mark,
+  .nav-row,
+  .quick-action,
+  .account-menu__item {
+    min-height: 40px;
+  }
+
+  .sidebar-theme {
+    width: 40px;
+    height: 40px;
   }
 }
 </style>

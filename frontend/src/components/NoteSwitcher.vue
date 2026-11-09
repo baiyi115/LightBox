@@ -276,7 +276,7 @@ function loadMore() {
   margin-top: 2px;
   overflow: hidden;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -456,7 +456,7 @@ function summarizeCodeBlock(code: string) {
   border-radius: 999px;
   background: var(--lb-surface-hover);
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -486,7 +486,7 @@ function summarizeCodeBlock(code: string) {
   gap: 4px;
   margin-top: 7px;
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .revision-actions {

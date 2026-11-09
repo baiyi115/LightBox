@@ -30,19 +30,30 @@ const form = reactive({
   email: '',
 })
 
+const errors = reactive({
+  username: '',
+  password: '',
+  email: '',
+})
+
+// Errors live next to their field and the first one takes focus, instead of a
+// toast that vanishes before the user can read it.
+function validate(): boolean {
+  errors.username = form.username.trim() ? '' : '请输入用户名'
+  errors.password = form.password ? '' : '请输入密码'
+  errors.email = mode.value === 'register' && !form.email.trim() ? '请输入邮箱' : ''
+  const firstInvalid = (['username', 'password', 'email'] as const).find((field) => errors[field])
+  if (!firstInvalid) return true
+  document.getElementById(firstInvalid)?.focus()
+  return false
+}
+
 function switchMode(next: 'login' | 'register') {
   mode.value = next
 }
 
 async function submit() {
-  if (!form.username || !form.password) {
-    toast.warning('请输入用户名和密码')
-    return
-  }
-  if (mode.value === 'register' && !form.email) {
-    toast.warning('请输入邮箱')
-    return
-  }
+  if (!validate()) return
 
   loading.value = true
   try {
@@ -79,7 +90,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-app px-6 py-16">
+  <div class="flex min-h-dvh items-center justify-center bg-app px-6 py-16">
     <div class="w-full max-w-[340px]">
       <div class="mb-9 flex flex-col items-center text-center">
         <img
@@ -89,7 +100,9 @@ async function submit() {
           height="44"
           alt="LightBox"
         />
-        <h1 class="text-[22px] leading-[1.3] font-semibold tracking-[-0.01em] text-text-strong">拾光 LightBox</h1>
+        <h1 class="text-[22px] leading-[1.3] font-semibold tracking-[-0.01em] text-text-strong text-balance">
+          拾光 LightBox
+        </h1>
         <p class="mt-1.5 text-[13px] text-text-muted">个人 Markdown 知识库</p>
       </div>
 
@@ -117,10 +130,18 @@ async function submit() {
             id="username"
             v-model="form.username"
             name="username"
-            placeholder="输入用户名"
+            placeholder="输入用户名…"
             autocomplete="username"
-            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
+            spellcheck="false"
+            :aria-invalid="Boolean(errors.username)"
+            aria-describedby="username-error"
+            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)] max-sm:text-[16px]"
+            :class="{ 'border-destructive': errors.username }"
+            @input="errors.username = ''"
           />
+          <p v-if="errors.username" id="username-error" class="m-0 text-[12px] text-destructive" role="alert">
+            {{ errors.username }}
+          </p>
         </div>
 
         <div class="grid gap-1.5">
@@ -133,7 +154,11 @@ async function submit() {
               :type="passwordVisible ? 'text' : 'password'"
               placeholder="输入密码"
               :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-              class="h-[42px] rounded-sm border-border bg-surface px-3 pr-11 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
+              :aria-invalid="Boolean(errors.password)"
+              aria-describedby="password-error"
+              class="h-[42px] rounded-sm border-border bg-surface px-3 pr-11 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)] max-sm:text-[16px]"
+              :class="{ 'border-destructive': errors.password }"
+              @input="errors.password = ''"
             />
             <button
               type="button"
@@ -145,6 +170,9 @@ async function submit() {
               <component :is="passwordVisible ? EyeOff : Eye" class="size-4" />
             </button>
           </div>
+          <p v-if="errors.password" id="password-error" class="m-0 text-[12px] text-destructive" role="alert">
+            {{ errors.password }}
+          </p>
         </div>
 
         <div v-if="mode === 'register'" class="grid gap-1.5">
@@ -154,10 +182,18 @@ async function submit() {
             v-model="form.email"
             name="email"
             type="email"
-            placeholder="输入邮箱"
+            placeholder="输入邮箱…"
             autocomplete="email"
-            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)]"
+            spellcheck="false"
+            :aria-invalid="Boolean(errors.email)"
+            aria-describedby="email-error"
+            class="h-[42px] rounded-sm border-border bg-surface px-3 text-[14px] shadow-none placeholder:text-text-faint focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-[var(--lb-accent-ring)] max-sm:text-[16px]"
+            :class="{ 'border-destructive': errors.email }"
+            @input="errors.email = ''"
           />
+          <p v-if="errors.email" id="email-error" class="m-0 text-[12px] text-destructive" role="alert">
+            {{ errors.email }}
+          </p>
         </div>
 
         <Button

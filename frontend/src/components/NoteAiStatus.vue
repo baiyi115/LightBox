@@ -226,7 +226,6 @@ onBeforeUnmount(() => {
 
 .ai-status__action:hover:not(:disabled),
 .ai-status__action:focus-visible:not(:disabled) {
-  outline: 0;
   color: var(--lb-text-strong);
   background: var(--lb-surface-hover);
 }
@@ -239,7 +238,7 @@ onBeforeUnmount(() => {
 .ai-status__hint,
 .ai-status__note {
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -257,7 +256,7 @@ onBeforeUnmount(() => {
 .ai-status__meta {
   margin: 6px 0 0;
   color: var(--lb-text-faint);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ai-status__error {
@@ -311,7 +310,7 @@ onBeforeUnmount(() => {
   background: var(--lb-surface-hover);
   padding: 1px 7px;
   color: var(--lb-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
