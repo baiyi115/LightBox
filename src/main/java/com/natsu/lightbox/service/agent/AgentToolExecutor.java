@@ -66,12 +66,23 @@ public class AgentToolExecutor {
             AgentConversationService.AgentTurn turn,
             Long runId) {
         try {
+            if ("get_note_content".equals(toolCall.name())) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);
+                Long noteId = readLong(args, "note_id");
+                if (noteId == null || noteId <= 0) throw new IllegalArgumentException("Invalid note_id");
+                // Must precede exact-cache lookup as well as snapshot lookup.
+                noteService.requireActiveNoteAccess(noteId);
+            }
             String cacheKey = null;
             if (List.of("search_notes", "get_note_content", "list_notes").contains(toolCall.name())) {
                 Object canonical = canonicalJson(objectMapper.readValue(toolCall.arguments(), Object.class));
                 cacheKey = toolCall.name() + objectMapper.writeValueAsString(canonical);
                 String cached = runMetadata.cachedRead(cacheKey);
-                if (cached != null) return cached;
+                if (cached != null) {
+                    requireEvidenceAccess(runMetadata);
+                    return cached;
+                }
             }
             String result = executeUncached(toolCall, userId, eventConsumer, runMetadata, turn, runId);
             if (cacheKey != null && !result.startsWith("Tool execution error")) runMetadata.cacheRead(cacheKey, result);
@@ -112,7 +123,7 @@ public class AgentToolExecutor {
                 }
                 runMetadata.addReferences(refs);
                 eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(refs)));
-                return renderSearchResult(refs);
+                return renderSearchResult(refs, runMetadata, toolCall.id());
             }
             case "get_note_content": {
                 @SuppressWarnings("unchecked")
@@ -121,17 +132,13 @@ public class AgentToolExecutor {
                 NoteDetailResponse note = runMetadata.readNote(noteId);
                 if (note == null) {
                     note = noteService.getFreshNoteDetail(noteId);
-                    runMetadata.rememberNote(note);
+                    note = runMetadata.rememberNote(note);
                 }
                 AiSearchReference ref = new AiSearchReference(note.getId(), note.getTitle(), "Read note content");
                 runMetadata.addReferences(List.of(ref));
                 eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(List.of(ref))));
-                String page = AgentTextPage.render(
-                        note.getContentMd(),
-                        nonNegativeInt(args, "offset", 0),
-                        "Note [" + noteId + "] version=" + note.getVersion(),
-                        contextBudget);
-                runMetadata.readPage(noteId, page);
+                String page = renderEvidencePage(note, nonNegativeInt(args, "offset", 0), runMetadata);
+                runMetadata.readPage(noteId, page, toolCall.id());
                 return page;
             }
             case "list_notes": {
@@ -247,6 +254,57 @@ public class AgentToolExecutor {
         return action.getNoteId();
     }
 
+    private String renderEvidencePage(NoteDetailResponse note, int offset, AgentRunMetadata metadata) {
+        String source = text(note.getContentMd());
+        String page = AgentTextPage.render(
+                source, offset, "Note [" + note.getId() + "] version=" + note.getVersion(), contextBudget);
+        int end = offset
+                + Math.min(
+                        AgentEvidenceLedger.MAX_EXCERPT,
+                        page.substring(page.indexOf("\nNote content: ") + 15).length());
+        if (end > offset
+                && end < source.length()
+                && Character.isHighSurrogate(source.charAt(end - 1))
+                && Character.isLowSurrogate(source.charAt(end))) end--;
+        while (true) {
+            String excerpt = source.substring(offset, end);
+            String id = metadata.evidenceId(note, offset, excerpt);
+            String result = "Note [" + note.getId() + "] version=" + note.getVersion()
+                    + " offset=" + offset + " next_offset=" + (end < source.length() ? end : "null")
+                    + " has_more=" + (end < source.length()) + " total_chars=" + source.length()
+                    + (id == null ? "" : " [" + id + "]") + "\nNote content: " + excerpt;
+            if (contextBudget.estimateTokens(result) <= contextBudget.maxToolResultTokens()) return result;
+            if (end <= offset) throw new IllegalArgumentException("Tool budget too small for evidence page");
+            end = Math.max(offset, end - 16);
+            if (end > offset
+                    && end < source.length()
+                    && Character.isHighSurrogate(source.charAt(end - 1))
+                    && Character.isLowSurrogate(source.charAt(end))) end--;
+        }
+    }
+
+    public AgentMessage currentNoteContext(Long noteId, AgentRunMetadata metadata) {
+        if (noteId == null) return null;
+        try {
+            NoteDetailResponse note = noteService.getFreshNoteDetail(noteId);
+            metadata.rememberNote(note);
+            String source = text(note.getContentMd());
+            String excerpt = AgentEvidenceLedger.safePrefix(source, Math.min(2000, source.length()));
+            String id = metadata.evidenceId(note, 0, excerpt);
+            AgentMessage message = AgentMessage.user("Current note context: note_id: " + noteId
+                    + " title: " + text(note.getTitle()) + " version=" + note.getVersion()
+                    + (id == null ? "" : " [" + id + "]") + "\nNote content: " + excerpt);
+            message.setToolCallName("current_note_evidence");
+            return message;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    public void requireEvidenceAccess(AgentRunMetadata metadata) {
+        for (Long id : metadata.sourceIds()) noteService.requireActiveNoteAccess(id);
+    }
+
     public AgentMessage currentNoteContext(Long noteId) {
         if (noteId == null) {
             return null;
@@ -333,13 +391,13 @@ public class AgentToolExecutor {
     }
 
     /** Keep the hit list ahead of body text so truncation does not hide later references. */
-    private String renderSearchResult(List<AiSearchReference> refs) {
+    private String renderSearchResult(List<AiSearchReference> refs, AgentRunMetadata metadata, String callId) {
         int budget = contextBudget.maxToolResultTokens();
         String nl = System.lineSeparator();
         StringBuilder sb = new StringBuilder();
         sb.append("Found ")
                 .append(refs.size())
-                .append(" notes. Cite them with their exact [noteId]:")
+                .append(" notes. Candidate IDs are discovery leads, not evidence citations:")
                 .append(nl);
 
         // Titles and excerpts fit first: a summary question is answerable from these alone.
@@ -367,21 +425,41 @@ public class AgentToolExecutor {
             if (withContent >= Math.min(listed, SEARCH_CONTENT_NOTE_LIMIT)) {
                 break;
             }
-            String header = "Content [" + ref.noteId() + "]:" + nl;
-            int remaining = budget - contextBudget.estimateTokens(sb.toString() + header + nl);
-            if (remaining < 128) {
-                break;
-            }
-            String content = readNoteContent(ref.noteId(), SEARCH_CONTENT_CHAR_LIMIT);
-            if (content.isEmpty()) {
+            NoteDetailResponse note;
+            try {
+                NoteDetailResponse fresh = noteService.getFreshNoteDetail(ref.noteId());
+                note = metadata.readNote(ref.noteId());
+                if (note == null) note = metadata.rememberNote(fresh);
+            } catch (Exception ex) {
                 continue;
             }
+            if (note == null
+                    || note.getContentMd() == null
+                    || note.getContentMd().isEmpty()) continue;
+            String source = note.getContentMd();
+            int end = Math.min(source.length(), SEARCH_CONTENT_CHAR_LIMIT);
+            if (end > 0 && end < source.length() && Character.isHighSurrogate(source.charAt(end - 1))) end--;
+            String header = "Content [" + ref.noteId() + "] version=" + note.getVersion() + " offset=0:" + nl;
+            int remaining = budget - contextBudget.estimateTokens(sb.toString() + header + nl);
+            if (remaining < 128) break;
+            String content = contextBudget.limitToTokenBudget(source.substring(0, end), remaining);
+            int suffix = content.indexOf("\n...[truncated]");
+            if (suffix >= 0) content = content.substring(0, suffix);
+            int finalEnd = 0;
+            while (finalEnd < content.length()
+                    && finalEnd < source.length()
+                    && content.charAt(finalEnd) == source.charAt(finalEnd)) finalEnd++;
+            content = content.substring(0, finalEnd);
+            String citation = metadata.evidenceId(note, 0, content);
+            if (citation != null) header += "Evidence [" + citation + "]\nNote content: ";
+            remaining = budget - contextBudget.estimateTokens(sb.toString() + header + nl);
+            if (remaining < 128) break;
             content = contextBudget.limitToTokenBudget(content, remaining);
-            // Token estimates round ASCII groups, so check the assembled result too.
-            if (contextBudget.estimateTokens(sb.toString() + header + content + nl) > budget) {
-                break;
-            }
+            int truncation = content.indexOf("\n...[truncated]");
+            if (truncation >= 0) content = content.substring(0, truncation);
+            if (contextBudget.estimateTokens(sb.toString() + header + content + nl) > budget) break;
             sb.append(header).append(content).append(nl);
+            metadata.readRange(ref.noteId(), note.getVersion(), 0, content.length(), source.length(), callId);
             withContent++;
         }
         return contextBudget.limitToTokenBudget(sb.toString(), budget);

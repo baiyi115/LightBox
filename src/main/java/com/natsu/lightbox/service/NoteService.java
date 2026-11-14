@@ -71,6 +71,9 @@ public class NoteService {
     private final ImageService imageService;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.natsu.lightbox.mapper.AgentMessageMapper agentEvidenceMessages;
+
     public NoteService(
             NoteMapper noteMapper,
             NoteTagMapper noteTagMapper,
@@ -293,6 +296,7 @@ public class NoteService {
             throw conflict(noteId, "Note has been modified concurrently, please reload and retry");
         }
         noteShareService.disableShare(noteId, userId);
+        if (agentEvidenceMessages != null) agentEvidenceMessages.deleteEvidenceForNote(userId, noteId);
         mutationSideEffects.afterDelete(noteId, userId);
     }
 
@@ -328,6 +332,7 @@ public class NoteService {
         Long userId = SecurityUtils.getCurrentUserId();
         NoteEntity noteEntity = getNoteByUser(noteId, userId);
         noteShareService.disableShare(noteId, userId);
+        if (agentEvidenceMessages != null) agentEvidenceMessages.deleteEvidenceForNote(userId, noteId);
 
         // Collect every image embedded in the note and its revisions before the
         // rows disappear; images still referenced elsewhere survive the cleanup.
@@ -627,6 +632,17 @@ public class NoteService {
     public NoteDetailResponse getFreshNoteDetail(Long noteId) {
         Long userId = SecurityUtils.getCurrentUserId();
         return toDetailResponse(getActiveNoteByUser(noteId, userId));
+    }
+
+    /** Lightweight live access check before an Agent returns a pinned snapshot or cached page. */
+    public void requireActiveNoteAccess(Long noteId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        NoteEntity note = noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
+                .select(NoteEntity::getId)
+                .eq(NoteEntity::getId, noteId)
+                .eq(NoteEntity::getUserId, userId)
+                .isNull(NoteEntity::getDeletedAt));
+        if (note == null) throw new BusinessException(ResultCode.NOT_FOUND, "Note does not exist");
     }
 
     private NoteDetailResponse toDetailResponse(NoteEntity noteEntity) {

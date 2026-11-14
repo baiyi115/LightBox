@@ -1,12 +1,10 @@
 import axios from 'axios'
 import type { AgentActionRequest } from '@/api/agent'
-import { isHandledError } from '@/utils/handledError'
-
-export interface AgentSource {
-  noteId: number
-  title: string
-  excerpt?: string
-}
+import { isHandledError } from './handledError.ts'
+import { normalizeSources } from './agentCitation.ts'
+export { normalizeSources, mergeSources } from './agentCitation.ts'
+export type { AgentSource } from './agentCitation.ts'
+import type { AgentSource } from './agentCitation.ts'
 
 export interface ToolStep {
   id: string
@@ -31,33 +29,12 @@ export function parseAction(raw: string) {
   }
 }
 
-export function normalizeSources(values?: Array<Partial<AgentSource>>) {
-  if (!Array.isArray(values)) return []
-  return values
-    .filter((item) => Number.isFinite(item.noteId) && typeof item.title === 'string')
-    .map((item) => ({
-      noteId: Number(item.noteId),
-      title: item.title || '未命名笔记',
-      excerpt: typeof item.excerpt === 'string' ? item.excerpt : undefined,
-    }))
-}
-
 export function parseSources(raw: string) {
   try {
-    return normalizeSources(JSON.parse(raw) as Array<Partial<AgentSource>>)
+    return normalizeSources(JSON.parse(raw))
   } catch {
     return []
   }
-}
-
-export function mergeSources(current: AgentSource[], next: AgentSource[]) {
-  const result = [...current]
-  for (const source of next) {
-    const index = result.findIndex((item) => item.noteId === source.noteId)
-    if (index >= 0) result[index] = source
-    else result.push(source)
-  }
-  return result
 }
 
 export function parseMetadata(raw?: string | null) {

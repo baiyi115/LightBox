@@ -2,35 +2,21 @@
 import { computed } from 'vue'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
+import { findCitation, type AgentSource } from '@/utils/agentCitation'
 
-interface Source {
-  noteId: number
-  title: string
-  excerpt?: string
-  index?: number
-}
+const props = defineProps<{
+  content: string
+  sources: AgentSource[]
+}>()
+const emit = defineEmits<{ openCitation: [citationId: string] }>()
 
-const props = withDefaults(
-  defineProps<{
-    content: string
-    sources: Source[]
-    unavailableNoteIds?: number[]
-  }>(),
-  {
-    unavailableNoteIds: () => [],
-  },
-)
-const emit = defineEmits<{ openNote: [noteId: number] }>()
-
-/** Citations are note ids in brackets, e.g. `[13848]`. */
-const NOTE_REFERENCE = /^\[(\d+)]/
+const NOTE_REFERENCE = /^\[(E[1-9]\d*_[1-9]\d*)]/
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
 /**
- * Turn `[123]` into a chip instead of literal text. Registered before the `link`
- * rule so a citation inside a table cell or list item still wins, except when it
- * is followed by `(`, which makes it a real markdown link.
+ * Turn registered `[E7_1]` evidence ids into chips. Legacy numbers remain text.
+ * Registered before `link` for table/list citations, except markdown links.
  */
 md.inline.ruler.before('link', 'note_reference', (state, silent) => {
   if (state.src.charCodeAt(state.pos) !== 0x5b) return false
@@ -45,22 +31,13 @@ md.inline.ruler.before('link', 'note_reference', (state, silent) => {
 })
 
 md.renderer.rules.note_reference = (tokens, index) => {
-  const label = `[${tokens[index].content}]`
-  const numeric = Number(tokens[index].content)
-  const source = props.sources.find((item) => item.noteId === numeric || item.index === numeric)
+  const citationId = tokens[index].content
+  const label = `[${citationId}]`
+  const source = findCitation(props.sources, citationId)
   if (!source) return md.utils.escapeHtml(label)
-  const unavailable = props.unavailableNoteIds.includes(source.noteId)
-  const preview = unavailable
-    ? '该引用已删除或无权访问'
-    : source.excerpt
-      ? `${source.title}\n${source.excerpt}`
-      : source.title
-  const attributes = unavailable
-    ? `aria-disabled="true" title="${md.utils.escapeHtml(preview)}"`
-    : `data-note-id="${source.noteId}"`
   return (
-    `<button type="button" class="reference${unavailable ? ' unavailable' : ''}" ${attributes}>` +
-    `${md.utils.escapeHtml(label)}<span class="reference-preview">${md.utils.escapeHtml(preview)}</span></button>`
+    `<button type="button" class="reference" data-citation-id="${md.utils.escapeHtml(citationId)}" ` +
+    `title="从服务器核验引用证据">${md.utils.escapeHtml(label)}</button>`
   )
 }
 
@@ -89,9 +66,8 @@ const html = computed(() =>
 
 function onReferenceClick(event: MouseEvent) {
   const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>('.reference')
-  if (!chip?.dataset.noteId) return
-  const noteId = Number(chip.dataset.noteId)
-  if (Number.isFinite(noteId)) emit('openNote', noteId)
+  const citationId = chip?.dataset.citationId
+  if (citationId && findCitation(props.sources, citationId)) emit('openCitation', citationId)
 }
 </script>
 

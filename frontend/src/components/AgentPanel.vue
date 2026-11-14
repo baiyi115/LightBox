@@ -55,6 +55,8 @@ import AgentActionCard from '@/components/agent/AgentActionCard.vue'
 import AgentHistoryDrawer from '@/components/agent/AgentHistoryDrawer.vue'
 import AgentComposer from '@/components/agent/AgentComposer.vue'
 import AgentMarkdown from '@/components/AgentMarkdown.vue'
+import AgentCitationDialog from '@/components/agent/AgentCitationDialog.vue'
+import { findCitation } from '@/utils/agentCitation'
 import { createId } from '@/utils/id'
 
 const props = withDefaults(
@@ -133,6 +135,7 @@ function runFromMoreMenu(action: () => void) {
   action()
 }
 const expandedSources = ref<Set<string>>(new Set())
+const selectedCitation = ref<AgentSource | null>(null)
 /** Tool traces start collapsed: a run can log 150+ steps and a full list buries the answer. */
 const expandedTraces = ref<Set<string>>(new Set())
 const includeCurrentNote = ref(true)
@@ -924,6 +927,7 @@ function stopGenerating() {
 }
 
 function resetAgentRuntime() {
+  selectedCitation.value = null
   viewEpoch += 1
   cancelRecovery()
   messageLoadController?.abort()
@@ -1079,12 +1083,9 @@ function toggleSources(messageId: string) {
   expandedSources.value = next
 }
 
-function referenceUnavailable(noteId: number) {
-  return props.unavailableNoteIds.includes(noteId)
-}
-
-function openReference(noteId: number) {
-  if (!referenceUnavailable(noteId)) emit('open-note', noteId)
+function openReference(message: ChatMessage, citationId: string) {
+  const source = findCitation(message.sources, citationId)
+  if (source) selectedCitation.value = { ...source }
 }
 
 function touchCurrentConversation(query: string) {
@@ -1337,8 +1338,7 @@ function regenerate(messageIndex: number) {
               <AgentMarkdown
                 :content="message.content"
                 :sources="message.sources"
-                :unavailable-note-ids="unavailableNoteIds"
-                @open-note="emit('open-note', $event)"
+                @open-citation="openReference(message, $event)"
               />
               <span v-if="message.status === 'generating'" class="stream-caret" />
             </div>
@@ -1348,24 +1348,25 @@ function regenerate(messageIndex: number) {
               <button type="button" :disabled="generating" @click="regenerate(messageIndex)">重试</button>
             </div>
 
-            <section v-if="message.sources.length" class="message-sources" aria-label="引用笔记">
+            <section v-if="message.sources.length" class="message-sources" aria-label="引用证据">
               <header>
-                <strong>引用笔记</strong>
-                <small>{{ message.sources.length }} 篇</small>
+                <strong>引用证据</strong>
+                <small>{{ message.sources.length }} 条</small>
               </header>
               <button
                 v-for="source in visibleSources(message)"
-                :key="source.noteId"
+                :key="source.citationId"
                 type="button"
-                :class="{ unavailable: referenceUnavailable(source.noteId) }"
-                :aria-disabled="referenceUnavailable(source.noteId)"
-                :title="referenceUnavailable(source.noteId) ? '该引用已删除或无权访问' : `打开 ${source.title}`"
-                @click="openReference(source.noteId)"
+                title="从服务器核验引用证据"
+                @click="openReference(message, source.citationId)"
               >
-                <span class="source-id">{{ source.noteId }}</span>
+                <span class="source-id">{{ source.citationId }}</span>
                 <span class="source-copy">
-                  <strong>{{ referenceUnavailable(source.noteId) ? '引用不可用' : source.title }}</strong>
-                  <small v-if="source.excerpt">{{ source.excerpt }}</small>
+                  <strong>笔记 #{{ source.noteId }}</strong>
+                  <small
+                    >来源版本：{{ source.sourceVersion === undefined ? '未记录' : `v${source.sourceVersion}` }} ·
+                    点击核验</small
+                  >
                 </span>
               </button>
               <button
@@ -1374,7 +1375,7 @@ function regenerate(messageIndex: number) {
                 class="source-toggle"
                 @click="toggleSources(message.id)"
               >
-                {{ expandedSources.has(message.id) ? '收起引用' : `查看全部 ${message.sources.length} 篇` }}
+                {{ expandedSources.has(message.id) ? '收起引用' : `查看全部 ${message.sources.length} 条` }}
               </button>
             </section>
 
@@ -1410,6 +1411,14 @@ function regenerate(messageIndex: number) {
         <X :size="16" />
       </button>
     </div>
+
+    <AgentCitationDialog
+      v-if="selectedCitation"
+      :key="selectedCitation.citationId"
+      :source="selectedCitation"
+      @close="selectedCitation = null"
+      @open-note="emit('open-note', $event)"
+    />
 
     <AgentComposer
       ref="composerComponentRef"

@@ -34,8 +34,10 @@ public class AgentService {
         You are the controlled AI assistant for the user's LightBox notes.
         Use tools to inspect the user's notes instead of inventing their contents or IDs.
         Notes form a page tree; when the user names a parent page, pass its ID as parent_note_id.
-        When answering from note search results or note content, cite the supporting note with its exact ID in
-        square brackets, for example [123]. Do not use result positions such as [1] unless 1 is the actual note ID.
+        When answering from note content use the exact ID of a supplied evidence citation in square brackets,
+        for example [E42_1]. Never invent an ID or use numeric note IDs/result positions as citations.
+        Search titles and excerpts are discovery leads. Only evidence text actually supplied with an E citation
+        may support a clickable citation; a valid ID alone does not prove that your conclusion is supported.
         Create and update actions require user approval; never claim they completed before approval.
         When the user asks to create or modify a note, you MUST call create_note or update_note to prepare the
         confirmation card. Calling these tools does not write data immediately. Do not ask for confirmation only in prose.
@@ -160,12 +162,13 @@ public class AgentService {
             initializingAssistantId = turn.assistantMessageId();
             agentRunService.linkAssistant(runId, turn.assistantMessageId());
             AgentRunMetadata runMetadata = new AgentRunMetadata();
+            runMetadata.initializeEvidence(runId, objectMapper);
 
             List<AgentMessage> turnMessages = new ArrayList<>();
             turnMessages.add(AgentMessage.system(SYSTEM_PROMPT));
             turnMessages.addAll(history);
             AgentMessage userMessage = AgentMessage.user(query);
-            AgentMessage contextMessage = toolExecutor.currentNoteContext(currentNoteId);
+            AgentMessage contextMessage = toolExecutor.currentNoteContext(currentNoteId, runMetadata);
             if (contextMessage != null) {
                 turnMessages.add(contextMessage);
             }
@@ -180,8 +183,12 @@ public class AgentService {
                 recordingConsumer.accept(AgentEvent.thinking("正在思考你的问题…"));
                 while (true) {
                     ensureNotCancelled(cancelled);
+                    toolExecutor.requireEvidenceAccess(runMetadata);
                     List<AgentMessage> requestMessages = contextBudget.fitRequestBudget(
                             turnMessages, userMessage, contextMessage, runMetadata.workingMemory(contextBudget));
+                    runMetadata.observeRequest(requestMessages);
+                    recordingConsumer.accept(
+                            AgentEvent.references(objectMapper.writeValueAsString(runMetadata.evidenceReferences())));
                     String answer = aiClient.chatStream(requestMessages, tools, chunk -> {
                         if (!StringUtils.hasText(chunk)) {
                             return;
@@ -228,13 +235,14 @@ public class AgentService {
                                     AgentEvent.toolResult(completedToolCall.id(), completedToolCall.name(), result));
                         }
                         toolCalls = completedToolCalls;
-
                         turnMessages.add(AgentMessage.assistantWithToolCalls(toolCalls));
                         for (AgentToolCall tc : toolCalls) {
                             AgentMessage toolMessage = AgentMessage.tool(tc.id(), tc.name(), tc.result());
                             turnMessages.add(toolMessage);
                         }
                     } else {
+                        answer = runMetadata.validateAnswer(answer);
+                        runMetadata.stop(runMetadata.hasActions() ? "WAITING_APPROVAL" : "ANSWER_COMPLETED");
                         recordingConsumer.accept(AgentEvent.answer(answer));
                         conversationService.completeAssistant(
                                 turn.assistantMessageId(), answer, metadataJson(runMetadata));

@@ -176,9 +176,12 @@ public class AgentContextBudget {
             contentBudget = 1600;
         }
         String content = limitToTokenBudget(message.getContent(), contentBudget);
-        return "assistant".equals(message.getRole())
+        AgentMessage compacted = "assistant".equals(message.getRole())
                 ? AgentMessage.assistant(content)
                 : "system".equals(message.getRole()) ? AgentMessage.system(content) : AgentMessage.user(content);
+        if ("current_note_evidence".equals(message.getToolCallName()))
+            compacted.setToolCallName("current_note_evidence");
+        return compacted;
     }
 
     private int estimateMessagesTokens(List<AgentMessage> messages) {

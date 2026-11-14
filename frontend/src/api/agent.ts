@@ -1,5 +1,6 @@
 import { expireAuthSession, getToken, request } from './http'
 import type { PageResponse } from '@/types/api'
+import type { AgentCitationEvidence } from '@/utils/agentCitation'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -128,6 +129,15 @@ export interface AgentEventPage {
   hasMore: boolean
   highWatermark: number
   eventsComplete: boolean
+}
+
+export function getAgentCitation(runId: number, citationId: string, signal?: AbortSignal) {
+  return request<AgentCitationEvidence>({
+    url: `/agent/runs/${runId}/citations/${encodeURIComponent(citationId)}`,
+    method: 'get',
+    signal,
+    silent: true,
+  })
 }
 
 export function getAgentRecovery(conversationId: number, signal?: AbortSignal) {

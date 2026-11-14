@@ -92,7 +92,17 @@ public class AgentRunEventWriter {
         String data = event.data();
         if ("tool_call".equals(event.type())) data = "{}";
         else if ("tool_result".equals(event.type())) data = "工具步骤已记录；正文通过证据接口核验。";
-        else if ("action_request".equals(event.type())) {
+        else if ("references".equals(event.type())) {
+            try {
+                var wrapper = json.createObjectNode();
+                wrapper.set("references", json.readTree(data));
+                data = json.readTree(AgentEvidenceService.publicMetadata(wrapper.toString(), json))
+                        .path("references")
+                        .toString();
+            } catch (Exception ex) {
+                data = "[]";
+            }
+        } else if ("action_request".equals(event.type())) {
             try {
                 var action = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(data);
                 action.remove(java.util.List.of("baseContentMd", "contentMd", "contentPreview"));

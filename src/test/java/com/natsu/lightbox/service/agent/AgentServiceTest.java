@@ -696,6 +696,111 @@ class AgentServiceTest {
         verify(pendingActions, never()).save(any());
     }
 
+    @Test
+    void evidenceMustComeFromFittedTextAndKeepInvalidReferencesNoninteractive() throws Exception {
+        var note = NoteDetailResponse.builder()
+                .id(42L)
+                .version(3L)
+                .title("Evidence")
+                .contentMd("alpha😀omega")
+                .build();
+        var ledger = new AgentEvidenceLedger(500L, objectMapper);
+        String id = ledger.register(note, 0, note.getContentMd());
+        ledger.observe(List.of(AgentMessage.user("[" + id + "]\nNote content: alpha😀omega")));
+        assertThat(ledger.snapshots()).isEmpty();
+        ledger.observe(List.of(
+                AgentMessage.tool("read", "get_note_content", "[" + id + "]\nNote content: alpha\n...[truncated]")));
+        assertThat(ledger.snapshots()).hasSize(1);
+        assertThat(ledger.snapshots().get(0).get("excerpt")).isEqualTo("alpha");
+        assertThat(ledger.snapshots().get(0).get("endOffset")).isEqualTo(5);
+        assertThat(ledger.validate("Known [" + id + "] unknown [E500_999]"))
+                .contains("[" + id + "]", "引用未核验")
+                .doesNotContain("[E500_999]");
+        String metadata = objectMapper.writeValueAsString(Map.of(
+                "references",
+                ledger.references(),
+                "evidenceSnapshots",
+                ledger.snapshots(),
+                "tools",
+                List.of(Map.of("input", "raw input", "output", "private body"))));
+        assertThat(AgentEvidenceService.publicMetadata(metadata, objectMapper))
+                .contains(id)
+                .doesNotContain("private body", "raw input", "evidenceSnapshots", "alpha");
+        AgentRunMetadata progress = new AgentRunMetadata();
+        var bad = List.of(AgentToolCall.request("r", "get_note_content", "{}")
+                .withResult("Tool execution error: Invalid note_id"));
+        assertThat(progress.blockedRound(bad)).isFalse();
+        assertThat(progress.blockedRound(bad)).isFalse();
+        assertThat(progress.blockedRound(bad)).isTrue();
+        var review = List.of(AgentToolCall.request("review", "get_task_result", "{\"step\":1}")
+                .withResult("same evidence"));
+        assertThat(progress.blockedRound(review)).isFalse();
+    }
+
+    @Test
+    void evidenceAccessMustRecheckOwnershipVersionAndRetention() throws Exception {
+        var runs = mock(com.natsu.lightbox.mapper.AgentRunMapper.class);
+        var conversations = mock(com.natsu.lightbox.mapper.AgentConversationMapper.class);
+        var messages = mock(com.natsu.lightbox.mapper.AgentMessageMapper.class);
+        var notes = mock(com.natsu.lightbox.mapper.NoteMapper.class);
+        var service = new AgentEvidenceService(runs, conversations, messages, notes, objectMapper);
+        var run = new AgentRunEntity();
+        run.setId(500L);
+        run.setUserId(1L);
+        run.setConversationId(88L);
+        run.setAssistantMessageId(102L);
+        var conversation = new AgentConversationEntity();
+        conversation.setId(88L);
+        conversation.setUserId(1L);
+        var message = new com.natsu.lightbox.entity.AgentMessageEntity();
+        message.setId(102L);
+        message.setConversationId(88L);
+        var source = new com.natsu.lightbox.entity.NoteEntity();
+        source.setId(42L);
+        source.setUserId(1L);
+        source.setVersion(3L);
+        source.setContentMd("evidence😀");
+        var ledger = new AgentEvidenceLedger(500L, objectMapper);
+        String id = ledger.register(
+                NoteDetailResponse.builder()
+                        .id(42L)
+                        .version(3L)
+                        .title("Private title")
+                        .contentMd(source.getContentMd())
+                        .build(),
+                0,
+                source.getContentMd());
+        ledger.observe(List.of(
+                AgentMessage.tool("read", "get_note_content", "[" + id + "]\nNote content: " + source.getContentMd())));
+        var metadata = objectMapper.valueToTree(Map.of("evidenceSnapshots", ledger.snapshots()));
+        message.setMetadataJson(metadata.toString());
+        when(runs.selectById(500L)).thenReturn(run);
+        when(conversations.selectById(88L)).thenReturn(conversation);
+        when(messages.selectById(102L)).thenReturn(message);
+        when(notes.selectById(42L)).thenReturn(source);
+        assertThat(service.getCitation(1L, 500L, id))
+                .containsEntry("locatorStatus", "current")
+                .containsEntry("excerpt", "evidence😀");
+        source.setVersion(4L);
+        assertThat(service.getCitation(1L, 500L, id)).containsEntry("locatorStatus", "stale");
+        source.setDeletedAt(java.time.LocalDateTime.now());
+        assertThat(service.getCitation(1L, 500L, id))
+                .containsEntry("locatorStatus", "unavailable")
+                .doesNotContainKeys("title", "excerpt", "contentHash");
+        source.setDeletedAt(null);
+        source.setUserId(2L);
+        assertThat(service.getCitation(1L, 500L, id)).containsEntry("locatorStatus", "unavailable");
+        source.setUserId(1L);
+        ((com.fasterxml.jackson.databind.node.ObjectNode)
+                        metadata.path("evidenceSnapshots").get(0))
+                .put("expiresAt", "2000-01-01T00:00:00Z");
+        message.setMetadataJson(metadata.toString());
+        assertThat(service.getCitation(1L, 500L, id))
+                .containsEntry("locatorStatus", "expired")
+                .doesNotContainKeys("title", "excerpt");
+        assertThatThrownBy(() -> service.getCitation(2L, 500L, id)).isInstanceOf(BusinessException.class);
+    }
+
     private String toolCall(String name, String arguments) {
         try {
             return objectMapper.writeValueAsString(java.util.Map.of(

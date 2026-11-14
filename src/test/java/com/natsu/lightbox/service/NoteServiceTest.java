@@ -150,6 +150,30 @@ class NoteServiceTest {
     }
 
     @Test
+    void agentSnapshotAccessCheckShouldSelectOnlyOwnedActiveIdWithoutLoadingContent() {
+        NoteEntity note = new NoteEntity();
+        note.setId(101L);
+        when(noteMapper.selectOne(any())).thenReturn(note);
+        noteService.requireActiveNoteAccess(101L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<NoteEntity>> query =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper.class);
+        verify(noteMapper).selectOne(query.capture());
+        assertThat(query.getValue().getSqlSelect()).isEqualTo("id");
+        assertThat(query.getValue().getSqlSegment()).contains("id =", "user_id =", "deleted_at IS NULL");
+        assertThat(query.getValue().getParamNameValuePairs().values()).contains(101L, 1L);
+        org.mockito.Mockito.verifyNoInteractions(tagService, noteShareService);
+    }
+
+    @Test
+    void agentSnapshotAccessCheckShouldRejectMissingOrInaccessibleId() {
+        when(noteMapper.selectOne(any())).thenReturn(null);
+        assertThatThrownBy(() -> noteService.requireActiveNoteAccess(101L))
+                .isInstanceOf(com.natsu.lightbox.common.exception.BusinessException.class)
+                .hasMessageContaining("Note does not exist");
+    }
+
+    @Test
     void createNoteShouldPersistAndEnqueueAiPipeline() {
         when(noteMapper.insert(any(NoteEntity.class))).thenAnswer(invocation -> {
             NoteEntity note = invocation.getArgument(0);

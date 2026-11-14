@@ -470,7 +470,7 @@ public class AgentConversationService {
                 .content(entity.getContent())
                 .status(entity.getStatus())
                 .toolName(entity.getToolName())
-                .metadataJson(entity.getMetadataJson())
+                .metadataJson(AgentEvidenceService.publicMetadata(entity.getMetadataJson(), objectMapper))
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
