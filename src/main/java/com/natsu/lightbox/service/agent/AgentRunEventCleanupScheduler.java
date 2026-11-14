@@ -27,9 +27,11 @@ public class AgentRunEventCleanupScheduler {
     }
 
     @Scheduled(cron = "0 30 3 * * *")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public void purgeExpiredRunEvents() {
         int retentionDays = Math.max(1, aiProperties.getRetention().getAgentEventDays());
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
+        runEventMapper.markExpiredHistoriesIncomplete(cutoff);
         int deleted = runEventMapper.delete(
                 new LambdaQueryWrapper<AgentRunEventEntity>().lt(AgentRunEventEntity::getCreatedAt, cutoff));
         if (deleted > 0) {

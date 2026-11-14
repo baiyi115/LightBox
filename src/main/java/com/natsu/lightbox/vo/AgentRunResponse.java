@@ -20,6 +20,7 @@ public class AgentRunResponse {
     private String triggerType;
     private String inputQuery;
     private Long currentNoteId;
+    private Long assistantMessageId;
     private String errorMessage;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
@@ -38,6 +39,7 @@ public class AgentRunResponse {
                 .triggerType(entity.getTriggerType())
                 .inputQuery(entity.getInputQuery())
                 .currentNoteId(entity.getCurrentNoteId())
+                .assistantMessageId(entity.getAssistantMessageId())
                 .errorMessage(entity.getErrorMessage())
                 .startedAt(entity.getStartedAt())
                 .finishedAt(entity.getFinishedAt())

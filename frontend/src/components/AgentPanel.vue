@@ -21,6 +21,8 @@ import {
   deleteAgentConversation,
   listAgentConversations,
   listAgentMessages,
+  getAgentRecovery,
+  getAgentEventPage,
   rejectAgentAction,
   streamAgentChat,
   updateAgentConversation,
@@ -28,11 +30,13 @@ import {
   type AgentConversation,
   type AgentEvent,
   type AgentMessageRecord,
+  type AgentRecoverySnapshot,
 } from '@/api/agent'
 import { confirmAction } from '@/composables/useConfirm'
 import { useDetailsDismiss } from '@/composables/useDetailsDismiss'
 import { copyText } from '@/utils/clipboard'
-import { isHttpStatus } from '@/api/http'
+import { AUTH_EXPIRED_EVENT, isHttpStatus } from '@/api/http'
+import { isRunActive, recoverAgentRun } from '@/utils/agentRecovery'
 import {
   formatAgentError,
   isActionExpired,
@@ -108,6 +112,12 @@ const initialized = ref(false)
 const composer = ref('')
 const handledPromptSeq = ref(0)
 const generating = ref(false)
+const recovering = ref(false)
+const remoteActive = ref(false)
+const recoveryNote = ref('')
+let recoveryController: AbortController | null = null
+let messageLoadController: AbortController | null = null
+let viewEpoch = 0
 const errorMessage = ref('')
 const actionBusy = ref<Record<string, boolean>>({})
 const actionErrors = ref<Record<string, string>>({})
@@ -248,6 +258,8 @@ watch(
 )
 
 onMounted(() => {
+  window.addEventListener('online', resumeRecovery)
+  window.addEventListener(AUTH_EXPIRED_EVENT, resetAgentRuntime)
   if (props.modelValue) {
     void (async () => {
       await initialize()
@@ -258,6 +270,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('online', resumeRecovery)
+  window.removeEventListener(AUTH_EXPIRED_EVENT, resetAgentRuntime)
   resetAgentRuntime()
   if (scrollFrame != null) {
     window.cancelAnimationFrame(scrollFrame)
@@ -268,7 +282,7 @@ onBeforeUnmount(() => {
 
 async function initialize() {
   if (initialized.value) {
-    // Panel reopened with retained state: still land on latest messages.
+    if (currentConversationId.value != null) await loadMessages(currentConversationId.value, true)
     ensureChatBodyObserver()
     pinThreadToBottom()
     return
@@ -311,7 +325,16 @@ async function loadMoreConversations() {
 }
 
 async function loadMessages(conversationId: number, reset: boolean) {
-  if (messagesLoading.value || loadingOlder.value) return
+  if (!reset && (messagesLoading.value || loadingOlder.value)) return
+  if (reset) {
+    messageLoadController?.abort()
+    cancelRecovery()
+  }
+  const controller = new AbortController()
+  messageLoadController = controller
+  const epoch = viewEpoch
+  const valid = () =>
+    !controller.signal.aborted && epoch === viewEpoch && currentConversationId.value === conversationId
   if (reset) {
     messagesLoading.value = true
     messagesError.value = ''
@@ -325,7 +348,8 @@ async function loadMessages(conversationId: number, reset: boolean) {
   const body = chatBodyRef.value
   const previousHeight = body?.scrollHeight || 0
   try {
-    const page = await listAgentMessages(conversationId, messagePage.value, 50)
+    const page = await listAgentMessages(conversationId, messagePage.value, 50, controller.signal)
+    if (!valid()) return
     const loaded = page.records.filter((item) => item.role === 'user' || item.role === 'assistant').map(toChatMessage)
     messages.value = reset ? loaded : [...loaded, ...messages.value]
     messageTotal.value = page.total
@@ -337,11 +361,145 @@ async function loadMessages(conversationId: number, reset: boolean) {
       body.scrollTop = body.scrollHeight - previousHeight
     }
   } catch {
+    if (!valid()) return
     messagesError.value = '消息记录加载失败'
     if (!reset) messagePage.value = Math.max(1, messagePage.value - 1)
   } finally {
-    messagesLoading.value = false
-    loadingOlder.value = false
+    if (valid()) {
+      messagesLoading.value = false
+      loadingOlder.value = false
+      if (reset && !messagesError.value) void startRecovery(conversationId)
+    }
+  }
+}
+
+function cancelRecovery() {
+  recoveryController?.abort()
+  recoveryController = null
+  recovering.value = false
+}
+
+function resumeRecovery() {
+  if (!props.modelValue || generating.value || currentConversationId.value == null) return
+  void startRecovery(currentConversationId.value)
+}
+
+async function startRecovery(conversationId: number) {
+  cancelRecovery()
+  discardAnswerDelta()
+  const controller = new AbortController()
+  recoveryController = controller
+  const epoch = viewEpoch
+  const valid = () =>
+    !controller.signal.aborted &&
+    epoch === viewEpoch &&
+    props.modelValue &&
+    currentConversationId.value === conversationId
+  recovering.value = true
+  recoveryNote.value = '正在核对已保存的任务状态，不会重新执行任务。'
+  let target: ChatMessage | undefined
+  const latest = { snapshot: null as AgentRecoverySnapshot | null }
+  const reconcile = async (snapshot: AgentRecoverySnapshot) => {
+    const page = await listAgentMessages(conversationId, 1, 50, controller.signal)
+    if (!valid()) return
+    const loaded = page.records.filter((item) => item.role !== 'tool').map(toChatMessage)
+    for (const message of loaded) {
+      const previous = messages.value.find((item) => item.id === message.id)
+      if (previous) message.sources = mergeSources(previous.sources, message.sources)
+    }
+    const loadedIds = new Set(loaded.map((message) => message.id))
+    // Keep older server-backed pages; discard optimistic local bubbles and speculative deltas.
+    const older = messages.value.filter(
+      (message) => message.id.startsWith(SERVER_MESSAGE_PREFIX) && !loadedIds.has(message.id),
+    )
+    messages.value = [...older, ...loaded]
+    messageTotal.value = page.total
+    const run = snapshot.run
+    const authoritative = messages.value.find(
+      (message) => message.id === `${SERVER_MESSAGE_PREFIX}${run?.assistantMessageId}`,
+    )
+    if (authoritative) authoritative.actions = snapshot.pendingActions.map((action) => ({ ...action }))
+    remoteActive.value = isRunActive(snapshot)
+    errorMessage.value = ''
+    recoveryNote.value =
+      run?.status === 'WAITING_APPROVAL'
+        ? '已恢复待确认操作，只有你点击确认才会执行。'
+        : run?.status === 'FAILED'
+          ? '上次任务已失败或被服务重启中断，没有自动重试。'
+          : run?.status === 'CANCELLED'
+            ? '上次任务已停止，没有重新执行。'
+            : ''
+    if (!snapshot.eventsComplete && run) recoveryNote.value += ' 过程记录可能不完整，当前显示已保存消息。'
+  }
+  try {
+    const outcome = await recoverAgentRun({
+      signal: controller.signal,
+      snapshot: () => getAgentRecovery(conversationId, controller.signal),
+      page: (runId, afterSeq, throughSeq) => getAgentEventPage(runId, afterSeq, throughSeq, controller.signal),
+      onSnapshot: (snapshot, changedRun) => {
+        if (!valid()) return
+        latest.snapshot = snapshot
+        remoteActive.value = isRunActive(snapshot)
+        const run = snapshot.run
+        if (run?.assistantMessageId != null) {
+          const id = `${SERVER_MESSAGE_PREFIX}${run.assistantMessageId}`
+          if (changedRun || !target) {
+            target = messages.value.find((message) => message.id === id)
+            if (!target) {
+              target = reactive<ChatMessage>({
+                id,
+                role: 'assistant',
+                content: '',
+                status: 'generating',
+                tools: [],
+                sources: [],
+                actions: [],
+              })
+              messages.value.push(target)
+            }
+            // Reconstruct this run from its durable events, not transient SSE text or old traces.
+            if (isRunActive(snapshot)) target.content = ''
+            target.tools = []
+            // Keep registered history descriptors; replay merges by citationId below.
+            target.actions = []
+          }
+          if (remoteActive.value) target.status = 'generating'
+        }
+        recoveryNote.value = remoteActive.value
+          ? '原任务仍在运行，正在查询已保存进度；临时流式文字无法补回。'
+          : run?.status === 'WAITING_APPROVAL'
+            ? '已恢复待确认操作，只有你点击确认才会执行。'
+            : run
+              ? `任务状态：${run.status}，正在核对已保存消息。`
+              : ''
+        if (!snapshot.eventsComplete && run) recoveryNote.value += ' 过程记录可能不完整，以已保存消息为准。'
+      },
+      onEvent: (event) => {
+        if (!valid() || !target) return
+        // Conversation identity comes from the owned snapshot, never replayed session events.
+        if (event.type === 'conversation_id' || event.type === 'session_id') return
+        handleAgentEvent(event, target)
+      },
+      reconcile,
+    })
+    if (valid() && outcome === 'paused')
+      recoveryNote.value = '已暂停自动查询，原任务状态尚未收敛；可刷新状态，不会重发任务。'
+  } catch {
+    if (valid()) {
+      // Event retention/storage failure must not hide an available authoritative message.
+      if (latest.snapshot) {
+        try {
+          await reconcile({ ...latest.snapshot, eventsComplete: false })
+        } catch {
+          // A total network failure leaves the current view intact and requires an explicit refresh.
+        }
+      }
+      if (!valid()) return
+      remoteActive.value = latest.snapshot ? isRunActive(latest.snapshot) : true
+      recoveryNote.value = '过程补查未完成，已尝试读取保存的消息；可刷新状态，不会自动重发任务。'
+    }
+  } finally {
+    if (valid()) recovering.value = false
   }
 }
 
@@ -373,12 +531,11 @@ async function loadOlderMessages() {
 
 function toChatMessage(record: AgentMessageRecord): ChatMessage {
   const metadata = parseMetadata(record.metadataJson)
-  const interrupted = record.status === 'generating'
   return reactive({
     id: `${SERVER_MESSAGE_PREFIX}${record.id}`,
     role: record.role as 'user' | 'assistant',
-    content: interrupted && !record.content ? '上次生成未正常完成。' : record.content,
-    status: interrupted ? 'failed' : record.status,
+    content: record.content,
+    status: record.status,
     tools: metadata.tools,
     sources: metadata.sources,
     actions: metadata.actions,
@@ -394,6 +551,7 @@ async function createConversation() {
     const conversation = await createAgentConversation()
     conversations.value = [conversation, ...conversations.value]
     conversationTotal.value += 1
+    resetAgentRuntime()
     currentConversationId.value = conversation.id
     messages.value = []
     messageTotal.value = 0
@@ -411,6 +569,7 @@ async function selectConversation(conversation: AgentConversation) {
     historyOpen.value = false
     return
   }
+  resetAgentRuntime()
   currentConversationId.value = conversation.id
   historyOpen.value = false
   errorMessage.value = ''
@@ -476,6 +635,7 @@ async function removeConversation(conversation: AgentConversation) {
     conversations.value = conversations.value.filter((item) => item.id !== conversation.id)
     conversationTotal.value = Math.max(0, conversationTotal.value - 1)
     if (currentConversationId.value === conversation.id) {
+      resetAgentRuntime()
       currentConversationId.value = conversations.value[0]?.id ?? null
       messages.value = []
       messageTotal.value = 0
@@ -497,6 +657,12 @@ async function sendMessage(raw?: string, options: { retry?: boolean; retryMessag
     errorMessage.value = '上一次回答仍在进行中，请先点停止或等待完成'
     return
   }
+  if (recovering.value || remoteActive.value || messagesLoading.value) {
+    errorMessage.value = '正在核对上次任务状态，请等待或刷新状态；不会自动重发问题。'
+    return
+  }
+  cancelRecovery()
+  const epoch = viewEpoch
   errorMessage.value = ''
   composer.value = ''
   generating.value = true
@@ -507,6 +673,7 @@ async function sendMessage(raw?: string, options: { retry?: boolean; retryMessag
   try {
     if (currentConversationId.value == null) {
       const created = await createAgentConversation(query.slice(0, 48))
+      if (epoch !== viewEpoch) return
       conversations.value = [created, ...conversations.value]
       conversationTotal.value += 1
       currentConversationId.value = created.id
@@ -551,17 +718,16 @@ async function sendMessage(raw?: string, options: { retry?: boolean; retryMessag
       (event) => {
         // A closed panel or a stop click aborts the transport; late frames must not
         // resurrect the bubble into "generating".
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || epoch !== viewEpoch) return
         handleAgentEvent(event, streamMessage)
       },
       controller.signal,
       { retry, retryMessageId: options.retryMessageId ?? null },
     )
+    if (epoch !== viewEpoch) return
     if (resolvedId != null) currentConversationId.value = resolvedId
     flushAnswerDelta()
-    if (assistantMessage.status === 'generating') {
-      assistantMessage.status = 'completed'
-    }
+    // EOF is only a transport outcome. The recovery GET reconciles the stored message and run.
     if (assistantMessage.status === 'failed') {
       if (!composer.value) composer.value = query
       composerComponentRef.value?.resizeComposer()
@@ -569,6 +735,7 @@ async function sendMessage(raw?: string, options: { retry?: boolean; retryMessag
       touchCurrentConversation(query)
     }
   } catch (error) {
+    if (epoch !== viewEpoch) return
     flushAnswerDelta()
     if ((error as Error)?.name === 'AbortError') {
       if (assistantMessage) {
@@ -584,10 +751,15 @@ async function sendMessage(raw?: string, options: { retry?: boolean; retryMessag
       composerComponentRef.value?.resizeComposer()
     }
   } finally {
-    flushAnswerDelta()
-    generating.value = false
-    abortController = null
-    scrollToBottom(false)
+    if (epoch === viewEpoch) {
+      flushAnswerDelta()
+      generating.value = false
+      abortController = null
+      scrollToBottom(false)
+      if (props.modelValue && currentConversationId.value != null) {
+        void startRecovery(currentConversationId.value)
+      }
+    }
   }
 }
 
@@ -752,6 +924,14 @@ function stopGenerating() {
 }
 
 function resetAgentRuntime() {
+  viewEpoch += 1
+  cancelRecovery()
+  messageLoadController?.abort()
+  messageLoadController = null
+  messagesLoading.value = false
+  loadingOlder.value = false
+  remoteActive.value = false
+  recoveryNote.value = ''
   abortController?.abort()
   abortController = null
   generating.value = false
@@ -935,7 +1115,7 @@ async function copyAnswer(content: string) {
 }
 
 function regenerate(messageIndex: number) {
-  if (generating.value) return
+  if (generating.value || recovering.value || remoteActive.value) return
   const target = messages.value[messageIndex]
   if (!target || target.role !== 'assistant') return
   const previousUser = [...messages.value.slice(0, messageIndex)].reverse().find((message) => message.role === 'user')
@@ -1037,6 +1217,10 @@ function regenerate(messageIndex: number) {
       aria-live="polite"
     >
       {{ liveAnnouncement }}
+    </div>
+    <div v-if="recoveryNote" class="agent-recovery" role="status">
+      <span>{{ recoveryNote }}</span>
+      <button type="button" :disabled="recovering || generating" @click="resumeRecovery">刷新状态</button>
     </div>
     <div ref="chatBodyRef" class="agent-body lb-scroll">
       <button
@@ -1241,6 +1425,28 @@ function regenerate(messageIndex: number) {
 </template>
 
 <style scoped>
+.agent-recovery {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin: 4px 12px;
+  border: 1px solid var(--lb-border);
+  border-radius: var(--lb-radius-md);
+  color: var(--lb-text-muted);
+  font-size: 12px;
+}
+.agent-recovery span {
+  flex: 1;
+}
+.agent-recovery button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+.agent-recovery button:disabled {
+  opacity: 0.5;
+}
 .agent-live {
   /* Screen-reader-only by default: a permanent "回答已完成" line reads as a page title. */
   position: absolute;

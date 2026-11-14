@@ -77,7 +77,13 @@ class AgentServiceTest {
         run.setId(500L);
         when(agentRunService.createAndAcquireRun(any(), any(), any(), any(), any()))
                 .thenReturn(run);
-        when(agentRunService.recordEvent(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        org.mockito.Mockito.doAnswer(invocation -> {
+                    java.util.function.Consumer<AgentEvent> publisher = invocation.getArgument(2);
+                    publisher.accept(invocation.getArgument(1));
+                    return null;
+                })
+                .when(agentRunService)
+                .publishEvent(any(), any(), any());
         agentService = new AgentService(
                 aiClient,
                 conversationService,
@@ -86,6 +92,19 @@ class AgentServiceTest {
                 contextBudget,
                 objectMapper,
                 agentRunService);
+    }
+
+    @Test
+    void initializationFailureSettlesRunAndAssistantWithoutCallingModel() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("link failed"))
+                .when(agentRunService)
+                .linkAssistant(500L, 102L);
+        assertThatThrownBy(() -> agentService.execute(1L, "hello", "88", event -> {}))
+                .isInstanceOf(IllegalStateException.class);
+        verify(conversationService).failAssistant(eq(102L), any(String.class), eq(null));
+        verify(agentRunService).transitionStatus(eq(500L), eq(AgentRunService.STATUS_FAILED), any(String.class));
+        verify(agentRunService).releaseRunLock(88L, 500L);
+        org.mockito.Mockito.verifyNoInteractions(aiClient);
     }
 
     @Test

@@ -22,6 +22,15 @@ public class AgentRunEntity {
 
     private String status;
 
+    @TableField("assistant_message_id")
+    private Long assistantMessageId;
+
+    @TableField("events_complete")
+    private Boolean eventsComplete;
+
+    @TableField("last_event_seq")
+    private Long lastEventSeq;
+
     @TableField("trigger_type")
     private String triggerType;
 

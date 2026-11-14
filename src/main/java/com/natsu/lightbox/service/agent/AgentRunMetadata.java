@@ -8,6 +8,12 @@ import java.util.List;
 import java.util.Map;
 
 final class AgentRunMetadata {
+    private String stopReason;
+
+    synchronized void stop(String reason) {
+        stopReason = reason;
+    }
+
     private final Map<Long, com.natsu.lightbox.vo.NoteDetailResponse> readNotes = new LinkedHashMap<>();
 
     synchronized void rememberNote(com.natsu.lightbox.vo.NoteDetailResponse note) {

@@ -2,7 +2,6 @@ package com.natsu.lightbox.service.agent;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.ResultCode;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.common.metrics.LightboxMetrics;
@@ -16,7 +15,6 @@ import com.natsu.lightbox.vo.AgentRunResponse;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -39,22 +37,21 @@ public class AgentRunService {
     private final AgentRunMapper runMapper;
     private final AgentRunEventMapper runEventMapper;
     private final AgentConversationMapper conversationMapper;
-    private final ObjectMapper objectMapper;
+    private final AgentRunEventWriter eventWriter;
     private final LightboxMetrics metrics;
     private final ConcurrentHashMap<Long, Long> runStarts = new ConcurrentHashMap<>();
     private final java.util.Set<Long> firstTokens = ConcurrentHashMap.newKeySet();
-    private final ConcurrentHashMap<Long, AtomicLong> runSequences = new ConcurrentHashMap<>();
 
     public AgentRunService(
             AgentRunMapper runMapper,
             AgentRunEventMapper runEventMapper,
             AgentConversationMapper conversationMapper,
-            ObjectMapper objectMapper,
+            AgentRunEventWriter eventWriter,
             LightboxMetrics metrics) {
         this.runMapper = runMapper;
         this.runEventMapper = runEventMapper;
         this.conversationMapper = conversationMapper;
-        this.objectMapper = objectMapper;
+        this.eventWriter = eventWriter;
         this.metrics = metrics;
     }
 
@@ -69,6 +66,8 @@ public class AgentRunService {
         run.setTriggerType(StringUtils.hasText(triggerType) ? triggerType : "CHAT");
         run.setInputQuery(inputQuery);
         run.setCurrentNoteId(currentNoteId);
+        run.setEventsComplete(true);
+        run.setLastEventSeq(0L);
         run.setStartedAt(now);
         run.setCreatedAt(now);
         run.setUpdatedAt(now);
@@ -105,31 +104,29 @@ public class AgentRunService {
      */
     private static final java.util.Set<String> TRANSIENT_EVENT_TYPES = java.util.Set.of("answer_delta");
 
-    public AgentEvent recordEvent(Long runId, AgentEvent event) {
+    public void publishEvent(Long runId, AgentEvent event, java.util.function.Consumer<AgentEvent> publisher) {
         Long start = runStarts.get(runId);
         if (start != null
                 && ("answer_delta".equals(event.type()) || "answer".equals(event.type()))
                 && firstTokens.add(runId))
             metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - start), true);
         if (TRANSIENT_EVENT_TYPES.contains(event.type())) {
-            return event;
+            publisher.accept(event.withRunSeq(runId, null));
+            return;
         }
-        long seq = runSequences
-                .computeIfAbsent(runId, id -> new AtomicLong(runEventMapper.selectMaxSeqByRunId(id)))
-                .incrementAndGet();
-        AgentEvent eventWithSeq = event.withRunSeq(runId, seq);
-        try {
-            AgentRunEventEntity entity = new AgentRunEventEntity();
-            entity.setRunId(runId);
-            entity.setSeq(seq);
-            entity.setEventType(event.type());
-            entity.setPayloadJson(objectMapper.writeValueAsString(eventWithSeq));
-            entity.setCreatedAt(LocalDateTime.now());
-            runEventMapper.insert(entity);
-        } catch (Exception ex) {
-            log.warn("Failed to persist agent run event runId={} seq={}", runId, seq, ex);
+        eventWriter.publish(runId, event, publisher);
+    }
+
+    public void linkAssistant(Long runId, Long assistantMessageId) {
+        if (runMapper.update(
+                        null,
+                        new LambdaUpdateWrapper<AgentRunEntity>()
+                                .eq(AgentRunEntity::getId, runId)
+                                .isNull(AgentRunEntity::getAssistantMessageId)
+                                .set(AgentRunEntity::getAssistantMessageId, assistantMessageId))
+                != 1) {
+            throw new IllegalStateException("Cannot link assistant message to agent run");
         }
-        return eventWithSeq;
     }
 
     public void transitionStatus(Long runId, String status, String errorMessage) {
@@ -159,7 +156,6 @@ public class AgentRunService {
         if (isTerminal || STATUS_WAITING_APPROVAL.equals(status)) {
             Long started = runStarts.remove(runId);
             firstTokens.remove(runId);
-            runSequences.remove(runId);
             if (started != null)
                 metrics.recordAgentTiming(java.time.Duration.ofNanos(System.nanoTime() - started), false);
         }
@@ -192,24 +188,66 @@ public class AgentRunService {
     }
 
     public AgentRunResponse getRun(Long userId, Long runId) {
+        return AgentRunResponse.from(ownedRun(userId, runId));
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<AgentRunEventResponse> getEventsAfter(Long userId, Long runId, Long afterSeq) {
+        return getEventPage(userId, runId, afterSeq, 200, null).events();
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.natsu.lightbox.vo.AgentRunEventPageResponse getEventPage(
+            Long userId, Long runId, Long afterSeq, Integer limit, Long throughSeq) {
+        long cursor = afterSeq == null ? 0 : afterSeq;
+        int pageSize = limit == null ? 100 : limit;
+        if (cursor < 0 || (throughSeq != null && throughSeq < 0) || pageSize < 1 || pageSize > 200) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "Invalid event cursor or limit");
+        }
+        AgentRunEntity run = ownedRun(userId, runId);
+        long committedMax = runEventMapper.selectMaxSeqByRunId(runId);
+        long horizon = throughSeq == null ? committedMax : Math.min(throughSeq, committedMax);
+        List<AgentRunEventEntity> rows = runEventMapper.selectList(new LambdaQueryWrapper<AgentRunEventEntity>()
+                .eq(AgentRunEventEntity::getRunId, runId)
+                .gt(AgentRunEventEntity::getSeq, cursor)
+                .le(AgentRunEventEntity::getSeq, horizon)
+                .orderByAsc(AgentRunEventEntity::getSeq)
+                .last("LIMIT " + (pageSize + 1)));
+        boolean more = rows.size() > pageSize;
+        List<AgentRunEventResponse> page = rows.stream()
+                .limit(pageSize)
+                .map(row -> {
+                    try {
+                        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+                        row.setPayloadJson(json.writeValueAsString(AgentRunEventWriter.publicEvent(
+                                json.readValue(row.getPayloadJson(), AgentEvent.class), json)));
+                    } catch (Exception ex) {
+                        row.setPayloadJson("{}");
+                    }
+                    return AgentRunEventResponse.from(row);
+                })
+                .toList();
+        long next = page.isEmpty() ? cursor : page.get(page.size() - 1).getSeq();
+        return new com.natsu.lightbox.vo.AgentRunEventPageResponse(
+                page, next, more, horizon, Boolean.TRUE.equals(run.getEventsComplete()));
+    }
+
+    private AgentRunEntity ownedRun(Long userId, Long runId) {
         AgentRunEntity run = runMapper.selectById(runId);
         if (run == null || !userId.equals(run.getUserId())) {
             throw new BusinessException(ResultCode.NOT_FOUND, "Agent run not found");
         }
-        return AgentRunResponse.from(run);
-    }
-
-    public List<AgentRunEventResponse> getEventsAfter(Long userId, Long runId, Long afterSeq) {
-        getRun(userId, runId);
-        List<AgentRunEventEntity> events = runEventMapper.selectList(new LambdaQueryWrapper<AgentRunEventEntity>()
-                .eq(AgentRunEventEntity::getRunId, runId)
-                .gt(AgentRunEventEntity::getSeq, afterSeq != null ? afterSeq : 0L)
-                .orderByAsc(AgentRunEventEntity::getSeq));
-        return events.stream().map(AgentRunEventResponse::from).toList();
+        var conversation = conversationMapper.selectById(run.getConversationId());
+        if (conversation == null || !userId.equals(conversation.getUserId())) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "Agent run not found");
+        }
+        return run;
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Transactional(rollbackFor = Exception.class)
     public void recoverInterruptedRuns() {
+        runMapper.failInterruptedAssistantMessages();
         runMapper.update(
                 null,
                 new LambdaUpdateWrapper<AgentRunEntity>()

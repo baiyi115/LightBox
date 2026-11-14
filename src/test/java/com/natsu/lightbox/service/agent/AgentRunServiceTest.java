@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.natsu.lightbox.common.exception.BusinessException;
 import com.natsu.lightbox.entity.AgentRunEntity;
 import com.natsu.lightbox.entity.AgentRunEventEntity;
@@ -29,7 +28,7 @@ class AgentRunServiceTest {
     private AgentRunMapper runMapper;
     private AgentRunEventMapper runEventMapper;
     private AgentConversationMapper conversationMapper;
-    private ObjectMapper objectMapper;
+    private AgentRunEventWriter eventWriter;
     private AgentRunService runService;
 
     @BeforeEach
@@ -39,7 +38,7 @@ class AgentRunServiceTest {
         runMapper = mock(AgentRunMapper.class);
         runEventMapper = mock(AgentRunEventMapper.class);
         conversationMapper = mock(AgentConversationMapper.class);
-        objectMapper = new ObjectMapper();
+        eventWriter = mock(AgentRunEventWriter.class);
         org.mockito.Mockito.doAnswer(call -> {
                     ((AgentRunEntity) call.getArgument(0)).setId(50L);
                     return 1;
@@ -50,7 +49,7 @@ class AgentRunServiceTest {
                 runMapper,
                 runEventMapper,
                 conversationMapper,
-                objectMapper,
+                eventWriter,
                 new com.natsu.lightbox.common.metrics.LightboxMetrics(null));
     }
 
@@ -63,7 +62,7 @@ class AgentRunServiceTest {
     @Test
     void losingTerminalTransitionMustNotReleaseLockOrRecordCompletion() {
         var metrics = mock(com.natsu.lightbox.common.metrics.LightboxMetrics.class);
-        var service = new AgentRunService(runMapper, runEventMapper, conversationMapper, objectMapper, metrics);
+        var service = new AgentRunService(runMapper, runEventMapper, conversationMapper, eventWriter, metrics);
         var run = new AgentRunEntity();
         run.setId(50L);
         run.setConversationId(10L);
@@ -80,6 +79,7 @@ class AgentRunServiceTest {
         AgentRunEntity run = runService.createAndAcquireRun(1L, 10L, "CHAT", "hello", 100L);
 
         assertThat(run.getStatus()).isEqualTo(AgentRunService.STATUS_RUNNING);
+        assertThat(run.getEventsComplete()).isTrue();
         verify(runMapper).insert(any(AgentRunEntity.class));
         verify(conversationMapper).acquireActiveRun(eq(10L), eq(1L), any());
     }
@@ -98,22 +98,54 @@ class AgentRunServiceTest {
     }
 
     @Test
-    void recordEventShouldAssignMonotonicSequenceAndPersist() {
-        when(runEventMapper.selectMaxSeqByRunId(50L)).thenReturn(0L);
+    void durableEventsUseTransactionalWriterButDeltasNeverGetCursor() {
+        java.util.List<AgentEvent> published = new java.util.ArrayList<>();
+        var durable = AgentEvent.thinking("step");
+        runService.publishEvent(50L, durable, published::add);
+        verify(eventWriter).publish(eq(50L), eq(durable), any());
+        runService.publishEvent(50L, AgentEvent.answerDelta("delta").withRunSeq(50L, 99L), published::add);
+        assertThat(published).hasSize(1);
+        assertThat(published.get(0).seq()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(runEventMapper);
+    }
 
-        AgentEvent event1 = runService.recordEvent(50L, AgentEvent.thinking("Thinking step 1"));
-        AgentEvent event2 = runService.recordEvent(50L, AgentEvent.thinking("Thinking step 2"));
+    @Test
+    void eventPageValidatesCursorAndBounds() {
+        assertThatThrownBy(() -> runService.getEventPage(1L, 50L, -1L, 100, null))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> runService.getEventPage(1L, 50L, 0L, 201, null))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> runService.getEventPage(1L, 50L, 0L, 0, null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> runService.getEventPage(1L, 50L, 0L, 100, -1L)).isInstanceOf(BusinessException.class);
+        org.mockito.Mockito.verifyNoInteractions(runMapper, runEventMapper);
+    }
 
-        assertThat(event1.seq()).isEqualTo(1L);
-        assertThat(event1.runId()).isEqualTo(50L);
-        assertThat(event2.seq()).isEqualTo(2L);
-        assertThat(event2.runId()).isEqualTo(50L);
-
-        ArgumentCaptor<AgentRunEventEntity> entityCaptor = ArgumentCaptor.forClass(AgentRunEventEntity.class);
-        verify(runEventMapper, org.mockito.Mockito.times(2)).insert(entityCaptor.capture());
-        List<AgentRunEventEntity> inserted = entityCaptor.getAllValues();
-        assertThat(inserted.get(0).getSeq()).isEqualTo(1L);
-        assertThat(inserted.get(1).getSeq()).isEqualTo(2L);
+    @Test
+    void eventPageUsesLimitPlusOneAndFixedHorizon() {
+        var run = new AgentRunEntity();
+        run.setId(50L);
+        run.setUserId(1L);
+        run.setConversationId(10L);
+        run.setEventsComplete(true);
+        var conversation = new com.natsu.lightbox.entity.AgentConversationEntity();
+        conversation.setUserId(1L);
+        when(runMapper.selectById(50L)).thenReturn(run);
+        when(conversationMapper.selectById(10L)).thenReturn(conversation);
+        when(runEventMapper.selectMaxSeqByRunId(50L)).thenReturn(5L);
+        var first = new AgentRunEventEntity();
+        first.setSeq(2L);
+        var extra = new AgentRunEventEntity();
+        extra.setSeq(3L);
+        when(runEventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(first, extra));
+        var page = runService.getEventPage(1L, 50L, 1L, 1, 3L);
+        assertThat(page.events()).hasSize(1);
+        assertThat(page.nextSeq()).isEqualTo(2);
+        assertThat(page.hasMore()).isTrue();
+        assertThat(page.highWatermark()).isEqualTo(3);
+        assertThat(page.eventsComplete()).isTrue();
+        ArgumentCaptor<Wrapper> query = ArgumentCaptor.forClass(Wrapper.class);
+        verify(runEventMapper).selectList(query.capture());
+        assertThat(query.getValue().getSqlSegment()).contains("LIMIT 2");
     }
 
     @Test

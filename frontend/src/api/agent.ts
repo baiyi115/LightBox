@@ -92,11 +92,60 @@ export function listAgentConversations(pageNum = 1, pageSize = 20) {
   })
 }
 
-export function listAgentMessages(conversationId: number, pageNum = 1, pageSize = 50) {
+export function listAgentMessages(conversationId: number, pageNum = 1, pageSize = 50, signal?: AbortSignal) {
   return request<PageResponse<AgentMessageRecord>>({
     url: `/agent/conversations/${conversationId}/messages`,
     method: 'get',
     params: { pageNum, pageSize },
+    signal,
+  })
+}
+
+export interface AgentRun {
+  id: number
+  conversationId: number
+  status: 'CREATED' | 'RUNNING' | 'WAITING_APPROVAL' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'
+  assistantMessageId: number | null
+}
+
+export interface AgentRecoverySnapshot {
+  run: AgentRun | null
+  highWatermark: number
+  eventsComplete: boolean
+  pendingActions: AgentActionRequest[]
+}
+
+export interface AgentStoredEvent {
+  runId: number
+  seq: number
+  eventType: string
+  payloadJson: string
+}
+
+export interface AgentEventPage {
+  events: AgentStoredEvent[]
+  nextSeq: number
+  hasMore: boolean
+  highWatermark: number
+  eventsComplete: boolean
+}
+
+export function getAgentRecovery(conversationId: number, signal?: AbortSignal) {
+  return request<AgentRecoverySnapshot>({
+    url: `/agent/conversations/${conversationId}/recovery`,
+    method: 'get',
+    signal,
+    silent: true,
+  })
+}
+
+export function getAgentEventPage(runId: number, afterSeq: number, throughSeq: number, signal?: AbortSignal) {
+  return request<AgentEventPage>({
+    url: `/agent/runs/${runId}/event-page`,
+    method: 'get',
+    params: { afterSeq, throughSeq, limit: 100 },
+    signal,
+    silent: true,
   })
 }
 

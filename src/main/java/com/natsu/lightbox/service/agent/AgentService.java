@@ -143,9 +143,10 @@ public class AgentService {
         AgentRunEntity run =
                 agentRunService.createAndAcquireRun(userId, conversation.getId(), "CHAT", query, currentNoteId);
         Long runId = run.getId();
-        Consumer<AgentEvent> recordingConsumer =
-                event -> eventConsumer.accept(agentRunService.recordEvent(runId, event));
+        Consumer<AgentEvent> recordingConsumer = event -> agentRunService.publishEvent(runId, event, eventConsumer);
 
+        Long initializingAssistantId = null;
+        boolean executionStarted = false;
         try {
             if (retry != null) {
                 // Regenerating: drop the previous reply before the history snapshot so
@@ -156,6 +157,8 @@ public class AgentService {
             AgentConversationService.AgentTurn turn = retry == null
                     ? conversationService.beginTurn(userId, conversation.getId(), query)
                     : conversationService.beginTurn(userId, conversation.getId(), query, true);
+            initializingAssistantId = turn.assistantMessageId();
+            agentRunService.linkAssistant(runId, turn.assistantMessageId());
             AgentRunMetadata runMetadata = new AgentRunMetadata();
 
             List<AgentMessage> turnMessages = new ArrayList<>();
@@ -170,6 +173,7 @@ public class AgentService {
 
             List<Map<String, Object>> tools = AgentToolCatalog.buildTools();
 
+            executionStarted = true;
             try {
                 recordingConsumer.accept(AgentEvent.conversationId(conversation.getId()));
                 recordingConsumer.accept(AgentEvent.sessionId(String.valueOf(conversation.getId())));
@@ -190,6 +194,7 @@ public class AgentService {
 
                     ensureNotCancelled(cancelled);
                     if (!StringUtils.hasText(answer)) {
+                        runMetadata.stop("EMPTY_MODEL_RESPONSE");
                         String fallback = "这次没能生成回答，请重新提问试试。";
                         recordingConsumer.accept(AgentEvent.answer(fallback));
                         conversationService.failAssistant(
@@ -246,10 +251,12 @@ public class AgentService {
                     }
                 }
             } catch (CancellationException ex) {
+                runMetadata.stop("CLIENT_CANCELLED_OR_DISCONNECTED");
                 conversationService.cancelAssistant(turn.assistantMessageId(), "生成已停止。", metadataJson(runMetadata));
                 agentRunService.transitionStatus(runId, AgentRunService.STATUS_CANCELLED, "生成已停止。");
                 throw ex;
             } catch (Exception ex) {
+                runMetadata.stop("EXECUTION_ERROR");
                 log.error("Agent execution failed for userId={}", userId, ex);
                 String storedMessage = "Agent execution failed: " + ex.getMessage();
                 // BusinessException messages are written for users; anything else may
@@ -259,6 +266,19 @@ public class AgentService {
                 agentRunService.transitionStatus(runId, AgentRunService.STATUS_FAILED, storedMessage);
                 recordingConsumer.accept(AgentEvent.error(userFacingMessage));
             }
+        } catch (RuntimeException ex) {
+            if (!executionStarted) {
+                // Initialization happens before the main loop's error handler. Settle it too,
+                // otherwise recovery would keep polling a RUNNING row with no executor left.
+                try {
+                    if (initializingAssistantId != null)
+                        conversationService.failAssistant(initializingAssistantId, "Agent 初始化失败，请重新发起请求。", null);
+                } finally {
+                    agentRunService.transitionStatus(
+                            runId, AgentRunService.STATUS_FAILED, "Agent initialization failed");
+                }
+            }
+            throw ex;
         } finally {
             agentRunService.releaseRunLock(conversation.getId(), runId);
         }
