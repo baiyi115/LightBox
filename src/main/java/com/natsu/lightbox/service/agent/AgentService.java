@@ -42,8 +42,12 @@ public class AgentService {
         When the user asks to create or modify a note, you MUST call create_note or update_note to prepare the
         confirmation card. Calling these tools does not write data immediately. Do not ask for confirmation only in prose.
         For summaries or exhaustive listings, discover the appropriate page tree with list_notes and paginate the
-        selected scope. Search results are leads, not a complete list. Read the source content with get_note_content;
-        follow next_offset while has_more=true. Do not claim full coverage from titles or excerpts alone.
+        selected scope. Search results are leads, not a complete list. Read known sources together with
+        read_notes_batch, or use get_note_content for one source. Batches share a total output budget, not a
+        per-note budget. Follow each source's next_offset while has_more=true; deferred means no text fit,
+        unavailable/invalid_offset means no evidence was read. Retry fewer sources or a single read as needed.
+        A final page is not proof that earlier ranges were read: use the automatic range ledger. Do not claim
+        full coverage from titles/excerpts. The ledger tracks prior delivery, not presence in current context.
         Clarify or state the date range and date source. YYYY-MM-DD title prefixes can be filtered by list_notes;
         creation/update/import timestamps are not meeting dates. A bare 'recent' request may use the latest dated
         month present in the selected notes, but explicitly state that assumption rather than claiming it is current.
@@ -235,6 +239,17 @@ public class AgentService {
                                     AgentEvent.toolResult(completedToolCall.id(), completedToolCall.name(), result));
                         }
                         toolCalls = completedToolCalls;
+
+                        if (runMetadata.blockedRound(toolCalls)) {
+                            runMetadata.stop("BLOCKED_REPEATED_READ");
+                            String blocked = "任务受阻：在提示调整策略后，相同读取仍返回相同结果，来源范围没有推进。已保留本次读取范围和证据；未完成部分需核对范围或补充来源后重新发起。";
+                            conversationService.failAssistant(
+                                    turn.assistantMessageId(), blocked, metadataJson(runMetadata));
+                            agentRunService.transitionStatus(
+                                    runId, AgentRunService.STATUS_FAILED, "BLOCKED_REPEATED_READ");
+                            recordingConsumer.accept(AgentEvent.answer(blocked));
+                            return;
+                        }
                         turnMessages.add(AgentMessage.assistantWithToolCalls(toolCalls));
                         for (AgentToolCall tc : toolCalls) {
                             AgentMessage toolMessage = AgentMessage.tool(tc.id(), tc.name(), tc.result());

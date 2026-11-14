@@ -141,6 +141,28 @@ public class AgentToolExecutor {
                 runMetadata.readPage(noteId, page, toolCall.id());
                 return page;
             }
+            case "read_notes_batch": {
+                var requests = AgentNoteBatch.parse(objectMapper.readTree(toolCall.arguments()));
+                var batch = AgentNoteBatch.read(
+                        requests,
+                        noteId -> {
+                            // Recheck current ownership/deletion through the authenticated service even when
+                            // this run already has a snapshot. Never return a stale snapshot on access failure.
+                            NoteDetailResponse current = noteService.getFreshNoteDetail(noteId);
+                            NoteDetailResponse snapshot = runMetadata.readNote(noteId);
+                            return snapshot == null ? current : snapshot;
+                        },
+                        contextBudget,
+                        objectMapper,
+                        runMetadata);
+                var refs = batch.references();
+                if (!refs.isEmpty()) {
+                    runMetadata.addReferences(refs);
+                    eventConsumer.accept(AgentEvent.references(objectMapper.writeValueAsString(refs)));
+                }
+                batch.recordCoverage(runMetadata, toolCall.id());
+                return batch.json();
+            }
             case "list_notes": {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> args = objectMapper.readValue(toolCall.arguments(), Map.class);

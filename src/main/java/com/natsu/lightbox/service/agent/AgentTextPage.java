@@ -6,14 +6,7 @@ final class AgentTextPage {
 
     static String render(String source, int offset, String label, AgentContextBudget budget) {
         String text = source == null ? "" : source;
-        if (offset < 0
-                || offset > text.length()
-                || (offset > 0
-                        && offset < text.length()
-                        && Character.isLowSurrogate(text.charAt(offset))
-                        && Character.isHighSurrogate(text.charAt(offset - 1)))) {
-            throw new IllegalArgumentException("Invalid offset; use the returned next_offset");
-        }
+        validateOffset(text, offset);
         int low = offset;
         int high = text.length();
         while (low < high) {
@@ -28,6 +21,23 @@ final class AgentTextPage {
         if (low == offset && offset < text.length())
             throw new IllegalArgumentException("Tool budget too small for this page header");
         return page(text, offset, low, label);
+    }
+
+    static void validateOffset(String text, int offset) {
+        if (offset < 0
+                || offset > text.length()
+                || (offset > 0
+                        && offset < text.length()
+                        && Character.isLowSurrogate(text.charAt(offset))
+                        && Character.isHighSurrogate(text.charAt(offset - 1)))) {
+            throw new InvalidOffsetException();
+        }
+    }
+
+    static final class InvalidOffsetException extends IllegalArgumentException {
+        InvalidOffsetException() {
+            super("Invalid offset; use the returned next_offset");
+        }
     }
 
     private static String page(String text, int offset, int end, String label) {

@@ -138,6 +138,51 @@ class AgentServiceTest {
     }
 
     @Test
+    void batchEvidenceShouldReachNextModelRequestAndPersistCoverageWithoutNewSideEffects() throws Exception {
+        when(noteService.getFreshNoteDetail(100L))
+                .thenReturn(NoteDetailResponse.builder()
+                        .id(100L)
+                        .version(2L)
+                        .title("First")
+                        .contentMd("first full evidence")
+                        .build());
+        when(noteService.getFreshNoteDetail(200L))
+                .thenReturn(NoteDetailResponse.builder()
+                        .id(200L)
+                        .version(5L)
+                        .title("Second")
+                        .contentMd("second full evidence")
+                        .build());
+        when(aiClient.chatStream(any(), any(), any()))
+                .thenAnswer(invocation -> emitStreamAnswer(
+                        invocation.getArgument(2),
+                        toolCall("read_notes_batch", "{\"notes\":[{\"note_id\":100},{\"note_id\":200}]}")))
+                .thenAnswer(invocation -> {
+                    List<AgentMessage> messages = invocation.getArgument(0);
+                    AgentMessage result = messages.stream()
+                            .filter(m -> "tool".equals(m.getRole()))
+                            .findFirst()
+                            .orElseThrow();
+                    var rows = objectMapper.readTree(result.getContent()).path("notes");
+                    assertThat(rows.get(0).path("content").asText()).isEqualTo("first full evidence");
+                    assertThat(rows.get(1).path("content").asText()).isEqualTo("second full evidence");
+                    assertThat(messages.get(messages.size() - 1).getContent())
+                            .contains("fully read=2", "evidence_steps=[1]");
+                    return emitStreamAnswer(invocation.getArgument(2), "comparison [E500_1] [E500_2]");
+                });
+        agentService.execute(1L, "compare sources 100 and 200", null, event -> {});
+        ArgumentCaptor<String> saved = ArgumentCaptor.forClass(String.class);
+        verify(conversationService).completeAssistant(eq(102L), eq("comparison [E500_1] [E500_2]"), saved.capture());
+        var coverage = objectMapper.readTree(saved.getValue()).path("read_coverage");
+        assertThat(coverage.size()).isEqualTo(2);
+        assertThat(coverage.get(0).path("complete").asBoolean()).isTrue();
+        assertThat(coverage.get(1).path("version").asLong()).isEqualTo(5);
+        verify(aiClient, times(2)).chatStream(any(), any(), any());
+        verify(noteService, never()).updateNote(any(), any());
+        verify(pendingActions, never()).save(any());
+    }
+
+    @Test
     void getNoteContentShouldUseNoteDetailInsteadOfSearchIndex() throws Exception {
         when(aiClient.chatStream(any(), any(), any()))
                 .thenAnswer(invocation ->

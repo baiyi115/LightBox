@@ -120,6 +120,36 @@ public final class AgentToolCatalog {
                                         "required", List.of("note_id")))));
 
         tools.add(tool(
+                "read_notes_batch",
+                "Read 1-8 explicit note IDs together under ONE shared result budget. Prefer this for comparing known sources; use list_notes/search_notes to discover IDs first. Each item has a pinned version, UTF-16 offset, next_offset, has_more and status. Follow each next_offset for missing text. deferred means no content fit; retry fewer sources or get_note_content. unavailable and invalid_offset are NOT read evidence. A final page alone does not establish full coverage; consult the range ledger. Does not enumerate or expand scope, and does not edit notes.",
+                Map.of(
+                        "notes",
+                        Map.of(
+                                "type",
+                                "array",
+                                "minItems",
+                                1,
+                                "maxItems",
+                                AgentNoteBatch.MAX_NOTES,
+                                "items",
+                                Map.of(
+                                        "type",
+                                        "object",
+                                        "properties",
+                                        Map.of(
+                                                "note_id", Map.of("type", "integer", "minimum", 1),
+                                                "offset",
+                                                        Map.of(
+                                                                "type",
+                                                                "integer",
+                                                                "minimum",
+                                                                0,
+                                                                "description",
+                                                                "Default 0; then the source's returned next_offset")),
+                                        "required",
+                                        List.of("note_id")))),
+                List.of("notes")));
+        tools.add(tool(
                 "list_notes",
                 "List owned pages with stable title-descending pagination. Omit parent_note_id to scan all pages; use 0 for root pages or a page ID for its direct children. For exhaustive summaries, enumerate the selected scope and follow next_cursor until has_more=false. Date filters use ONLY a leading YYYY-MM-DD in the TITLE, never import/update time. Without date filters, title ordering is not a guarantee of event chronology. Title matches are literal substrings.",
                 Map.of(
