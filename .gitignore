@@ -32,6 +32,8 @@ build/
 ### VS Code ###
 .vscode/
 .env
+# Per-machine Compose settings; keep the deployment configuration unchanged.
+/docker-compose.override.yml
 /docs/superpowers/
 
 ### 本地压测产物,不入库 ###

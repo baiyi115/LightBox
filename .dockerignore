@@ -3,6 +3,12 @@
 .idea
 .vscode
 .env
+.env.*
+!.env.example
+docker-compose.override.yml
+backups
+uploads
+.claude
 *.iml
 *.log
 target
